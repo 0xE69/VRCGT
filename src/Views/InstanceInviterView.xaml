@@ -82,7 +82,7 @@
                     <CheckBox x:Name="AutoInviteCheckBox" Grid.Column="1" Content="Auto GROUP invitations" IsChecked="{Binding AutoInviteEnabled, Mode=TwoWay}" Foreground="White" VerticalAlignment="Center" ToolTip="Explicit opt-in confirms exact group/account, visible history IDs and filters. Continues after room changes, room closure or VRChat client exit; off on account/auth/group/filter changes or app close. Always disabled on restart."/>
                 </Grid>
                 <TextBox TextChanged="OnFilterTextChanged" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Filter retained current/past history by name or exact ID (edits stop Auto Invite)" Foreground="White" Margin="0,8,0,4"/>
-                <TextBlock Text="For all retained encounters, clear filters and selections, then enable Auto Invite. Keep this view open. Invites wait 6–19 seconds, with a 33-second break after every 10 sent." Foreground="#BBB" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                <TextBlock Text="{Binding AutoInviteInstructions}" Foreground="#BBB" TextWrapping="Wrap" Margin="0,5,0,0"/>
                 <CheckBox Content="Include new local encounters when Auto Invite starts with no selection" IsChecked="{Binding IncludeFutureHistory}" Foreground="#BBB" Margin="0,5,0,0"/>
                 <TextBlock x:Name="AutoInviteStatus" Text="{Binding StatusMessage}" Foreground="#BBB" TextWrapping="Wrap" Margin="0,5,0,0"/>
                 <Expander Header="Auto Invite activity — persistent outcomes in Game Log / shared local history" Foreground="#BBB" Margin="0,5,0,0">

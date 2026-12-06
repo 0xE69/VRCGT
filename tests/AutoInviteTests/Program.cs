@@ -30,16 +30,16 @@ Add("Extended invitation ledger supports automatic and manual claims without los
     sql.CommandText = "SELECT OperationId FROM GroupInviteLedger WHERE UserId='manual' AND State='Sent'";
     Check((string?)await sql.ExecuteScalarAsync()=="existing-operation", "Journal metadata changed");
 });
-Add("A resumed group pauses after seven previous sends and three new successes",async()=>{
+Add("A resumed group pauses after 25 previous sends and 25 new successes",async()=>{
     var context = new AutoGroupInviteContext("g","a",1,"history","","");
     var now=DateTimeOffset.UnixEpoch;
     var delays=new List<double>();
     using var session=new AutoGroupInviteSession(context,()=>context,
-        ()=>Task.FromResult(Enumerable.Range(1,4).Select(i=>new InstanceUser{ UserId=i.ToString() }).ToList()),
+        ()=>Task.FromResult(Enumerable.Range(1,26).Select(i=>new InstanceUser{ UserId=i.ToString() }).ToList()),
         _=>Task.FromResult(true),_=>true,(_,_,_)=>Task.FromResult(new GroupInviteAttempt(true,GroupInviteState.Sent,"Sent")),
-        _=>{},()=>now,(wait,_)=>{delays.Add(wait.TotalSeconds); now+=wait; return Task.CompletedTask;},()=>7,priorSends:7);
+        _=>{},()=>now,(wait,_)=>{delays.Add(wait.TotalSeconds); now+=wait; return Task.CompletedTask;},()=>7,priorSends:25);
     await session.TickAsync();await session.PendingSend;
-    Check(delays.SequenceEqual(new double[]{7,7,33}),"Resume lost the next break");
+    Check(delays.SequenceEqual(Enumerable.Repeat(7d,24).Append(33d)),"Resume lost the next break");
 });
 Add("Opt-in polls at exact five-second cadence, never on start", async () => {
     var f = new Fixture(); var running = f.Session.RunAsync();
@@ -53,7 +53,7 @@ Add("Pending request does not overlap and local polling continues", async () => 
     Check(f.Sends == 1 && f.Polls == 2, "Overlapping sends or local detection blocked by HTTP");
     gate.SetResult(new(true,GroupInviteState.Sent,"Sent")); await f.Session.PendingSend;
 });
-Add("All 808 history IDs drain once with 6–19s gaps and 80 batch breaks", async () => {
+Add("All 808 history IDs drain once with 6–19s gaps and 16 batch breaks", async () => {
     var context = new AutoGroupInviteContext("g","a",1,"history","","");
     var users = Enumerable.Range(1,808).Select(i => new InstanceUser { UserId = i.ToString() }).ToList();
     var now = DateTimeOffset.UnixEpoch;
@@ -72,10 +72,10 @@ Add("All 808 history IDs drain once with 6–19s gaps and 80 batch breaks", asyn
     int regular = 0, breaks = 0;
     for(int i=1;i<sent.Count;i++) {
         var seconds = (sent[i].Start - sent[i-1].Start).TotalSeconds;
-        if (i%10 == 0) { Check(seconds >= 33, "Short break"); breaks++; }
+        if (i%50 == 0) { Check(seconds >= 33, "Short break"); breaks++; }
         else Check(seconds == 6 + regular++%14, "Incorrect random interval or rounded to discovery tick");
     }
-    Check(breaks==80 && regular==727, "Wrong number of cooldowns");
+    Check(breaks==16 && regular==791, "Wrong number of cooldowns");
 });
 Add("Cancellation during a cooldown immediately revokes the next dispatch", async () => {
     var f = new Fixture();
@@ -101,7 +101,7 @@ Add("Change during eligibility never sends",async()=>{var f=new Fixture(); f.Eli
 Add("Filtered and departed users do not send",async()=>{var f=new Fixture();f.StillEligible=_=>false;await f.Session.TickAsync();Check(f.Sends==0,"Filtered/departed user sent");});
 Add("Skips, rejections and uncertain results never retry or strand later encounters",async()=>{
     var context = new AutoGroupInviteContext("g","a",1,"history","","");
-    var users = Enumerable.Range(1,14).Select(i => new InstanceUser { UserId = i.ToString() }).ToList();
+    var users = Enumerable.Range(1,54).Select(i => new InstanceUser { UserId = i.ToString() }).ToList();
     var now = DateTimeOffset.UnixEpoch;
     var starts = new List<DateTimeOffset>();
     using var session = new AutoGroupInviteSession(context, () => context, () => Task.FromResult(users),
@@ -111,7 +111,7 @@ Add("Skips, rejections and uncertain results never retry or strand later encount
             return Task.FromResult(new GroupInviteAttempt(state==GroupInviteState.Sent,state,"result"));
         }, _ => {}, () => now, (wait, _) => { now += wait; return Task.CompletedTask; }, () => 6);
     await session.TickAsync(); await session.PendingSend; await session.TickAsync(); await session.PendingSend;
-    Check(starts.Count==13 && (starts[12]-starts[11]).TotalSeconds==33 && (starts[10]-starts[9]).TotalSeconds==6, "Non-sends counted or retried");
+    Check(starts.Count==53 && (starts[52]-starts[51]).TotalSeconds==33 && (starts[50]-starts[49]).TotalSeconds==6, "Non-sends counted or retried");
 });
 Add("Concurrent local refreshes cannot overlap",async()=>{var f=new Fixture();var gate=new TaskCompletionSource<List<InstanceUser>>();f.Discover=()=>gate.Task;var first=f.Session.TickAsync();await f.Session.TickAsync();Check(f.Polls==1,"Poll overlap");gate.SetResult(new());await first;});
 Add("Automatic central boundary never retries Failed, unlike deliberate manual retry",async()=>{

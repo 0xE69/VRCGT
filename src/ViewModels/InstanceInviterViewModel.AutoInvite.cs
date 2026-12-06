@@ -20,6 +20,7 @@ public partial class InstanceInviterViewModel
     private bool _futureHistoryAuthorised;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private bool _includeFutureHistory = true;
     partial void OnIncludeFutureHistoryChanged(bool value) => StopAutoInvite("Auto Invite off: history scope changed. Reconfirm scope.");
+    public string AutoInviteInstructions => $"To review all retained encounters, clear filters and selections. Keep this view open. {AutoGroupInviteSession.PacingDescription}";
     public ObservableCollection<string> AutoInviteLog { get; } = new();
     public Func<AutoGroupInviteContext, string, bool> ConfirmAutoInvite { get; set; } = (context, filters) =>
         VRCGroupTools.Views.HistoryInviteConfirmation.Ask("Enable automatic group invitations?",
@@ -54,7 +55,7 @@ public partial class InstanceInviterViewModel
             var reviewRows = FilteredInstanceUsers.Where(row => !hasSelection || selection.Contains(row.User.UserId));
             var reviewed = reviewRows.Select(r => r.User.UserId).Where(id => ApprovalPublisher.Id(id, "usr")).Distinct(StringComparer.Ordinal).ToArray();
             var includeFuture = !hasSelection && IncludeFutureHistory;
-            var filters = $"{_instanceInviterService.EncounterHistoryDiagnostic}\nHistory scope: {reviewed.Length:N0} {(hasSelection ? "selected" : "visible")} exact IDs from current and past instances.\nInclude future exact-ID local encounters: {includeFuture}.\n18+={Only18Plus}; skip Visitor={SkipVisitors}, New={SkipNewUsers}, User={SkipUsers}, Known={SkipKnown}; minimum time={(SkipJustJoined ? MinInstanceTimeSeconds + "s" : "off")}; search={SearchQuery}\n\nKeep this view open. Invites wait 6–19 seconds at random, with a 33-second break after every 10 sent. Server limits can extend waits. Members, unverified identities, unresolved memberships and previous attempts are skipped.\n\nExact recipients:\n{string.Join("\n", reviewed)}";
+            var filters = $"{_instanceInviterService.EncounterHistoryDiagnostic}\nHistory scope: {reviewed.Length:N0} {(hasSelection ? "selected" : "visible")} exact IDs from current and past instances.\nInclude future exact-ID local encounters: {includeFuture}.\n18+={Only18Plus}; skip Visitor={SkipVisitors}, New={SkipNewUsers}, User={SkipUsers}, Known={SkipKnown}; minimum time={(SkipJustJoined ? MinInstanceTimeSeconds + "s" : "off")}; search={SearchQuery}\n\nKeep this view open. {AutoGroupInviteSession.PacingDescription} Server limits can extend waits. Members, unverified identities, unresolved memberships and previous attempts are skipped.\n\nExact recipients:\n{string.Join("\n", reviewed)}";
             if (generation != _autoGeneration || !AutoInviteEnabled || ReadAutoContext() != context) return;
             if (!ConfirmAutoInvite(context, filters) || generation != _autoGeneration || ReadAutoContext() != context)
             { StopAutoInvite("Auto Invite not started: confirmation declined or context changed."); return; }
@@ -94,7 +95,7 @@ public partial class InstanceInviterViewModel
                     AddAutoLog(message);
                     if (message.StartsWith("Auto Invite stopped", StringComparison.Ordinal)) AutoInviteEnabled = false;
                 }, priorSends: _history.Values.Count(state => state == GroupInviteState.Sent));
-            AddAutoLog($"Auto GROUP invitations on — {reviewed.Length} reviewed history IDs; 6–19s between invites, 33s after every 10 sent. Keep this view open.");
+            AddAutoLog($"Auto GROUP invitations on — {reviewed.Length} reviewed history IDs; {AutoGroupInviteSession.PacingDescription} Keep this view open.");
             await _autoSession.RunAsync();
         }
         catch { StopAutoInvite("Auto Invite stopped: local cache/request unavailable. No automatic retry."); }

@@ -6,7 +6,8 @@ public sealed record AutoGroupInviteContext(string GroupId, string AccountId, lo
 public sealed class AutoGroupInviteSession : IDisposable
 {
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
-    public const int MinimumSeconds = 6, MaximumSeconds = 19, BatchSize = 10, BreakSeconds = 33;
+    public const int MinimumSeconds = 6, MaximumSeconds = 19, BatchSize = 50, BreakSeconds = 33;
+    public static string PacingDescription => $"Random waits of {MinimumSeconds}–{MaximumSeconds} seconds, with a {BreakSeconds}-second break after every {BatchSize} successful invites.";
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
     private readonly Func<int> _nextSeconds;
     private readonly int _priorSends;

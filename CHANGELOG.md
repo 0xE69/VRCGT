@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.1.29] - 2026-12-06
+
+- Auto Invite now pauses for 33 seconds after every 50 successful invitations. Other waits remain random from 6 to 19 seconds. The confirmation, activity log and Game History instructions share the same timing description.
+
 ## [1.1.28] - 2026-12-06
 
 - After an ambiguous 403, check the acting account's current invite permission for the exact group before proceeding to another recipient. A denied invitation is never automatically retried. Missing or unverifiable permission stops the run.
