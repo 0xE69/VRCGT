@@ -9,6 +9,7 @@ public sealed class AutoGroupInviteSession : IDisposable
     public const int MinimumSeconds = 6, MaximumSeconds = 19, BatchSize = 10, BreakSeconds = 33;
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
     private readonly Func<int> _nextSeconds;
+    private readonly int _priorSends;
     private int _checked, _sent, _skipped, _unsuccessful;
     public CancellationToken Token => _cancel.Token;
     private string Progress => $"Checked {_checked:N0}/{_seen.Count:N0} · Sent {_sent:N0} · Skipped {_skipped:N0} · Unsuccessful {_unsuccessful:N0}";
@@ -33,13 +34,14 @@ public sealed class AutoGroupInviteSession : IDisposable
         Func<InstanceUser, bool> stillEligible,
         Func<string, Func<bool>, CancellationToken, Task<GroupInviteAttempt>> send, Action<string> status,
         Func<DateTimeOffset>? now = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
-        Func<int>? nextSeconds = null)
+        Func<int>? nextSeconds = null, int priorSends = 0)
     {
         _confirmed = confirmed; _context = context; _discover = discover; _eligible = eligible;
         _stillEligible = stillEligible; _send = send; _status = status;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         _now = now ?? (() => DateTimeOffset.UnixEpoch + clock.Elapsed);
         _delay = delay ?? Task.Delay;
+        _priorSends = priorSends % BatchSize;
         _nextSeconds = nextSeconds ?? (() => Random.Shared.Next(MinimumSeconds, MaximumSeconds + 1));
     }
     private bool Valid()
@@ -111,7 +113,7 @@ public sealed class AutoGroupInviteSession : IDisposable
                 if (!Valid()) return;
                 if (result.Sent) _sent++;
                 else _unsuccessful++;
-                var pause = result.Sent && _sent % BatchSize == 0;
+                var pause = result.Sent && (_priorSends + _sent) % BatchSize == 0;
                 int seconds = pause ? BreakSeconds : _nextSeconds();
                 _nextSend = _now().AddSeconds(seconds);
                 _status($"{Progress} · {user.DisplayName} · {result.Message} · {(pause ? "Batch break" : "Next invite in at least")} {seconds}s");

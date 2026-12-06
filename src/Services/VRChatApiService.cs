@@ -1078,6 +1078,24 @@ public partial class VRChatApiService : IVRChatApiService
     public long InvitationSession => Interlocked.Read(ref _publicationSession);
     public Task<bool> SendGroupInviteGuardedAsync(string groupId, string userId, Func<bool> canSend) => SendGroupInviteCoreAsync(groupId, userId, canSend, false, CancellationToken.None);
     public Task<bool> SendAutomaticGroupInviteAsync(string groupId, string userId, Func<bool> canSend, CancellationToken cancellationToken) => SendGroupInviteCoreAsync(groupId, userId, canSend, true, cancellationToken);
+    private static async Task<bool> IsRecipientRefusalAsync(HttpResponseMessage response)
+    {
+        // VRChat also uses 403 for individual recipients. Unknown responses still
+        // stop the session. Never retry, override a block, or log raw response text.
+        try
+        {
+            var body = JObject.Parse(await response.Content.ReadAsStringAsync());
+            var message = (body["error"]?["message"]?.Value<string>() ?? "")
+                .Normalize(NormalizationForm.FormKC).Trim().TrimEnd('.', '!', 'ǃ').Replace('’', '\'');
+            return message.Equals("You can't invite that user", StringComparison.OrdinalIgnoreCase)
+                || message.Equals("You cannot invite that user", StringComparison.OrdinalIgnoreCase)
+                || message.Equals("You can't invite this user", StringComparison.OrdinalIgnoreCase)
+                || message.Equals("You cannot invite this user", StringComparison.OrdinalIgnoreCase)
+                || message.Equals("User already invited", StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
     private async Task<bool> SendGroupInviteCoreAsync(string groupId, string userId, Func<bool> canSend, bool automatic, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(groupId) || string.IsNullOrWhiteSpace(userId)) throw new ArgumentException("Group and recipient are required");
@@ -1115,7 +1133,8 @@ public partial class VRChatApiService : IVRChatApiService
             using var response = await _httpClient.SendAsync(request, cancellationToken);
             GroupInvitePresentation.WriteActivity($"Invite for {recipient} returned HTTP {(int)response.StatusCode} ({response.StatusCode}).");
             ObserveInviteThrottle(response);
-            denied = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
+            denied = response.StatusCode == HttpStatusCode.Unauthorized ||
+                (automatic && response.StatusCode == HttpStatusCode.Forbidden && !await IsRecipientRefusalAsync(response));
             // 5xx/408 can follow a server-side write: never automatically retry these.
             outcome = response.IsSuccessStatusCode ? GroupInviteState.Sent
                 : response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.TooManyRequests

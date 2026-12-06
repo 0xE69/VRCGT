@@ -93,7 +93,7 @@ public partial class InstanceInviterViewModel
                 {
                     AddAutoLog(message);
                     if (message.StartsWith("Auto Invite stopped", StringComparison.Ordinal)) AutoInviteEnabled = false;
-                });
+                }, priorSends: _history.Values.Count(state => state == GroupInviteState.Sent));
             AddAutoLog($"Auto GROUP invitations on — {reviewed.Length} reviewed history IDs; 6–19s between invites, 33s after every 10 sent. Keep this view open.");
             await _autoSession.RunAsync();
         }

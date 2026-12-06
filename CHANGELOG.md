@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.1.27] - 2026-12-06
+
+- A recipient-specific refusal now skips just that recipient. Authentication failures and unrecognised permission errors still stop Auto Invite.
+- When resuming, count prior successful invitations in the group ledger towards the next ten-invite break.
+
 ## [1.1.26] - 2026-12-06
 
 - Fixed group invitations failing before dispatch on profiles with additional journal columns in the invitation ledger. Existing history and journal fields are preserved.

@@ -30,6 +30,17 @@ Add("Extended invitation ledger supports automatic and manual claims without los
     sql.CommandText = "SELECT OperationId FROM GroupInviteLedger WHERE UserId='manual' AND State='Sent'";
     Check((string?)await sql.ExecuteScalarAsync()=="existing-operation", "Journal metadata changed");
 });
+Add("A resumed group pauses after seven previous sends and three new successes",async()=>{
+    var context = new AutoGroupInviteContext("g","a",1,"history","","");
+    var now=DateTimeOffset.UnixEpoch;
+    var delays=new List<double>();
+    using var session=new AutoGroupInviteSession(context,()=>context,
+        ()=>Task.FromResult(Enumerable.Range(1,4).Select(i=>new InstanceUser{ UserId=i.ToString() }).ToList()),
+        _=>Task.FromResult(true),_=>true,(_,_,_)=>Task.FromResult(new GroupInviteAttempt(true,GroupInviteState.Sent,"Sent")),
+        _=>{},()=>now,(wait,_)=>{delays.Add(wait.TotalSeconds); now+=wait; return Task.CompletedTask;},()=>7,priorSends:7);
+    await session.TickAsync();await session.PendingSend;
+    Check(delays.SequenceEqual(new double[]{7,7,33}),"Resume lost the next break");
+});
 Add("Opt-in polls at exact five-second cadence, never on start", async () => {
     var f = new Fixture(); var running = f.Session.RunAsync();
     Check(f.Polls == 0 && f.Waits.Single() == TimeSpan.FromSeconds(5), "Must not run on startup or poll faster than 5s");

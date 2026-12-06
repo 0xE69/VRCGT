@@ -8,6 +8,16 @@ static class ApiTests
 {
     public static IEnumerable<(string,Func<Task>)> All()
     {
+        yield return ("Recipient-specific 403 records failure once and permits the next distinct recipient",async()=>{
+            using var f=new Temp();
+            var ledger=new GroupInviteLedger(f.Db);
+            var handler=new Transport((_,_)=>Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden)
+                {Content=new StringContent("""{"error":{"message":"You can't invite that user․","status_code":403}}""")}));
+            var api=Api(handler,ledger);
+            Check(!await api.SendAutomaticGroupInviteAsync("g","u",()=>true,CancellationToken.None),"Refusal accepted");
+            await Suppressed(api.SendAutomaticGroupInviteAsync("g","u",()=>true,CancellationToken.None),GroupInviteState.Failed);
+            Check(handler.Calls==1,"Repeated refused invite");
+        });
         yield return ("Automatic guard rechecks off/context after central API pacing before HTTP",async()=>{
             using var f=new Temp();var ledger=new GroupInviteLedger(f.Db);var handler=new Transport((_,_)=>Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));var api=Api(handler,ledger);
             typeof(VRChatApiService).GetField("_lastRequestTime",BindingFlags.NonPublic|BindingFlags.Instance)!.SetValue(api,DateTime.Now);
