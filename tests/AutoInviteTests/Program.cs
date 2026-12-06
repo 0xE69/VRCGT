@@ -7,6 +7,29 @@ using System.Reflection;
 var tests = new List<(string, Func<Task>)>();
 void Add(string name, Func<Task> run) => tests.Add((name,run));
 void Check(bool ok, string why) { if (!ok) throw new Exception(why); }
+Add("Extended invitation ledger supports automatic and manual claims without losing journal data", async () => {
+    using var temp = new Temp();
+    using var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={temp.Db}");
+    await db.OpenAsync();
+    using var sql = db.CreateCommand();
+    sql.CommandText = """
+        CREATE TABLE GroupInviteLedger (GroupId TEXT NOT NULL, UserId TEXT NOT NULL, State TEXT NOT NULL,
+            UpdatedUtc TEXT NOT NULL, ClaimId TEXT, OperationId TEXT, JournalSource TEXT, OperationIdentity TEXT,
+            PRIMARY KEY(GroupId,UserId));
+        INSERT INTO GroupInviteLedger (GroupId,UserId,State,UpdatedUtc,OperationId)
+            VALUES ('g','manual','Failed','old','existing-operation');
+        """;
+    await sql.ExecuteNonQueryAsync();
+    var ledger = new GroupInviteLedger(temp.Db);
+    Check(await ledger.TryClaimAutomaticAsync("g","auto"), "Automatic claim failed on an extended ledger");
+    await ledger.CompleteAsync("g","auto",GroupInviteState.Sent);
+    Check(!await ledger.TryClaimAutomaticAsync("g","auto"), "Duplicate automatic invite");
+    Check(!await ledger.TryClaimAutomaticAsync("g","manual"), "Failed recipient retried automatically");
+    Check(await ledger.TryClaimAsync("g","manual"), "Manual retry failed");
+    await ledger.CompleteAsync("g","manual",GroupInviteState.Sent);
+    sql.CommandText = "SELECT OperationId FROM GroupInviteLedger WHERE UserId='manual' AND State='Sent'";
+    Check((string?)await sql.ExecuteScalarAsync()=="existing-operation", "Journal metadata changed");
+});
 Add("Opt-in polls at exact five-second cadence, never on start", async () => {
     var f = new Fixture(); var running = f.Session.RunAsync();
     Check(f.Polls == 0 && f.Waits.Single() == TimeSpan.FromSeconds(5), "Must not run on startup or poll faster than 5s");

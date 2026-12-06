@@ -37,7 +37,7 @@ public sealed partial class GroupInviteLedger
     {
         using var connection = await OpenAsync();
         using var command = connection.CreateCommand();
-        command.CommandText = "INSERT INTO GroupInviteLedger VALUES ($g,$u,'InFlight',$t) ON CONFLICT(GroupId,UserId) DO UPDATE SET State='InFlight',UpdatedUtc=$t WHERE GroupInviteLedger.State " + (manual ? "IN ('Failed','NotSent')" : "= 'NotSent'");
+        command.CommandText = "INSERT INTO GroupInviteLedger(GroupId,UserId,State,UpdatedUtc) VALUES ($g,$u,'InFlight',$t) ON CONFLICT(GroupId,UserId) DO UPDATE SET State='InFlight',UpdatedUtc=$t WHERE GroupInviteLedger.State " + (manual ? "IN ('Failed','NotSent')" : "= 'NotSent'");
         Parameters(command, groupId, userId);
         return await command.ExecuteNonQueryAsync() == 1;
     }

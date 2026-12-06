@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.1.26] - 2026-12-06
+
+- Fixed group invitations failing before dispatch on profiles with additional journal columns in the invitation ledger. Existing history and journal fields are preserved.
+- Keep the history confirmation above the active window after sign-in.
+
 ## [1.1.25] - 2026-12-06
 
 - Game History Inviter processes the complete confirmed list in order. An individual rejection or uncertain result no longer strands later recipients. Previously attempted invitations remain protected against automatic retries.
