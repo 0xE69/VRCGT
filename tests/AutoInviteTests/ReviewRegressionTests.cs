@@ -49,7 +49,7 @@ static class ReviewRegressionTests
             yield return ("Strict identity final central guard invalidates after pacing: "+change,async()=>
             {
                 using var f=new PresenceTests.Harness(PresenceTests.Json(PresenceTests.User,"offline"));await f.Discover();Check(await f.Eligible(),"Expected validated precondition");
-                Field(f.Api,"_lastRequestTime",DateTime.Now);f.Handler.AllowWrites=false;
+                Field(f.Api,"_lastRequestTime",DateTime.Now.AddMilliseconds(400));f.Handler.AllowWrites=false;
                 var pending=f.AttemptGuarded();Check(!pending.IsCompleted,"Pacing not exercised");
                 if(captured=="account")typeof(VRChatApiService).GetProperty("CurrentUserId")!.SetValue(f.Api,"usr_88888888-8888-8888-8888-888888888888");
                 if(captured=="auth")typeof(VRChatApiService).GetProperty("IsLoggedIn")!.SetValue(f.Api,true);

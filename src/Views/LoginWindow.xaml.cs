@@ -11,7 +11,7 @@ public partial class LoginWindow : Window
 {
     private readonly LoginViewModel _viewModel;
 
-    public LoginWindow()
+    public LoginWindow(bool restoreSavedLogin = true)
     {
         InitializeComponent();
         _viewModel = App.Services.GetRequiredService<LoginViewModel>();
@@ -19,7 +19,8 @@ public partial class LoginWindow : Window
         _viewModel.LoginSuccessful += OnLoginSuccessful;
         _viewModel.PropertyChanged += ViewModel_PropertyChanged;
         
-        // Trigger auto-login when window loads
+        // Explicit logout must not repopulate the old account or restore a session.
+        if (!restoreSavedLogin) return;
         Loaded += async (s, e) =>
         {
             await _viewModel.TryAutoLoginAsync();
@@ -35,9 +36,9 @@ public partial class LoginWindow : Window
     private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         // When toggling password visibility, sync the password to PasswordBox
-        if (e.PropertyName == nameof(LoginViewModel.ShowPassword))
+        if (e.PropertyName == nameof(LoginViewModel.ShowPassword) || e.PropertyName == nameof(LoginViewModel.Password))
         {
-            if (!_viewModel.ShowPassword && !string.IsNullOrEmpty(_viewModel.Password))
+            if (!_viewModel.ShowPassword && PasswordBox.Password != _viewModel.Password)
             {
                 // Switching to hidden mode - update PasswordBox
                 PasswordBox.Password = _viewModel.Password;

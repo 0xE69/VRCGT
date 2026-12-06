@@ -28,7 +28,7 @@ static class PresenceTests
             yield return ("Historical group final dispatch after pacing: "+change,async()=>
             {
                 using var f=new Harness(Json(User,"private"));await f.Discover();Check(await f.Eligible(),"Positive precondition missing");
-                typeof(VRChatApiService).GetField("_lastRequestTime",BindingFlags.NonPublic|BindingFlags.Instance)!.SetValue(f.Api,DateTime.Now);
+                typeof(VRChatApiService).GetField("_lastRequestTime",BindingFlags.NonPublic|BindingFlags.Instance)!.SetValue(f.Api,DateTime.Now.AddMilliseconds(400));
                 var blocked=captured is "account" or "login" or "off" or "logout";f.Handler.AllowWrites=!blocked;
                 var attempt=f.AttemptGuarded();Check(!attempt.IsCompleted,"Did not exercise real pacing");
                 if(captured=="expired")f.Now=f.Now.AddDays(1);

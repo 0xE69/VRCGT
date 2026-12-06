@@ -32,7 +32,7 @@ public partial class MainWindow : Window
 
     private void OnLogoutRequested()
     {
-        var loginWindow = new LoginWindow();
+        var loginWindow = new LoginWindow(restoreSavedLogin: false);
         loginWindow.Show();
         _viewModel.LogoutRequested -= OnLogoutRequested;
         Close();

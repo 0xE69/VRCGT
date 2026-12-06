@@ -18,6 +18,7 @@ public interface ICacheService
     // Secure storage for credentials
     Task SaveSecureAsync(string key, string data);
     Task<string?> LoadSecureAsync(string key);
+    Task DeleteSecureAsync(string key);
     Task ClearSecureAsync();
     
     // Audit log specific
@@ -185,6 +186,8 @@ public class CacheService : ICacheService
         Console.WriteLine($"[CACHE] Loaded secure {key}: {(result != null ? "found" : "not found")}");
         return result;
     }
+
+    public Task DeleteSecureAsync(string key) => _db.DeleteSecureAsync(key);
 
     public async Task ClearSecureAsync()
     {

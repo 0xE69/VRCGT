@@ -49,15 +49,18 @@ public partial class LoginViewModel : ObservableObject
 
     public event Action? LoginSuccessful;
 
-    public LoginViewModel()
+    public LoginViewModel() : this(App.Services.GetRequiredService<IVRChatApiService>(), App.Services.GetRequiredService<ICacheService>()) { }
+
+    public LoginViewModel(IVRChatApiService apiService, ICacheService cacheService)
     {
-        _apiService = App.Services.GetRequiredService<IVRChatApiService>();
-        _cacheService = App.Services.GetRequiredService<ICacheService>();
+        _apiService = apiService;
+        _cacheService = cacheService;
         Console.WriteLine("[DEBUG] LoginViewModel initialized");
     }
 
     public async Task TryAutoLoginAsync()
     {
+        IsLoading = true;
         try
         {
             Console.WriteLine("[AUTO-LOGIN] Checking for cached session...");
@@ -72,7 +75,7 @@ public partial class LoginViewModel : ObservableObject
 
                 var result = await _apiService.RestoreSessionAsync(cachedSession.AuthCookie, cachedSession.TwoFactorAuth);
                 
-                if (result.Success)
+                if (result.Success && (string.IsNullOrEmpty(cachedSession.UserId) || cachedSession.UserId == result.UserId))
                 {
                     Console.WriteLine("[AUTO-LOGIN] Session restored successfully!");
                     SetStatus($"Welcome back, {result.DisplayName}!", "Green");
@@ -83,6 +86,7 @@ public partial class LoginViewModel : ObservableObject
                 else
                 {
                     Console.WriteLine($"[AUTO-LOGIN] Session restore failed: {result.Message}");
+                    _apiService.Logout();
                     // Clear invalid session
                     await _cacheService.DeleteAsync("session");
                 }
@@ -109,6 +113,7 @@ public partial class LoginViewModel : ObservableObject
         finally
         {
             IsAutoLoggingIn = false;
+            IsLoading = false;
             if (!_apiService.IsLoggedIn)
             {
                 SetStatus("", "White");
@@ -119,8 +124,7 @@ public partial class LoginViewModel : ObservableObject
     [RelayCommand]
     private async Task LoginAsync()
     {
-        Console.WriteLine($"[DEBUG] LoginAsync called - Username: '{Username}', Password length: {Password?.Length ?? 0}");
-        
+        if (IsLoading) return;
         if (string.IsNullOrWhiteSpace(Username) || string.IsNullOrWhiteSpace(Password))
         {
             Console.WriteLine("[DEBUG] Empty username or password");
@@ -136,8 +140,6 @@ public partial class LoginViewModel : ObservableObject
         {
             var result = await _apiService.LoginAsync(Username, Password);
             Console.WriteLine($"[DEBUG] Login result - Success: {result.Success}, Requires2FA: {result.Requires2FA}, Message: {result.Message}");
-
-            IsLoading = false;
 
             if (result.Success)
             {
@@ -163,16 +165,15 @@ public partial class LoginViewModel : ObservableObject
         catch (Exception ex)
         {
             Console.WriteLine($"[DEBUG] Login exception: {ex}");
-            IsLoading = false;
             SetStatus($"Error: {ex.Message}", "Red");
         }
+        finally { IsLoading = false; }
     }
 
     [RelayCommand]
     private async Task Verify2FAAsync()
     {
-        Console.WriteLine($"[DEBUG] Verify2FAAsync called - Code: '{TwoFactorCode}'");
-        
+        if (IsLoading) return;
         if (string.IsNullOrWhiteSpace(TwoFactorCode))
         {
             SetStatus("Please enter your 2FA code", "Red");
@@ -193,8 +194,6 @@ public partial class LoginViewModel : ObservableObject
             var result = await _apiService.Verify2FAAsync(TwoFactorCode, SelectedAuthType);
             Console.WriteLine($"[DEBUG] 2FA result - Success: {result.Success}, Message: {result.Message}");
 
-            IsLoading = false;
-
             if (result.Success)
             {
                 SetStatus("2FA verified!", "Green");
@@ -214,9 +213,9 @@ public partial class LoginViewModel : ObservableObject
         catch (Exception ex)
         {
             Console.WriteLine($"[DEBUG] 2FA exception: {ex}");
-            IsLoading = false;
             SetStatus($"Error: {ex.Message}", "Red");
         }
+        finally { IsLoading = false; }
     }
 
     private async Task SaveCredentialsAndSessionAsync()
@@ -238,10 +237,12 @@ public partial class LoginViewModel : ObservableObject
             else
             {
                 // Clear saved credentials
-                await _cacheService.DeleteAsync("credentials");
+                await _cacheService.DeleteSecureAsync("credentials");
+                await _cacheService.DeleteAsync("session");
+                return;
             }
 
-            // Always try to save session for seamless re-login
+            // Never retain a previous account if this login issued no reusable cookie.
             var authCookie = _apiService.GetAuthCookie();
             var twoFactorCookie = _apiService.GetTwoFactorCookie();
             
@@ -258,6 +259,7 @@ public partial class LoginViewModel : ObservableObject
                 await _cacheService.SaveAsync("session", session);
                 Console.WriteLine("[CACHE] Session saved");
             }
+            else await _cacheService.DeleteAsync("session");
         }
         catch (Exception ex)
         {
@@ -268,6 +270,8 @@ public partial class LoginViewModel : ObservableObject
     [RelayCommand]
     private void BackToLogin()
     {
+        if (IsLoading) return;
+        _apiService.Logout();
         ShowTwoFactor = false;
         TwoFactorCode = "";
         SetStatus("", "White");
@@ -283,7 +287,7 @@ public partial class LoginViewModel : ObservableObject
     private async Task ClearSavedDataAsync()
     {
         await _cacheService.DeleteAsync("session");
-        await _cacheService.DeleteAsync("credentials");
+        await _cacheService.DeleteSecureAsync("credentials");
         Username = "";
         Password = "";
         RememberMe = false;

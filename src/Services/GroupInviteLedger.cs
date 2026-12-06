@@ -9,6 +9,7 @@ public sealed class GroupInviteSuppressedException : Exception
 {
     public GroupInviteState State { get; }
     public bool AccessDenied { get; }
+    public bool RateLimited { get; init; }
     public GroupInviteSuppressedException(GroupInviteState state, bool accessDenied = false) : base($"Group invite: {state}. Local duplicate protection; no automatic retry. Unknown may have been sent; InFlight may still be pending or interrupted. Check VRChat before taking further action.") { State = state; AccessDenied = accessDenied; }
 }
 

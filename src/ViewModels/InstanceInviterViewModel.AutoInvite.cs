@@ -77,7 +77,8 @@ public partial class InstanceInviterViewModel
                     }
                     catch (GroupInviteSuppressedException ex)
                     {
-                        result = ex.AccessDenied ? new(false, ex.State, "Check login and group invite permission.", true)
+                        result = ex.RateLimited ? new(false, ex.State, "VRChat rate limit reached. No invite sent. Wait for the limit to clear before resuming.", true)
+                            : ex.AccessDenied ? new(false, ex.State, "Check login and group invite permission.", true)
                             : new(false, ex.State, ex.State == GroupInviteState.Unknown
                             ? "Outcome unknown. Check VRChat before retrying."
                             : $"{ex.State} · duplicate or dispatch blocked");

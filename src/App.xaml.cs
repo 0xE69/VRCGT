@@ -25,7 +25,7 @@ public partial class App : Application
     private static extern bool FreeConsole();
 
     public static IServiceProvider Services { get; private set; } = null!;
-    public static string Version => "1.1.29";
+    public static string Version => "1.1.30";
     public static string GitHubRepo => "0xE69/VRCGT";
     public static string BindingLogPath { get; private set; } = string.Empty;
 
@@ -84,7 +84,7 @@ public partial class App : Application
 
             // Create and show the login window
             LoggingService.Debug("APP", "Creating LoginWindow...");
-            var loginWindow = new Views.LoginWindow();
+            var loginWindow = new Views.LoginWindow(restoreSavedLogin: !e.Args.Contains("--switch-account", StringComparer.OrdinalIgnoreCase));
             LoggingService.Debug("APP", "Showing LoginWindow...");
             loginWindow.Show();
         }
@@ -252,7 +252,7 @@ public partial class App : Application
         services.AddSingleton<IAutoCloserService, AutoCloserService>();
 
         // ViewModels - use Singleton for ViewModels that need event subscriptions
-        services.AddSingleton<LoginViewModel>();
+        services.AddTransient<LoginViewModel>();
         services.AddSingleton<MainViewModel>();
         services.AddTransient<BadgeScannerViewModel>();
         services.AddTransient<UserSearchViewModel>(sp => 

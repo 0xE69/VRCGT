@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.30] - 2026-12-06
+
+- Logout opens a fresh sign-in form, clears authentication cookies across all paths and stops group polling and invitations. Each sign-in refreshes the account name and picture. Use `--switch-account` to open a blank form on startup.
+- Turning off Remember Me removes saved credentials and the cached login session. Login diagnostics omit passwords, verification codes and authentication response bodies.
+- Auto Invite stops on a VRChat HTTP 429 and records the invitation as unsent. A new confirmation is required to resume after the server cooldown.
+
 ## [1.1.29] - 2026-12-06
 
 - Auto Invite now pauses for 33 seconds after every 50 successful invitations. Other waits remain random from 6 to 19 seconds. The confirmation, activity log and Game History instructions share the same timing description.

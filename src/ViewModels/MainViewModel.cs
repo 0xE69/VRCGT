@@ -112,9 +112,6 @@ public partial class MainViewModel : ObservableObject
         _settingsService = App.Services.GetRequiredService<ISettingsService>();
         _cacheService = App.Services.GetRequiredService<ICacheService>();
 
-        WelcomeMessage = $"Welcome, {_apiService.CurrentUserDisplayName}!";
-        UserProfilePicUrl = _apiService.CurrentUserProfilePicUrl;
-        
         // Load managed groups
         foreach (var group in _settingsService.ManagedGroups)
         {
@@ -131,9 +128,17 @@ public partial class MainViewModel : ObservableObject
         Console.WriteLine("[DEBUG] MainViewModel constructor completed");
     }
 
+    private void RefreshAccountHeader()
+    {
+        WelcomeMessage = $"Welcome, {_apiService.CurrentUserDisplayName}!";
+        UserProfilePicUrl = _apiService.CurrentUserProfilePicUrl;
+    }
+
     public void Initialize()
     {
         Console.WriteLine("[DEBUG] MainViewModel.Initialize() starting...");
+        RefreshAccountHeader();
+        CurrentModule = "GroupInfo";
         BadgeScannerVM = App.Services.GetRequiredService<BadgeScannerViewModel>();
         UserSearchVM = App.Services.GetRequiredService<UserSearchViewModel>();
         AuditLogVM = App.Services.GetRequiredService<AuditLogViewModel>();
@@ -435,9 +440,12 @@ public partial class MainViewModel : ObservableObject
     {
         DiscordSettingsVM?.OpenInstances.PauseCommand.Execute(null);
         CalendarEventVM?.PauseDraftChecksCommand.Execute(null);
-        // Clear cached session on logout
-        await _cacheService.DeleteAsync("session");
+        InstanceInviterVM?.Dispose();
+        App.Services.GetRequiredService<IAuditLogService>().StopPolling();
         _apiService.Logout();
+        WelcomeMessage = "Welcome!";
+        UserProfilePicUrl = null;
+        await _cacheService.DeleteAsync("session");
         LogoutRequested?.Invoke();
     }
 }

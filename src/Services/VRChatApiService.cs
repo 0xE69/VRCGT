@@ -304,10 +304,9 @@ public partial class VRChatApiService : IVRChatApiService
     }
 
     public async Task<LoginResult> LoginAsync(string username, string password)
-        {
-            IsLoggedIn = false; // Invalidate every pending publication before changing authentication.
-        Console.WriteLine($"[API] LoginAsync called for user: {username}");
-        
+    {
+        // An explicit login must never authenticate via a previous or partial session.
+        Logout();
         try
         {
             await RateLimitAsync();
@@ -323,7 +322,6 @@ public partial class VRChatApiService : IVRChatApiService
             var content = await response.Content.ReadAsStringAsync();
 
             Console.WriteLine($"[API] Response status: {response.StatusCode}");
-            Console.WriteLine($"[API] Response body: {content}");
 
             if (!response.IsSuccessStatusCode)
             {
@@ -352,7 +350,12 @@ public partial class VRChatApiService : IVRChatApiService
             }
 
             // Login successful
-            CurrentUserId = data?["id"]?.ToString();
+            if (!ApprovalPublisher.Id(data?["id"]?.ToString() ?? "", "usr"))
+            {
+                Logout();
+                return new LoginResult { Message = "Could not verify the signed-in account." };
+            }
+            CurrentUserId = data!["id"]!.ToString();
             CurrentUserDisplayName = data?["displayName"]?.ToString();
             // Prefer userIcon over avatar thumbnail
             CurrentUserProfilePicUrl = data?["userIcon"]?.ToString();
@@ -420,7 +423,6 @@ public partial class VRChatApiService : IVRChatApiService
             var content = await response.Content.ReadAsStringAsync();
 
             System.Diagnostics.Debug.WriteLine($"[2FA] Status: {response.StatusCode}");
-            System.Diagnostics.Debug.WriteLine($"[2FA] Response: {content}");
 
             if (!response.IsSuccessStatusCode)
             {
@@ -440,7 +442,12 @@ public partial class VRChatApiService : IVRChatApiService
                 var userContent = await userResponse.Content.ReadAsStringAsync();
                 var userData = JsonConvert.DeserializeObject<JObject>(userContent);
 
-                CurrentUserId = userData?["id"]?.ToString();
+                if (!userResponse.IsSuccessStatusCode || !ApprovalPublisher.Id(userData?["id"]?.ToString() ?? "", "usr"))
+                {
+                    Logout();
+                    return new LoginResult { Message = "Could not verify the signed-in account." };
+                }
+                CurrentUserId = userData!["id"]!.ToString();
                 CurrentUserDisplayName = userData?["displayName"]?.ToString();
                 // Prefer userIcon over avatar thumbnail
                 CurrentUserProfilePicUrl = userData?["userIcon"]?.ToString();
@@ -1127,6 +1134,7 @@ public partial class VRChatApiService : IVRChatApiService
         var dispatched = false;
         var gateHeld = false;
         var denied = false;
+        var rateLimited = false;
         var recipient = ApprovalPublisher.Id(userId, "usr") ? userId : "selected recipient";
         try
         {
@@ -1152,6 +1160,7 @@ public partial class VRChatApiService : IVRChatApiService
             using var response = await _httpClient.SendAsync(request, cancellationToken);
             GroupInvitePresentation.WriteActivity($"Invite for {recipient} returned HTTP {(int)response.StatusCode} ({response.StatusCode}).");
             ObserveInviteThrottle(response);
+            rateLimited = automatic && response.StatusCode == HttpStatusCode.TooManyRequests;
             denied = response.StatusCode == HttpStatusCode.Unauthorized;
             if (automatic && response.StatusCode == HttpStatusCode.Forbidden && !await IsRecipientRefusalAsync(response))
             {
@@ -1162,6 +1171,7 @@ public partial class VRChatApiService : IVRChatApiService
             }
             // 5xx/408 can follow a server-side write: never automatically retry these.
             outcome = response.IsSuccessStatusCode ? GroupInviteState.Sent
+                : rateLimited ? GroupInviteState.NotSent
                 : response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.TooManyRequests
                     ? GroupInviteState.Failed : GroupInviteState.Unknown;
         }
@@ -1175,6 +1185,7 @@ public partial class VRChatApiService : IVRChatApiService
         finally { if (gateHeld) _groupInviteDispatchGate.Release(); }
         try { await _groupInviteLedger.CompleteAsync(groupId, userId, outcome); }
         catch (Exception) { throw new GroupInviteSuppressedException(GroupInviteState.InFlight); } // Durable claim remains; never label an accepted/uncertain write as rejected.
+        if (rateLimited) throw new GroupInviteSuppressedException(outcome) { RateLimited = true };
         if (automatic && denied) throw new GroupInviteSuppressedException(outcome, accessDenied: true);
         if (outcome == GroupInviteState.Unknown) throw new GroupInviteSuppressedException(outcome);
         if (outcome == GroupInviteState.NotSent) throw new GroupInviteSuppressedException(outcome);
@@ -2020,8 +2031,8 @@ public partial class VRChatApiService : IVRChatApiService
     }
 
     public async Task<LoginResult> RestoreSessionAsync(string authCookie, string? twoFactorCookie)
-        {
-            IsLoggedIn = false; // Restoring/replacing cookies invalidates pending approvals first.
+    {
+        Logout();
         try
         {
             Console.WriteLine("[API] Attempting to restore session from cached cookies");
@@ -2070,7 +2081,12 @@ public partial class VRChatApiService : IVRChatApiService
                 };
             }
             
-            CurrentUserId = data?["id"]?.ToString();
+            if (!ApprovalPublisher.Id(data?["id"]?.ToString() ?? "", "usr"))
+            {
+                Logout();
+                return new LoginResult { Message = "Could not verify the signed-in account." };
+            }
+            CurrentUserId = data!["id"]!.ToString();
             CurrentUserDisplayName = data?["displayName"]?.ToString();
             // Prefer userIcon over avatar thumbnail
             CurrentUserProfilePicUrl = data?["userIcon"]?.ToString();
@@ -2143,7 +2159,7 @@ public partial class VRChatApiService : IVRChatApiService
         CurrentGroupId = null;
         _authToken = null;
         _twoFactorToken = null;
-        _cookieContainer.GetCookies(new Uri(BaseUrl)).Cast<Cookie>().ToList().ForEach(c => c.Expired = true);
+        foreach (Cookie cookie in _cookieContainer.GetAllCookies()) cookie.Expired = true;
     }
 
     public async Task<List<FriendInfo>> GetFriendsAsync(bool onlineOnly = false, int n = 100, int offset = 0)
