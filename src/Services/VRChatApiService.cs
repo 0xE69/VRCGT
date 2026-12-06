@@ -50,6 +50,7 @@ public interface IVRChatApiService
         IEnumerable<string>? roleIds = null,
         string type = "group");
     Task<GroupMemberApiResult?> GetGroupMemberAsync(string groupId, string userId);
+    Task<GroupMembershipState> CheckAutomaticMembershipAsync(string groupId, string userId, CancellationToken token) => CheckGroupMembershipAsync(groupId, userId);
     Task<GroupMembershipState> CheckGroupMembershipAsync(string groupId, string userId) => Task.FromResult(GroupMembershipState.Unknown);
     Task<List<GroupRole>> GetGroupRolesAsync(string groupId);
     Task<List<string>> GetGroupMemberRolesAsync(string groupId, string userId);
@@ -218,6 +219,23 @@ public partial class VRChatApiService : IVRChatApiService
     private readonly GroupInviteLedger _groupInviteLedger = new();
     private readonly SemaphoreSlim _groupInviteDispatchGate = new(1, 1);
     private long _groupInviteRetryAfterTicks;
+    private void ObserveInviteThrottle(HttpResponseMessage response)
+    {
+        if (response.StatusCode != HttpStatusCode.TooManyRequests) return;
+        var until = response.Headers.RetryAfter?.Date ??
+            DateTimeOffset.UtcNow + (response.Headers.RetryAfter?.Delta ?? TimeSpan.FromMinutes(1));
+        long prior;
+        do
+        {
+            prior = Interlocked.Read(ref _groupInviteRetryAfterTicks);
+            if (prior >= until.UtcTicks) return;
+        } while (Interlocked.CompareExchange(ref _groupInviteRetryAfterTicks, until.UtcTicks, prior) != prior);
+    }
+    private async Task WaitForInviteThrottleAsync(CancellationToken token)
+    {
+        for (var wait = GroupInviteRetryAfterUtc - DateTimeOffset.UtcNow; wait > TimeSpan.Zero; wait = GroupInviteRetryAfterUtc - DateTimeOffset.UtcNow)
+            await Task.Delay(wait, token);
+    }
     public DateTimeOffset GroupInviteRetryAfterUtc => new(Interlocked.Read(ref _groupInviteRetryAfterTicks), TimeSpan.Zero);
 
     public VRChatApiService(HttpClient httpClient, GroupInviteLedger ledger) : this(httpClient)
@@ -1071,6 +1089,7 @@ public partial class VRChatApiService : IVRChatApiService
         var outcome = GroupInviteState.Unknown;
         var dispatched = false;
         var gateHeld = false;
+        var denied = false;
         var recipient = ApprovalPublisher.Id(userId, "usr") ? userId : "selected recipient";
         try
         {
@@ -1080,7 +1099,7 @@ public partial class VRChatApiService : IVRChatApiService
             if (backoff > TimeSpan.Zero)
             {
                 GroupInvitePresentation.WriteActivity($"Waiting {Math.Ceiling(backoff.TotalSeconds)}s for the VRChat rate limit before inviting {recipient}.");
-                await Task.Delay(backoff, cancellationToken);
+                await WaitForInviteThrottleAsync(cancellationToken);
             }
             await RateLimitAsync();
             using var request = new HttpRequestMessage(HttpMethod.Post, $"groups/{groupId}/invites?apiKey={ApiKey}")
@@ -1095,12 +1114,8 @@ public partial class VRChatApiService : IVRChatApiService
             dispatched = true;
             using var response = await _httpClient.SendAsync(request, cancellationToken);
             GroupInvitePresentation.WriteActivity($"Invite for {recipient} returned HTTP {(int)response.StatusCode} ({response.StatusCode}).");
-            if (response.StatusCode == HttpStatusCode.TooManyRequests)
-            {
-                var until = response.Headers.RetryAfter?.Date
-                    ?? DateTimeOffset.UtcNow + (response.Headers.RetryAfter?.Delta ?? TimeSpan.FromMinutes(1));
-                Interlocked.Exchange(ref _groupInviteRetryAfterTicks, until.UtcTicks);
-            }
+            ObserveInviteThrottle(response);
+            denied = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
             // 5xx/408 can follow a server-side write: never automatically retry these.
             outcome = response.IsSuccessStatusCode ? GroupInviteState.Sent
                 : response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.TooManyRequests
@@ -1116,6 +1131,7 @@ public partial class VRChatApiService : IVRChatApiService
         finally { if (gateHeld) _groupInviteDispatchGate.Release(); }
         try { await _groupInviteLedger.CompleteAsync(groupId, userId, outcome); }
         catch (Exception) { throw new GroupInviteSuppressedException(GroupInviteState.InFlight); } // Durable claim remains; never label an accepted/uncertain write as rejected.
+        if (automatic && denied) throw new GroupInviteSuppressedException(outcome, accessDenied: true);
         if (outcome == GroupInviteState.Unknown) throw new GroupInviteSuppressedException(outcome);
         if (outcome == GroupInviteState.NotSent) throw new GroupInviteSuppressedException(outcome);
         return outcome == GroupInviteState.Sent;

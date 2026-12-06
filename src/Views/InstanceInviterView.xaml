@@ -18,57 +18,18 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Header -->
-        <StackPanel Grid.Row="0" Margin="0,0,0,20">
-            <TextBlock Text="💌 Group Inviter (Game History)"
-                      FontSize="28" 
-                      FontWeight="Bold" 
-                      Foreground="White"/>
-            <TextBlock Text="Auto GROUP invitations — current and previously encountered users"
-                      Foreground="#888" 
-                      FontSize="14" 
-                      Margin="0,5,0,0"/>
-        </StackPanel>
+        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+            <Button DockPanel.Dock="Right" Content="Refresh logs" Command="{Binding RefreshCommand}"
+                    Style="{StaticResource MaterialDesignRaisedButton}" Background="#7C4DFF"/>
+            <TextBlock Text="Game History Inviter" FontSize="20" FontWeight="SemiBold"
+                       Foreground="White" VerticalAlignment="Center"/>
+        </DockPanel>
+        <TextBlock Grid.Row="1" x:Name="InstanceDetectionStatus" Text="{Binding CurrentInstanceDisplay}"
+                   TextWrapping="Wrap" ToolTip="{Binding CurrentInstanceDisplay}"
+                   Foreground="#BBB" Margin="0,0,0,8"/>
 
-        <!-- Current Instance Info -->
-        <Border Grid.Row="1" Background="#2D2D30" CornerRadius="8" Padding="20" Margin="0,0,0,15">
+        <Border Grid.Row="2" Background="#2D2D30" CornerRadius="8" Padding="12" Margin="0,0,0,8">
             <StackPanel>
-                <TextBlock Text="📍 Current Instance — informational for GROUP invitations"
-                          FontSize="18"
-                          FontWeight="SemiBold"
-                          Foreground="White"
-                          Margin="0,0,0,15"/>
-                
-                <Grid Margin="0,0,0,15">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <TextBlock Text="🌍 "
-                              FontSize="16"
-                              VerticalAlignment="Center"/>
-                    <TextBlock x:Name="InstanceDetectionStatus" Grid.Column="1" Text="{Binding CurrentInstanceDisplay}"
-                              TextWrapping="Wrap"
-                              FontSize="14"
-                              Foreground="White"
-                              VerticalAlignment="Center"/>
-                </Grid>
-                
-                <Button Content="🔄 Refresh Logs and Instance"
-                       Command="{Binding RefreshCommand}"
-                       Style="{StaticResource MaterialDesignRaisedButton}"
-                       Background="#7C4DFF"
-                       Width="260"
-                       HorizontalAlignment="Left"/>
-            </StackPanel>
-        </Border>
-
-        <!-- Filters -->
-        <Border Grid.Row="2" Background="#2D2D30" CornerRadius="8" Padding="20" Margin="0,0,0,15">
-            <StackPanel>
-                <TextBlock Text="⚙️ Filters" 
-                          FontSize="16"
-                          FontWeight="SemiBold"
-                          Foreground="White"
-                          Margin="0,0,0,15"/>
-                
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -118,10 +79,10 @@
                         </StackPanel>
                     </WrapPanel>
 
-                    <CheckBox x:Name="AutoInviteCheckBox" Grid.Column="1" Content="Auto GROUP invitations (5s queue checks)" IsChecked="{Binding AutoInviteEnabled, Mode=TwoWay}" Foreground="White" VerticalAlignment="Center" ToolTip="Explicit opt-in confirms exact group/account, visible history IDs and filters. Continues after room changes, room closure or VRChat client exit; off on account/auth/group/filter changes or app close. Always disabled on restart."/>
+                    <CheckBox x:Name="AutoInviteCheckBox" Grid.Column="1" Content="Auto GROUP invitations" IsChecked="{Binding AutoInviteEnabled, Mode=TwoWay}" Foreground="White" VerticalAlignment="Center" ToolTip="Explicit opt-in confirms exact group/account, visible history IDs and filters. Continues after room changes, room closure or VRChat client exit; off on account/auth/group/filter changes or app close. Always disabled on restart."/>
                 </Grid>
                 <TextBox TextChanged="OnFilterTextChanged" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Filter retained current/past history by name or exact ID (edits stop Auto Invite)" Foreground="White" Margin="0,8,0,4"/>
-                <TextBlock Text="Select people to invite, or enable Auto Invite with no selection to review all visible users. Group invitations work from any instance, including after you leave VRChat." Foreground="#BBB" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                <TextBlock Text="For all retained encounters, clear filters and selections, then enable Auto Invite. Keep this view open. Invites wait 6–19 seconds, with a 33-second break after every 10 sent." Foreground="#BBB" TextWrapping="Wrap" Margin="0,5,0,0"/>
                 <CheckBox Content="Include new local encounters when Auto Invite starts with no selection" IsChecked="{Binding IncludeFutureHistory}" Foreground="#BBB" Margin="0,5,0,0"/>
                 <TextBlock x:Name="AutoInviteStatus" Text="{Binding StatusMessage}" Foreground="#BBB" TextWrapping="Wrap" Margin="0,5,0,0"/>
                 <Expander Header="Auto Invite activity — persistent outcomes in Game Log / shared local history" Foreground="#BBB" Margin="0,5,0,0">
@@ -131,7 +92,7 @@
         </Border>
 
         <!-- Instance Users List -->
-        <Border Grid.Row="3" Background="#2D2D30" CornerRadius="8" Padding="20">
+        <Border Grid.Row="3" Background="#2D2D30" CornerRadius="8" Padding="10">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -272,7 +233,7 @@
         <!-- Action Bar -->
         <Border Grid.Row="4" 
                Background="#252526" 
-               Padding="20,15"
+               Padding="10,5"
                Visibility="{Binding FilteredInstanceUsers.Count, Converter={StaticResource ZeroToVisibilityConverter}, ConverterParameter=Inverse}">
             <Grid>
                 <Grid.ColumnDefinitions>

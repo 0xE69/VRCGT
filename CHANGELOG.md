@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.25] - 2026-12-06
+
+- Game History Inviter processes the complete confirmed list in order. An individual rejection or uncertain result no longer strands later recipients. Previously attempted invitations remain protected against automatic retries.
+- Auto Invite waits a random 6–19 seconds between invitations and at least 33 seconds after every 10 successful sends. Checks and server backoff can extend the delay.
+- Game Log links directly to Auto Invite. The activity view reports checked, sent, skipped and unsuccessful totals.
+
 ## [1.1.24] - 2026-11-25
 
 - Game Log and Game History Inviter now read every available local VRChat output log, including timestamped `Debug` joins. Encounters persist across room changes, client restarts and log removal. The previous 1,000-user cap is removed.

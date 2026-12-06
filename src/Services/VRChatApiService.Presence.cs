@@ -28,7 +28,7 @@ public partial class VRChatApiService
                 // Serialize only through HTTP initiation, never through the response/network await.
                 while (_lastPresenceDispatch is long previous)
                 {
-                    var remaining = AutoGroupInviteSession.InviteInterval - Stopwatch.GetElapsedTime(previous);
+                    var remaining = AutomaticPresenceCorroborator.ReadInterval - Stopwatch.GetElapsedTime(previous);
                     if (remaining <= TimeSpan.Zero) break;
                     if (!Valid()) return null;
                     await Task.Delay(remaining, cancellationToken);

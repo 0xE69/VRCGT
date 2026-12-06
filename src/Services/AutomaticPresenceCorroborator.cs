@@ -6,6 +6,7 @@ public sealed record UserPresence(string UserId, string Location);
 /// <summary>One explicitly confirmed session. Each candidate is read once, never on unchanged polls.</summary>
 public sealed class AutomaticPresenceCorroborator
 {
+    public static readonly TimeSpan ReadInterval = TimeSpan.FromSeconds(13);
     public static readonly TimeSpan MaximumAge = TimeSpan.FromSeconds(20);
     private readonly AutoGroupInviteContext _context;
     private readonly Func<DateTimeOffset> _now;
@@ -20,7 +21,7 @@ public sealed class AutomaticPresenceCorroborator
         if (_checked.ContainsKey(userId)) return Confirms(context, userId);
         var started = _now();
         if (started < _nextRead) return false;
-        _nextRead = started + AutoGroupInviteSession.InviteInterval;
+        _nextRead = started + AutomaticPresenceCorroborator.ReadInterval;
         _checked[userId] = (started, null); // reserve; failed/hidden/expired reads are not retried automatically
         UserPresence? evidence = null;
         try

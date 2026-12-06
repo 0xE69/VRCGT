@@ -30,6 +30,9 @@
             <TextBlock Text="{Binding StatusMessage}" Foreground="#B0B0B0" TextWrapping="Wrap" Margin="0,4,0,0"/>
             <TextBlock Text="{Binding GroupContext}" Foreground="#B0B0B0" TextWrapping="Wrap" Margin="0,8,0,4"/>
             <WrapPanel>
+                <Button Content="Open Auto Invite" Margin="0,0,8,4"
+                        Command="{Binding DataContext.SelectModeCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}, AncestorLevel=2}}"
+                        CommandParameter="InstanceInviter" ToolTip="Review retained encounters in Game History Inviter"/>
                 <Button Content="Check visible profiles" Command="{Binding RefreshProfileDetailsCommand}" Margin="0,0,8,4"/>
                 <Button Content="Check memberships (up to 20)" Command="{Binding CheckVisibleMembershipCommand}" Margin="0,0,8,4"/>
                 <Button Content="Sync members (API)" Command="{Binding SyncMembersCommand}" Margin="0,0,8,4"/>

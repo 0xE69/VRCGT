@@ -12,9 +12,11 @@ public partial class VRChatApiService
         var account=CurrentUserId; var generation=InvitationSession;
         try
         {
+            await WaitForInviteThrottleAsync(CancellationToken.None);
             await RateLimitAsync();
             if (!IsLoggedIn || CurrentUserId!=account || InvitationSession!=generation) return null;
             using var response=await _httpClient.GetAsync($"users/{userId}?apiKey={ApiKey}");
+            ObserveInviteThrottle(response);
             if (!response.IsSuccessStatusCode) return null;
             var body=JToken.Parse(await response.Content.ReadAsStringAsync());
             if (body.Type!=JTokenType.Object || body["id"]?.Type!=JTokenType.String || body["id"]!.Value<string>()!=userId) return null;
@@ -33,24 +35,33 @@ public partial class VRChatApiService
     private DateTimeOffset _nextExactMembershipRead;
     // Unofficial vrchatapi/specification: GetGroupMemberResponse explicitly documents 200 null
     // for non-members. Errors/404 are NOT non-membership evidence.
-    public async Task<GroupMembershipState> CheckGroupMembershipAsync(string groupId, string userId)
+    public Task<GroupMembershipState> CheckGroupMembershipAsync(string groupId, string userId) =>
+        ReadMembershipAsync(groupId, userId, 13, CancellationToken.None);
+
+    public Task<GroupMembershipState> CheckAutomaticMembershipAsync(string groupId, string userId, CancellationToken token) =>
+        ReadMembershipAsync(groupId, userId, AutoGroupInviteSession.MinimumSeconds, token);
+
+    private async Task<GroupMembershipState> ReadMembershipAsync(string groupId, string userId, int interval, CancellationToken token)
     {
         if (!ApprovalPublisher.Id(groupId,"grp") || !ApprovalPublisher.Id(userId,"usr") || !IsLoggedIn) return GroupMembershipState.Unknown;
         var account=CurrentUserId; var generation=InvitationSession;
-        await _membershipReadGate.WaitAsync();
+        await _membershipReadGate.WaitAsync(token);
         try
         {
             var wait=_nextExactMembershipRead-DateTimeOffset.UtcNow;
             if (wait>TimeSpan.Zero)
             {
                 GroupInvitePresentation.WriteActivity($"Waiting {Math.Ceiling(wait.TotalSeconds)}s to check membership for {userId}.");
-                await Task.Delay(wait);
+                await Task.Delay(wait, token);
             }
+            await WaitForInviteThrottleAsync(token);
             await RateLimitAsync();
             if (!IsLoggedIn || CurrentUserId!=account || InvitationSession!=generation) return GroupMembershipState.Unknown;
-            _nextExactMembershipRead=DateTimeOffset.UtcNow.AddSeconds(13);
-            using var response=await _httpClient.GetAsync($"groups/{groupId}/members/{userId}?apiKey={ApiKey}");
+            token.ThrowIfCancellationRequested();
+            _nextExactMembershipRead=DateTimeOffset.UtcNow.AddSeconds(interval);
+            using var response=await _httpClient.GetAsync($"groups/{groupId}/members/{userId}?apiKey={ApiKey}", token);
             GroupInvitePresentation.WriteActivity($"Membership check for {userId} returned HTTP {(int)response.StatusCode} ({response.StatusCode}).");
+            ObserveInviteThrottle(response);
             if (!response.IsSuccessStatusCode) return GroupMembershipState.ApiError;
             var body=JToken.Parse(await response.Content.ReadAsStringAsync());
             if (body.Type==JTokenType.Null) return GroupMembershipState.CachedNonMember;

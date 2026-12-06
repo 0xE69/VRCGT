@@ -6,7 +6,12 @@ public sealed record AutoGroupInviteContext(string GroupId, string AccountId, lo
 public sealed class AutoGroupInviteSession : IDisposable
 {
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
-    public static readonly TimeSpan InviteInterval = TimeSpan.FromSeconds(13);
+    public const int MinimumSeconds = 6, MaximumSeconds = 19, BatchSize = 10, BreakSeconds = 33;
+    private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+    private readonly Func<int> _nextSeconds;
+    private int _checked, _sent, _skipped, _unsuccessful;
+    public CancellationToken Token => _cancel.Token;
+    private string Progress => $"Checked {_checked:N0}/{_seen.Count:N0} · Sent {_sent:N0} · Skipped {_skipped:N0} · Unsuccessful {_unsuccessful:N0}";
     private readonly AutoGroupInviteContext _confirmed;
     private readonly Func<AutoGroupInviteContext?> _context;
     private readonly Func<Task<List<InstanceUser>>> _discover;
@@ -27,11 +32,15 @@ public sealed class AutoGroupInviteSession : IDisposable
         Func<Task<List<InstanceUser>>> discover, Func<InstanceUser, Task<bool>> eligible,
         Func<InstanceUser, bool> stillEligible,
         Func<string, Func<bool>, CancellationToken, Task<GroupInviteAttempt>> send, Action<string> status,
-        Func<DateTimeOffset>? now = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
+        Func<DateTimeOffset>? now = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
+        Func<int>? nextSeconds = null)
     {
         _confirmed = confirmed; _context = context; _discover = discover; _eligible = eligible;
         _stillEligible = stillEligible; _send = send; _status = status;
-        _now = now ?? (() => DateTimeOffset.UtcNow); _delay = delay ?? Task.Delay;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        _now = now ?? (() => DateTimeOffset.UnixEpoch + clock.Elapsed);
+        _delay = delay ?? Task.Delay;
+        _nextSeconds = nextSeconds ?? (() => Random.Shared.Next(MinimumSeconds, MaximumSeconds + 1));
     }
     private bool Valid()
     {
@@ -66,40 +75,56 @@ public sealed class AutoGroupInviteSession : IDisposable
         {
             if (!Valid()) return;
             var users = await _discover();
-            if (!Valid() || !_sending.IsCompleted || _now() < _nextSend) return;
-            _sending = PrepareOneAsync(users);
+            if (!Valid() || !_sending.IsCompleted) return;
+            // Freeze each pass in discovery order. Later arrivals cannot starve older encounters.
+            var pending = users.Where(u => _seen.Add(u.UserId)).ToList();
+            if (pending.Count > 0) _sending = DrainAsync(pending);
         }
         catch { Stop("Auto Invite stopped: eligibility/history unavailable. No automatic retry."); }
         finally { Volatile.Write(ref _polling, 0); }
     }
-    private async Task PrepareOneAsync(List<InstanceUser> users)
+
+    private async Task DrainAsync(List<InstanceUser> pending)
     {
         try
         {
-            foreach (var user in users)
+            foreach (var user in pending)
             {
                 if (!Valid()) return;
-                if (!await _eligible(user)) continue;
+                // Preflight one recipient during the previous cooldown. The five-second
+                // local discovery timer neither rounds up nor shortens the send delay.
+                if (!await _eligible(user))
+                {
+                    if (!Valid()) return;
+                    _checked++;
+                    _skipped++;
+                    _status($"{Progress} · {user.DisplayName} skipped");
+                    continue;
+                }
                 if (!Valid()) return;
-                if (!_stillEligible(user)) continue;
-                _nextSend = _now() + InviteInterval;
-                await SendOneAsync(user);
-                break; // Discovery continues while details or paced dispatch await.
+                for (var wait = _nextSend - _now(); wait > TimeSpan.Zero; wait = _nextSend - _now())
+                    await _delay(wait, Token);
+                if (!Valid()) return;
+                _checked++;
+                if (!_stillEligible(user)) { _skipped++; continue; }
+                var result = await _send(user.UserId, () => Valid() && _stillEligible(user) && Valid(), Token);
+                if (!Valid()) return;
+                if (result.Sent) _sent++;
+                else _unsuccessful++;
+                var pause = result.Sent && _sent % BatchSize == 0;
+                int seconds = pause ? BreakSeconds : _nextSeconds();
+                _nextSend = _now().AddSeconds(seconds);
+                _status($"{Progress} · {user.DisplayName} · {result.Message} · {(pause ? "Batch break" : "Next invite in at least")} {seconds}s");
+                if (result.StopSession || result.State == GroupInviteState.InFlight)
+                {
+                    Stop($"Auto Invite stopped: {result.Message} · {Progress}");
+                    return;
+                }
             }
+            if (Valid()) _status($"History pass complete · {Progress}");
         }
-        catch { Stop("Auto Invite stopped: eligibility lookup failed. No automatic retry."); }
-    }
-    private async Task SendOneAsync(InstanceUser user)
-    {
-        try
-        {
-            var result = await _send(user.UserId, () => Valid() && _stillEligible(user) && Valid(), _cancel.Token);
-            _nextSend = _now() + InviteInterval; // a slow/backed-off request must not allow a completion-time burst
-            _status($"{DateTime.Now:HH:mm:ss} {user.DisplayName}: {result.Message}");
-            if (result.State is GroupInviteState.Failed or GroupInviteState.Unknown or GroupInviteState.InFlight)
-                Stop("Auto Invite stopped after rejected/uncertain request. Check local history; failed invites require deliberate manual retry.");
-        }
-        catch { Stop("Auto Invite stopped: request/history error. Check local history; no automatic retry."); }
+        catch (OperationCanceledException) when (!IsRunning) { }
+        catch (Exception ex) { Stop($"Auto Invite stopped: {ex.GetType().Name} during lookup or dispatch. Check local history. {Progress}"); }
     }
     public void Stop(string reason = "Auto Invite off. Pending requests may already have reached VRChat; see local history.")
     {

@@ -14,10 +14,8 @@ public partial class InstanceInviterViewModel
     private GroupMembershipSnapshot? _membership;
     private Dictionary<string, GroupInviteState> _history = new();
     private readonly Dictionary<string, UserDetails?> _userDetails = new();
-    private int _detailsBudget;
     private readonly HashSet<string> _approvedHistory = new(StringComparer.Ordinal);
     private readonly Dictionary<string, GroupMembershipState> _exactMembership = new();
-    private DateTimeOffset _nextMembershipRead;
     private string? _eligibilityGroup;
     private bool _futureHistoryAuthorised;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private bool _includeFutureHistory = true;
@@ -56,13 +54,18 @@ public partial class InstanceInviterViewModel
             var reviewRows = FilteredInstanceUsers.Where(row => !hasSelection || selection.Contains(row.User.UserId));
             var reviewed = reviewRows.Select(r => r.User.UserId).Where(id => ApprovalPublisher.Id(id, "usr")).Distinct(StringComparer.Ordinal).ToArray();
             var includeFuture = !hasSelection && IncludeFutureHistory;
-            var filters = $"{_instanceInviterService.EncounterHistoryDiagnostic}\nHistory scope: {reviewed.Length:N0} {(hasSelection ? "selected" : "visible")} exact IDs from current and past instances.\nInclude future exact-ID local encounters: {includeFuture}.\n18+={Only18Plus}; skip Visitor={SkipVisitors}, New={SkipNewUsers}, User={SkipUsers}, Known={SkipKnown}; minimum time={(SkipJustJoined ? MinInstanceTimeSeconds + "s" : "off")}; search={SearchQuery}\n\nThe queue checks every 5 seconds and sends at least 13 seconds apart while this view is open. Unknown memberships stay pending.\n\nExact recipients:\n{string.Join("\n", reviewed)}";
+            var filters = $"{_instanceInviterService.EncounterHistoryDiagnostic}\nHistory scope: {reviewed.Length:N0} {(hasSelection ? "selected" : "visible")} exact IDs from current and past instances.\nInclude future exact-ID local encounters: {includeFuture}.\n18+={Only18Plus}; skip Visitor={SkipVisitors}, New={SkipNewUsers}, User={SkipUsers}, Known={SkipKnown}; minimum time={(SkipJustJoined ? MinInstanceTimeSeconds + "s" : "off")}; search={SearchQuery}\n\nKeep this view open. Invites wait 6–19 seconds at random, with a 33-second break after every 10 sent. Server limits can extend waits. Members, unverified identities, unresolved memberships and previous attempts are skipped.\n\nExact recipients:\n{string.Join("\n", reviewed)}";
             if (generation != _autoGeneration || !AutoInviteEnabled || ReadAutoContext() != context) return;
             if (!ConfirmAutoInvite(context, filters) || generation != _autoGeneration || ReadAutoContext() != context)
             { StopAutoInvite("Auto Invite not started: confirmation declined or context changed."); return; }
             _approvedHistory.Clear(); _approvedHistory.UnionWith(reviewed);
             _futureHistoryAuthorised = includeFuture;
-            _autoSession = new(context, ReadAutoContext, DiscoverAutoUsersAsync, IsAutoEligibleAsync, StillAutoEligible,
+            // A new confirmation permits fresh read-only checks for previously unresolved rows.
+            foreach (var id in _exactMembership.Where(x => x.Value is GroupMembershipState.Unknown or GroupMembershipState.ApiError).Select(x => x.Key).ToArray())
+                _exactMembership.Remove(id);
+            foreach (var id in _userDetails.Where(x => x.Value == null).Select(x => x.Key).ToArray())
+                _userDetails.Remove(id);
+            _autoSession = new(context, ReadAutoContext, DiscoverApprovedAsync, IsAutoEligibleAsync, StillAutoEligible,
                 async (id, guard, token) =>
                 {
                     GroupInviteAttempt result;
@@ -71,7 +74,13 @@ public partial class InstanceInviterViewModel
                         var sent = await _apiService.SendAutomaticGroupInviteAsync(context.GroupId, id, guard, token);
                         result = new(sent, sent ? GroupInviteState.Sent : GroupInviteState.Failed, sent ? "Sent (recorded in shared local history)" : "Rejected; manual retry only");
                     }
-                    catch (GroupInviteSuppressedException ex) { result = new(false, ex.State, $"{ex.State}: shared local history/dispatch guard blocked request"); }
+                    catch (GroupInviteSuppressedException ex)
+                    {
+                        result = ex.AccessDenied ? new(false, ex.State, "Check login and group invite permission.", true)
+                            : new(false, ex.State, ex.State == GroupInviteState.Unknown
+                            ? "Outcome unknown. Check VRChat before retrying."
+                            : $"{ex.State} · duplicate or dispatch blocked");
+                    }
                     _history[id] = result.State;
                     var row = InstanceUsers.FirstOrDefault(u => u.User.UserId == id);
                     if (row != null)
@@ -85,7 +94,7 @@ public partial class InstanceInviterViewModel
                     AddAutoLog(message);
                     if (message.StartsWith("Auto Invite stopped", StringComparison.Ordinal)) AutoInviteEnabled = false;
                 });
-            AddAutoLog($"Auto GROUP invitations on — {reviewed.Length} reviewed history IDs; checks every 5 seconds, sends >=13 seconds. Unknown membership pending. No location/client requirement.");
+            AddAutoLog($"Auto GROUP invitations on — {reviewed.Length} reviewed history IDs; 6–19s between invites, 33s after every 10 sent. Keep this view open.");
             await _autoSession.RunAsync();
         }
         catch { StopAutoInvite("Auto Invite stopped: local cache/request unavailable. No automatic retry."); }
@@ -93,6 +102,7 @@ public partial class InstanceInviterViewModel
     }
     private void AddAutoLog(string message)
     {
+        GroupInvitePresentation.WriteActivity(message);
         StatusMessage = message;
         AutoInviteLog.Insert(0, $"{DateTime.Now:HH:mm:ss} {message}");
         while (AutoInviteLog.Count > 50) AutoInviteLog.RemoveAt(AutoInviteLog.Count - 1);
@@ -120,6 +130,13 @@ public partial class InstanceInviterViewModel
         _membership = membership;
         _history = history.ToDictionary(r => r.UserId, r => r.State);
     }
+    private async Task<List<InstanceUser>> DiscoverApprovedAsync()
+    {
+        var users = await DiscoverAutoUsersAsync();
+        return users.Where(u => _approvedHistory.Contains(u.UserId) &&
+            (!SkipJustJoined || (u.JoinTime != DateTime.MinValue && (DateTime.Now - u.JoinTime).TotalSeconds >= MinInstanceTimeSeconds))).ToList();
+    }
+
     private async Task<List<InstanceUser>> DiscoverAutoUsersAsync()
     {
         var context = ReadAutoContext();
@@ -133,7 +150,6 @@ public partial class InstanceInviterViewModel
         var retained = await _inviteLedger.ReadEncountersAsync();
         var users = retained.Select(r => new InstanceUser { UserId = r.UserId, DisplayName = r.DisplayName,
             JoinTime = r.LastSeenAt, IsAgeVerified = r.IsAgeVerified, Tags = r.Tags, ProfilePicUrl = r.ProfilePicUrl }).ToList();
-        _detailsBudget = 1;
         ShowEncounters(users);
         return users;
     }
@@ -148,6 +164,10 @@ public partial class InstanceInviterViewModel
             ApplyKnownDetails(user);
             var membership = MembershipOf(user.UserId);
             var description = !ApprovalPublisher.Id(user.UserId, "usr") ? "Name only · VRChat user ID unavailable"
+                : user.UserId == _apiService.CurrentUserId ? "Your account"
+                : membership == GroupMembershipState.ApiError ? "Membership check failed · skipped"
+                : membership == GroupMembershipState.Unknown && _exactMembership.ContainsKey(user.UserId) ? "Membership unresolved · skipped"
+                : _userDetails.TryGetValue(user.UserId, out var detail) && detail == null ? "Identity unresolved · skipped"
                 : membership is GroupMembershipState.Unknown or GroupMembershipState.ApiError ? "Membership will be checked before inviting"
                 : membership.ToString();
             var state = _history.GetValueOrDefault(user.UserId);
@@ -181,7 +201,7 @@ public partial class InstanceInviterViewModel
     {
         var scope=ReadAutoContext();
         if (_identityScope==scope) return;
-        _identityScope=scope; _userDetails.Clear(); _exactMembership.Clear(); _nextMembershipRead=default;
+        _identityScope=scope; _userDetails.Clear(); _exactMembership.Clear();
         _membership = null;
         _history.Clear();
     }
@@ -223,22 +243,20 @@ public partial class InstanceInviterViewModel
     {
         EnsureIdentityScope();
         if (!AutoInviteEnabled || !_approvedHistory.Contains(user.UserId) || !BasicEligibility(user, true, allowPendingMembership: true)) return false;
-        if (MembershipOf(user.UserId)==GroupMembershipState.Unknown && !_exactMembership.ContainsKey(user.UserId) && DateTimeOffset.UtcNow>=_nextMembershipRead)
+        if (MembershipOf(user.UserId)==GroupMembershipState.Unknown && !_exactMembership.ContainsKey(user.UserId))
         {
             _exactMembership[user.UserId]=GroupMembershipState.Unknown;
-            _nextMembershipRead=DateTimeOffset.UtcNow.AddSeconds(13);
             var context=ReadAutoContext();
             if (context == null) return false;
-            var membership = await _apiService.CheckGroupMembershipAsync(context.GroupId, user.UserId);
+            var membership = await _apiService.CheckAutomaticMembershipAsync(context.GroupId, user.UserId, _autoSession?.Token ?? CancellationToken.None);
             if (ReadAutoContext() != context) return false;
             _exactMembership[user.UserId] = membership;
-            _nextMembershipRead=DateTimeOffset.UtcNow.AddSeconds(13);
         }
-        if (!BasicEligibility(user,true)) return false;
+        if (!AutoInviteEnabled || !BasicEligibility(user,true)) return false;
         if (!_userDetails.ContainsKey(user.UserId))
         {
-            if (_detailsBudget<=0) return false;
-            --_detailsBudget; await ResolveFilterDetailsAsync(user); ApplyInstanceUserFilters();
+            await ResolveFilterDetailsAsync(user);
+            if (NeedsFilterDetails) ApplyInstanceUserFilters();
         }
         return AutoInviteEnabled && _approvedHistory.Contains(user.UserId) && HasExactIdentity(user.UserId) && PassDetailFilters(user);
     }

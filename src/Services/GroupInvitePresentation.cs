@@ -1,7 +1,7 @@
 using VRCGroupTools.Views;
 namespace VRCGroupTools.Services;
 
-public sealed record GroupInviteAttempt(bool Sent, GroupInviteState State, string Message);
+public sealed record GroupInviteAttempt(bool Sent, GroupInviteState State, string Message, bool StopSession = false);
 public static class GroupInvitePresentation
 {
     internal static void WriteActivity(string message)

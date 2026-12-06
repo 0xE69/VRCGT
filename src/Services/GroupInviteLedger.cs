@@ -8,7 +8,8 @@ public sealed record GroupInviteRecord(string GroupId, string UserId, GroupInvit
 public sealed class GroupInviteSuppressedException : Exception
 {
     public GroupInviteState State { get; }
-    public GroupInviteSuppressedException(GroupInviteState state) : base($"Group invite: {state}. Local duplicate protection; no automatic retry. Unknown may have been sent; InFlight may still be pending or interrupted. Check VRChat before taking further action.") { State = state; }
+    public bool AccessDenied { get; }
+    public GroupInviteSuppressedException(GroupInviteState state, bool accessDenied = false) : base($"Group invite: {state}. Local duplicate protection; no automatic retry. Unknown may have been sent; InFlight may still be pending or interrupted. Check VRChat before taking further action.") { State = state; AccessDenied = accessDenied; }
 }
 
 /// <summary>Group-wide local ledger, intentionally shared across accounts: changing sender must not re-invite a recipient.
