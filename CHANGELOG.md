@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.1.28] - 2026-12-06
+
+- After an ambiguous 403, check the acting account's current invite permission for the exact group before proceeding to another recipient. A denied invitation is never automatically retried. Missing or unverifiable permission stops the run.
+
 ## [1.1.27] - 2026-12-06
 
 - A recipient-specific refusal now skips just that recipient. Authentication failures and unrecognised permission errors still stop Auto Invite.

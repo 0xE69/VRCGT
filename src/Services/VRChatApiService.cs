@@ -1078,6 +1078,25 @@ public partial class VRChatApiService : IVRChatApiService
     public long InvitationSession => Interlocked.Read(ref _publicationSession);
     public Task<bool> SendGroupInviteGuardedAsync(string groupId, string userId, Func<bool> canSend) => SendGroupInviteCoreAsync(groupId, userId, canSend, false, CancellationToken.None);
     public Task<bool> SendAutomaticGroupInviteAsync(string groupId, string userId, Func<bool> canSend, CancellationToken cancellationToken) => SendGroupInviteCoreAsync(groupId, userId, canSend, true, cancellationToken);
+    private async Task<bool> RetainsInvitePermissionAsync(string groupId, string? account, long generation, CancellationToken token)
+    {
+        if (!ApprovalPublisher.Id(groupId,"grp") || !ApprovalPublisher.Id(account,"usr")) return false;
+        bool SameActor() => IsLoggedIn && CurrentUserId == account && InvitationSession == generation;
+        try
+        {
+            await WaitForInviteThrottleAsync(token);
+            await RateLimitAsync();
+            if (!SameActor()) return false;
+            using var response = await _httpClient.GetAsync($"users/{account}/groups/permissions?groupIds={groupId}&apiKey={ApiKey}", token);
+            ObserveInviteThrottle(response);
+            if (!response.IsSuccessStatusCode) return false;
+            var permissions = JObject.Parse(await response.Content.ReadAsStringAsync(token))[groupId] as JArray;
+            return SameActor() && permissions != null && permissions.Any(p => p.Type == JTokenType.String &&
+                p.Value<string>() is "*" or "group-all" or "group-invites-manage");
+        }
+        catch { return false; }
+    }
+
     private static async Task<bool> IsRecipientRefusalAsync(HttpResponseMessage response)
     {
         // VRChat also uses 403 for individual recipients. Unknown responses still
@@ -1133,8 +1152,14 @@ public partial class VRChatApiService : IVRChatApiService
             using var response = await _httpClient.SendAsync(request, cancellationToken);
             GroupInvitePresentation.WriteActivity($"Invite for {recipient} returned HTTP {(int)response.StatusCode} ({response.StatusCode}).");
             ObserveInviteThrottle(response);
-            denied = response.StatusCode == HttpStatusCode.Unauthorized ||
-                (automatic && response.StatusCode == HttpStatusCode.Forbidden && !await IsRecipientRefusalAsync(response));
+            denied = response.StatusCode == HttpStatusCode.Unauthorized;
+            if (automatic && response.StatusCode == HttpStatusCode.Forbidden && !await IsRecipientRefusalAsync(response))
+            {
+                denied = !await RetainsInvitePermissionAsync(groupId, actingUserId, actingSession, cancellationToken);
+                GroupInvitePresentation.WriteActivity(denied
+                    ? "Invitation denied. Could not verify continued group invite permission."
+                    : "Invitation denied for this recipient. Group invite permission confirmed. No retry.");
+            }
             // 5xx/408 can follow a server-side write: never automatically retry these.
             outcome = response.IsSuccessStatusCode ? GroupInviteState.Sent
                 : response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.TooManyRequests

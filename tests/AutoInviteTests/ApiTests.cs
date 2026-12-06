@@ -8,6 +8,27 @@ static class ApiTests
 {
     public static IEnumerable<(string,Func<Task>)> All()
     {
+        foreach (var permission in new[] { "*", "group-invites-manage", "group-members-viewall" })
+        {
+            yield return ($"Ambiguous 403 verifies the current account and group before continuing ({permission})", async () => {
+                using var f = new Temp();
+                const string group = "grp_11111111-1111-1111-1111-111111111111";
+                const string account = "usr_22222222-2222-2222-2222-222222222222";
+                int writes = 0;
+                var handler = new Transport((request,_) => {
+                    if (request.Method == HttpMethod.Post) { writes++; return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden)); }
+                    Check(request.RequestUri!.AbsolutePath == $"/users/{account}/groups/permissions" && request.RequestUri.Query.Contains($"groupIds={group}"),"Wrong permission scope");
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent($"{{\"{group}\":[\"{permission}\"]}}") });
+                });
+                var ledger = new GroupInviteLedger(f.Db);
+                var api = Api(handler,ledger);
+                typeof(VRChatApiService).GetProperty("CurrentUserId")!.SetValue(api,account);
+                bool stopped = false;
+                try { Check(!await api.SendAutomaticGroupInviteAsync(group,"u",()=>true,CancellationToken.None),"Refusal counted as sent"); }
+                catch(GroupInviteSuppressedException ex) { stopped=ex.AccessDenied; }
+                Check(stopped==(permission=="group-members-viewall") && handler.Calls==2 && writes==1 && await ledger.GetStateAsync(group,"u")==GroupInviteState.Failed,"Permission or refusal handling failed");
+            });
+        }
         yield return ("Recipient-specific 403 records failure once and permits the next distinct recipient",async()=>{
             using var f=new Temp();
             var ledger=new GroupInviteLedger(f.Db);
