@@ -14,11 +14,26 @@ public sealed class IncrementalInstanceSessionReader
     private string _partial = "";
     private string? _pendingLocation;
     private CurrentInstanceInfo? _current;
+    // A visit is bounded by join events, even when the same address is reused.
+    // A departing player was still seen during this visit.
+    private readonly Dictionary<string, InstanceUser> _seen = new(StringComparer.Ordinal);
+    internal List<InstanceUser> SeenDuring(string sessionKey)
+    {
+        lock (_lock)
+        {
+            if (_current == null || _current.SessionKey != sessionKey) return [];
+            return _seen.Values.OrderByDescending(u => u.JoinTime).Select(u => new InstanceUser
+            {
+                UserId = u.UserId, DisplayName = u.DisplayName, JoinTime = u.JoinTime, WorldId = _current.WorldId
+            }).ToList();
+        }
+    }
     private readonly object _lock = new();
     public InstanceDetectionDiagnostic DetectionDiagnostic { get; private set; } = new(InstanceDetectionCode.Unknown);
     private CurrentInstanceInfo? Unavailable(InstanceDetectionCode code)
     {
         DetectionDiagnostic = new(code);
+        _seen.Clear();
         _source = null; _current = null; _pendingLocation = null; _partial = "";
         return null;
     }
@@ -49,6 +64,7 @@ public sealed class IncrementalInstanceSessionReader
             {
                 if (stream.Length > CurrentInstanceSessionReader.MaximumInitialLogBytes) return Unavailable(InstanceDetectionCode.LogScanLimit);
                 _source = source; _offset = 0;
+                _seen.Clear();
                 _current = null; _pendingLocation = null; _partial = ""; ++_joinGeneration;
                 DetectionDiagnostic = new(InstanceDetectionCode.JoinNotObserved);
             }
@@ -60,12 +76,25 @@ public sealed class IncrementalInstanceSessionReader
             var lines = text.Split('\n'); _partial = lines[^1];
             foreach (var line in lines.Take(lines.Length - 1))
             {
+                if ((_current != null || _pendingLocation != null) &&
+                    (line.Contains("OnPlayerJoined", StringComparison.Ordinal) || line.Contains("[Player]", StringComparison.Ordinal)))
+                {
+                    var joined = LocalEncounterHistoryReader.Joined.Match(line);
+                    if (joined.Success && joined.Groups["id"].Success)
+                    {
+                        var id = joined.Groups["id"].Value.ToLowerInvariant();
+                        _seen[id] = new InstanceUser { UserId = id, DisplayName = joined.Groups["name"].Value.Trim(),
+                            JoinTime = VrchatLogFormat.Timestamp(joined) };
+                        continue;
+                    }
+                }
                 var envelope = BehaviourRecord.Match(line);
                 if (!envelope.Success) continue;
                 var payload = envelope.Groups["payload"].Value.TrimEnd('\r');
                 if (IsEvent(payload, "OnDisconnected") || IsEvent(payload, "OnLeftRoom") || payload.StartsWith("Entering Room:", StringComparison.Ordinal))
                 {
                     _current = null; _pendingLocation = null; ++_joinGeneration;
+                    _seen.Clear();
                     DetectionDiagnostic = new(payload.StartsWith("Entering Room:", StringComparison.Ordinal) ? InstanceDetectionCode.JoinIncomplete : InstanceDetectionCode.LeftOrDisconnected);
                     continue;
                 }
@@ -73,6 +102,7 @@ public sealed class IncrementalInstanceSessionReader
                 {
                     // Name-only second stage of the SAME join. It supplies no address and
                     // cannot establish one, but must not discard a valid pending Joining.
+                    if (_pendingLocation == null) _seen.Clear();
                     _current = null;
                     DetectionDiagnostic = new(InstanceDetectionCode.JoinIncomplete);
                     continue;
@@ -80,6 +110,7 @@ public sealed class IncrementalInstanceSessionReader
                 if (payload.StartsWith("Joining ", StringComparison.Ordinal) || payload.StartsWith("Rejoining local world:", StringComparison.Ordinal))
                 {
                     _current = null; ++_joinGeneration;
+                    _seen.Clear();
                     var address = payload.StartsWith("Joining ", StringComparison.Ordinal) ? payload[8..] : payload["Rejoining local world:".Length..].TrimStart();
                     var match = Location.Match(address); _pendingLocation = match.Success && match.Index == 0 ? match.Value : null;
                     DetectionDiagnostic = new(_pendingLocation != null ? InstanceDetectionCode.JoinIncomplete : InstanceDetectionCode.LocationUnrecognized);

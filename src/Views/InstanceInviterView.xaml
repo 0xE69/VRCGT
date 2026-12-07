@@ -21,6 +21,11 @@
         <DockPanel Grid.Row="0" Margin="0,0,0,8">
             <Button DockPanel.Dock="Right" Content="Refresh logs" Command="{Binding RefreshCommand}"
                     Style="{StaticResource MaterialDesignRaisedButton}" Background="#7C4DFF"/>
+            <Button x:Name="ClearHistoryButton" DockPanel.Dock="Right" Content="Clear history" Margin="0,0,10,0"
+                    Style="{StaticResource MaterialDesignOutlinedButton}" Foreground="#FFB5AD"
+                    Command="{Binding ClearHistoryCommand}" IsEnabled="{Binding CanClearHistory}"
+                    ToolTipService.ShowOnDisabled="True"
+                    ToolTip="Clear all local encounters and keep sent-invite records. Stop invitations first."/>
             <TextBlock Text="Game History Inviter" FontSize="20" FontWeight="SemiBold"
                        Foreground="White" VerticalAlignment="Center"/>
         </DockPanel>
@@ -38,6 +43,10 @@
 
                     <!-- Filter Checkboxes -->
                     <WrapPanel Grid.Column="0" Orientation="Horizontal">
+                        <CheckBox x:Name="CurrentInstanceOnlyCheckBox" Content="Current instance only"
+                                  IsChecked="{Binding CurrentInstanceOnly, Mode=TwoWay}" IsEnabled="{Binding CanChangeScope}"
+                                  ToolTip="Only invite people seen since you joined this instance, including those who have left. Leaving or rejoining stops invitations."
+                                  Foreground="White" Margin="0,0,20,10"/>
                         <CheckBox Content="18+ Only" 
                                  IsChecked="{Binding Only18Plus}"
                                  Foreground="White"
@@ -79,9 +88,9 @@
                         </StackPanel>
                     </WrapPanel>
 
-                    <CheckBox x:Name="AutoInviteCheckBox" Grid.Column="1" Content="Auto GROUP invitations" IsChecked="{Binding AutoInviteEnabled, Mode=TwoWay}" Foreground="White" VerticalAlignment="Center" ToolTip="Explicit opt-in confirms exact group/account, visible history IDs and filters. Continues after room changes, room closure or VRChat client exit; off on account/auth/group/filter changes or app close. Always disabled on restart."/>
+                    <CheckBox x:Name="AutoInviteCheckBox" Grid.Column="1" Content="Auto GROUP invitations" IsChecked="{Binding AutoInviteEnabled, Mode=TwoWay}" Foreground="White" VerticalAlignment="Center" ToolTip="Review the account, group and recipients before sending. Current instance only stops when this visit ends. Auto Invite starts off after every restart."/>
                 </Grid>
-                <TextBox TextChanged="OnFilterTextChanged" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Filter retained current/past history by name or exact ID (edits stop Auto Invite)" Foreground="White" Margin="0,8,0,4"/>
+                <TextBox TextChanged="OnFilterTextChanged" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Filter by name or exact ID (edits stop Auto Invite)" Foreground="White" Margin="0,8,0,4"/>
                 <TextBlock Text="{Binding AutoInviteInstructions}" Foreground="#BBB" TextWrapping="Wrap" Margin="0,5,0,0"/>
                 <CheckBox Content="Include new local encounters when Auto Invite starts with no selection" IsChecked="{Binding IncludeFutureHistory}" Foreground="#BBB" Margin="0,5,0,0"/>
                 <TextBlock x:Name="AutoInviteStatus" Text="{Binding StatusMessage}" Foreground="#BBB" TextWrapping="Wrap" Margin="0,5,0,0"/>
@@ -113,7 +122,7 @@
                               VerticalAlignment="Center" 
                               Margin="0,0,10,0"/>
                     <TextBlock Grid.Column="1" 
-                              Text="Current and previously encountered users"
+                              Text="{Binding EncounterHeading}"
                               FontSize="18" 
                               FontWeight="SemiBold" 
                               Foreground="White" 

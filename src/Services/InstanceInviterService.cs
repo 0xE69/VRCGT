@@ -14,6 +14,8 @@ public interface IInstanceInviterService
     InstanceDetectionDiagnostic DetectionDiagnostic => new(InstanceDetectionCode.Unknown);
     Task<bool> InviteToCurrentInstanceAsync(string userId, IVRChatApiService apiService);
     Task<List<InstanceUser>> GetCurrentInstanceUsersAsync(IVRChatApiService apiService);
+    List<InstanceUser> SeenDuringVisit(string sessionKey) => [];
+    Task<int> ClearLocalHistoryAsync(GroupInviteLedger ledger) => throw new NotSupportedException("This reader cannot clear history.");
     // Only the approved local VRChat output-log directory; independent of live-instance detection.
     Task<List<InstanceUser>> ReadLocalEncounterHistoryAsync() => Task.FromResult(new List<InstanceUser>());
     async Task<List<InstanceUser>> SyncLocalEncounterHistoryAsync(GroupInviteLedger ledger)
@@ -46,6 +48,8 @@ public class InstanceInviterService : IInstanceInviterService
 
     private readonly LocalEncounterHistoryReader _encounterReader = new();
     private readonly LocalEncounterHistoryReader _previewReader = new();
+    public Task<int> ClearLocalHistoryAsync(GroupInviteLedger ledger) =>
+        LocalEncounterHistoryReader.ClearAsync(_logDirectory, ledger);
     public string EncounterHistoryDiagnostic { get; private set; } = "Game logs have not been scanned yet.";
     public async Task<List<InstanceUser>> ReadLocalEncounterHistoryAsync()
     {
@@ -123,6 +127,7 @@ public class InstanceInviterService : IInstanceInviterService
     private readonly object _localLock = new();
     private string _partial = "";
     public Task<List<InstanceUser>> GetCurrentInstanceUsersAsync(IVRChatApiService apiService) => Task.FromResult(GetLocalUsers());
+    public List<InstanceUser> SeenDuringVisit(string sessionKey) => _sessionReader.SeenDuring(sessionKey);
 
     public List<InstanceUser> GetLocalUsers()
     {

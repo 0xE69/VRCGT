@@ -237,7 +237,7 @@ public partial class GameLogViewModel : ObservableObject
             row.OnPropertiesChanged();
             if (row.HasRetainedId) updated.Add(row.User);
         }
-        if (updated.Count > 0) await _ledger.SaveEncountersAsync(updated);
+        if (updated.Count > 0) await _ledger.UpdateRetainedProfilesAsync(updated);
         ApplyFilters();
     }
 

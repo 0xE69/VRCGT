@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.1.31] - 2026-12-07
+
+- Game History Inviter now has a saved **Current instance only** option for manual and automatic invitations. Changing rooms, disconnecting or rejoining stops a batch limited to that visit.
+- **Clear history** removes all local encounters after confirmation. It keeps the original log files, saved invitation results and duplicate protection. Existing log entries stay cleared after refresh and restart.
+
 ## [1.1.30] - 2026-12-06
 
 - Logout opens a fresh sign-in form, clears authentication cookies across all paths and stops group polling and invitations. Each sign-in refreshes the account name and picture. Use `--switch-account` to open a blank form on startup.

@@ -40,6 +40,8 @@ A powerful desktop toolkit for VRChat group owners and moderators. Fast login, r
 
 ### 📬 Inviter Hub (New!)
 - **Game History Inviter** — Send group invitations to people encountered across instances, including after VRChat closes.
+    - Enable **Current instance only** to show people recorded during this visit, including anyone who has since left. The setting is saved. Leaving or rejoining the room stops a scoped batch. Refresh logs to review a new visit.
+    - **Clear history** removes local encounters for all groups and accounts after confirmation. Existing VRChat logs stay on disk. Refreshing or restarting picks up new encounters without replaying the cleared records. Sent-invite records and duplicate protection are preserved.
     - Select individual people or all eligible visible rows. Review recipients and the selected group before sending.
     - Switch on Auto Invite to queue checked recipients, or confirm the filtered list and optionally include new encounters. Leaving the view stops Auto Invite.
     - Follow membership checks and per-recipient results in the console or review saved invitation outcomes in Game Log.

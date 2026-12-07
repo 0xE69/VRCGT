@@ -48,6 +48,10 @@ static class UiTests
                 var confirmations=0; vm.ConfirmAutoInvite=(context,filters)=>{confirmations++;Assert(context.GroupId==group&&context.AccountId==account&&context.InstanceId==""&&filters.Contains("18+=")&&filters.Contains("History scope:"),"Confirmation not exact");return true;};
                 var view=new InstanceInviterView { DataContext=vm }; view.Measure(new Size(1200,1000)); view.Arrange(new Rect(0,0,1200,1000));Pump();
                 var check=(CheckBox)view.FindName("AutoInviteCheckBox");
+                Assert(view.FindName("CurrentInstanceOnlyCheckBox") is CheckBox { IsChecked: false } scope &&
+                    BindingOperations.GetBindingExpression(scope, CheckBox.IsCheckedProperty)?.Status == BindingStatus.Active, "Visit scope not bound");
+                Assert(view.FindName("ClearHistoryButton") is Button { IsEnabled: true } clear &&
+                    clear.Command == vm.ClearHistoryCommand, "Clear history not bound");
                 Assert(check!=null&&BindingOperations.GetBindingExpression(check,CheckBox.IsCheckedProperty)?.Status==BindingStatus.Active,"Compiled checkbox binding missing");
                 Assert(check!.IsChecked==false&&handler.Calls==0,"Auto started on view load");
                 check.SetCurrentValue(CheckBox.IsCheckedProperty,true);Pump();

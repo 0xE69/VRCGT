@@ -226,6 +226,7 @@ public class AppSettings
 
     // Instance Inviter Settings
     public bool InstanceInviterOnly18Plus { get; set; } = false;
+    public bool InstanceInviterCurrentInstanceOnly { get; set; }
     public bool InstanceInviterShowOfflineFriends { get; set; } = false;
     public bool InstanceInviterAutoRefresh { get; set; } = true;
     public int InstanceInviterRefreshIntervalSeconds { get; set; } = 30;

@@ -38,10 +38,32 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
     private string _searchQuery = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChangeScope))]
+    [NotifyPropertyChangedFor(nameof(CanClearHistory))]
     private bool _isLoading;
 
     [ObservableProperty]
     private bool _only18Plus;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EncounterHeading))]
+    [NotifyPropertyChangedFor(nameof(AutoInviteInstructions))]
+    private bool _currentInstanceOnly;
+
+    public string EncounterHeading => CurrentInstanceOnly ? "People seen during this visit" : "Current and previously encountered users";
+    private string? _displayedVisit;
+    private readonly HashSet<string> _visitIds = new(StringComparer.Ordinal);
+
+    partial void OnCurrentInstanceOnlyChanged(bool value)
+    {
+        StopAutoInvite("Auto Invite off. Review the new invitation scope.");
+        _settingsService.Settings.InstanceInviterCurrentInstanceOnly = value;
+        _settingsService.Save();
+        _displayedVisit = null;
+        _visitIds.Clear();
+        ShowEncounters([]);
+        _ = RefreshHistoryAsync();
+    }
 
     [ObservableProperty]
     private bool _onlineOnly = true;
@@ -77,7 +99,36 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
     private int _selectedCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanClearHistory))]
     private bool _autoInviteEnabled;
+
+    public bool CanChangeScope => !IsLoading;
+    public bool CanClearHistory => !IsLoading && !AutoInviteEnabled;
+    public Func<bool> ConfirmClearHistory { get; set; } = () => Views.HistoryInviteConfirmation.Ask(
+        "Clear local Game History?",
+        "Remove all retained encounters from Game History and Game Log on this computer, including hidden and filtered rows across all accounts and groups?\n\n" +
+        "This cannot be undone. Only new encounters will appear after clearing. VRChat log files, sent-invite records and duplicate protection will be kept. No invitations will be sent or withdrawn.",
+        "Clear history");
+
+    [RelayCommand]
+    private async Task ClearHistoryAsync()
+    {
+        if (!CanClearHistory || _disposed || !ConfirmClearHistory() || !CanClearHistory) return;
+        IsLoading = true;
+        try
+        {
+            StopAutoInvite();
+            var removed = await _instanceInviterService.ClearLocalHistoryAsync(_inviteLedger);
+            _visitIds.Clear();
+            _userDetails.Clear();
+            _exactMembership.Clear();
+            ShowEncounters([]);
+            AutoInviteLog.Clear();
+            StatusMessage = $"Cleared {removed:N0} local encounters. Sent-invite records kept. Refresh logs to see new encounters.";
+        }
+        catch (Exception ex) { StatusMessage = $"Could not clear Game History. {ex.Message}"; }
+        finally { IsLoading = false; }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedInstanceUsers))]
@@ -103,6 +154,7 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
         _currentInstanceDisplay = "Click refresh to detect current instance";
 
         _only18Plus = _settingsService.Settings.InstanceInviterOnly18Plus;
+        _currentInstanceOnly = _settingsService.Settings.InstanceInviterCurrentInstanceOnly;
         _onlineOnly = !_settingsService.Settings.InstanceInviterShowOfflineFriends;
     }
 
@@ -180,10 +232,12 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
         IsLoading = true;
         try
         {
-            StatusMessage = "Reading local VRChat logs and retained encounters…";
+            StatusMessage = CurrentInstanceOnly ? "Reading this visit…" : "Reading local VRChat logs and retained encounters…";
             await RefreshInstanceUsersAsync();
-            StatusMessage = $"{InstanceUsers.Count:N0} retained encounters. {_instanceInviterService.EncounterHistoryDiagnostic}";
             UpdateCurrentInstance();
+            StatusMessage = !CurrentInstanceOnly ? $"{InstanceUsers.Count:N0} retained encounters. {_instanceInviterService.EncounterHistoryDiagnostic}"
+                : CurrentInstance == null ? "No verified current instance. Invitations are unavailable."
+                : $"{InstanceUsers.Count:N0} people seen during this visit. Leaving or rejoining stops the batch.";
         }
         catch (Exception ex)
         {
@@ -212,7 +266,7 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
             StatusMessage = $"Checking profile filters ({i + 1:N0} of {candidates.Count:N0})…";
             await ResolveFilterDetailsAsync(candidates[i]);
         }
-        ShowEncounters(users);
+        if (context == ReadAutoContext()) ShowEncounters(users);
     }
 
     private void ApplyInstanceUserFilters()
@@ -464,6 +518,11 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
     {
         if (IsLoading) { GroupInvitePresentation.WriteActivity("Manual batch not started: an operation is already in progress."); return; }
         var context = ReadAutoContext();
+        if (CurrentInstanceOnly && (context == null || context.ClientSession != _displayedVisit))
+        {
+            StatusMessage = "Current instance unavailable or changed. Refresh logs and review this visit.";
+            return;
+        }
         if (context == null)
         {
             StatusMessage = "Log in and select a group to send invitations.";
@@ -485,8 +544,8 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
         bool StopForChangedContext()
         {
             if (ReadAutoContext() == context) return false;
-            StatusMessage = "Invites stopped. The account or group changed.";
-            stopReason = "account or group changed";
+            stopReason = "account, group or instance changed";
+            StatusMessage = "Invites stopped. The account, group or instance changed.";
             GroupInvitePresentation.WriteActivity($"{currentRow} result=NotSent reason={stopReason}");
             skipped++;
             return true;

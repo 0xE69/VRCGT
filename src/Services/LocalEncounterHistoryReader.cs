@@ -34,7 +34,7 @@ public sealed class LocalEncounterHistoryReader
     private const int MaxRecordBytes = 16 * 1024;
     private const int ChunkBytes = 64 * 1024;
     private const string NameAndId = @"(?<name>.+?)(?:\s+\((?<id>" + VrchatLogFormat.UserId + @")\))?";
-    private static readonly Regex Joined = new("^" + VrchatLogFormat.OptionalHeader +
+    internal static readonly Regex Joined = new("^" + VrchatLogFormat.OptionalHeader +
         @"(?:\[Behaviour\]\s+OnPlayerJoined\s+" + NameAndId + @"|\[Player\]\s+" + NameAndId + @"\s+joined)\s*$", RegexOptions.Compiled);
     private static readonly Regex WorldTransition = new("^" + VrchatLogFormat.OptionalHeader +
         @"\[Behaviour\]\s+(?:OnLeftRoom\b|OnDisconnected\b|Entering Room:|" +
@@ -42,6 +42,7 @@ public sealed class LocalEncounterHistoryReader
 
     private sealed record Cursor(DateTime CreatedUtc, DateTime ModifiedUtc, long Offset, byte[] Partial, bool Discard, string? WorldId);
     private Dictionary<string, Cursor> _cursors = new(StringComparer.OrdinalIgnoreCase);
+    private long _revision;
     private readonly SemaphoreSlim _gate = new(1, 1);
     public static string DefaultDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         "AppData", "LocalLow", "VRChat", "VRChat");
@@ -52,30 +53,52 @@ public sealed class LocalEncounterHistoryReader
 
     internal Task<GameLogScanResult> PreviewAsync(string directory) => ScanCoreAsync(directory, null);
 
+    public static async Task<int> ClearAsync(string directory, GroupInviteLedger ledger)
+    {
+        // Record byte boundaries, not wall-clock times. Some valid player records have no timestamp.
+        var positions = new Dictionary<string, GroupInviteLedger.LogPosition>();
+        string[] paths;
+        try { paths = Directory.GetFiles(directory, "output_log*.txt"); }
+        catch (DirectoryNotFoundException) { paths = []; }
+        foreach (var path in paths)
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var end = stream.Length;
+            if (end != 0) stream.Position = end - 1;
+            positions[Path.GetFileName(path)] = new(File.GetCreationTimeUtc(path).Ticks, end, end > 0 && stream.ReadByte() != '\n');
+        }
+        return await ledger.ClearEncountersAsync(positions);
+    }
+
     private async Task<GameLogScanResult> ScanCoreAsync(string directory, GroupInviteLedger? ledger)
     {
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
             var next = new Dictionary<string, Cursor>(StringComparer.OrdinalIgnoreCase);
-            var scan = await Task.Run(() => ReadDirectory(directory, next)).ConfigureAwait(false);
+            var reset = ledger == null ? (Revision: 0L, Positions: new Dictionary<string, GroupInviteLedger.LogPosition>())
+                : await ledger.ReadResetAsync().ConfigureAwait(false);
+            if (_revision != reset.Revision) _cursors.Clear();
+            var scan = await Task.Run(() => ReadDirectory(directory, next, reset.Positions)).ConfigureAwait(false);
             if (ledger != null && scan.Encounters.Count > 0)
-                await SaveDiscoveryAsync(ledger, scan.Encounters).ConfigureAwait(false);
+                await SaveDiscoveryAsync(ledger, scan.Encounters, reset.Revision).ConfigureAwait(false);
             // A failed SQLite transaction must leave the complete batch available for retry.
             _cursors = next;
+            _revision = reset.Revision;
             return scan;
         }
         finally { _gate.Release(); }
     }
 
-    internal static Task SaveDiscoveryAsync(GroupInviteLedger ledger, List<InstanceUser> users) =>
+    internal static Task SaveDiscoveryAsync(GroupInviteLedger ledger, List<InstanceUser> users, long? revision = null) =>
         ledger.SaveLocalDiscoveriesAsync(users.Select(u => new SeenUser
         {
             UserId = u.UserId, DisplayName = u.DisplayName, LastSeenAt = u.JoinTime, WorldId = u.WorldId,
             Source = "Local VRChat game log"
-        }).ToList());
+        }).ToList(), revision);
 
-    private GameLogScanResult ReadDirectory(string directory, Dictionary<string, Cursor> next)
+    private GameLogScanResult ReadDirectory(string directory, Dictionary<string, Cursor> next,
+        Dictionary<string, GroupInviteLedger.LogPosition> positions)
     {
         var files = new List<GameLogFile>();
         var users = new Dictionary<string, InstanceUser>(StringComparer.OrdinalIgnoreCase);
@@ -101,7 +124,12 @@ public sealed class LocalEncounterHistoryReader
                 modified = file.LastWriteTime;
                 if (cursor == null || cursor.CreatedUtc != file.CreationTimeUtc || size < cursor.Offset ||
                     (size == cursor.Offset && cursor.ModifiedUtc != file.LastWriteTimeUtc))
+                {
                     cursor = new(file.CreationTimeUtc, file.LastWriteTimeUtc, 0, [], false, null);
+                    if (positions.TryGetValue(file.Name, out var cleared) &&
+                        cleared.CreatedTicks == file.CreationTimeUtc.Ticks && cleared.Offset <= size)
+                        cursor = cursor with { Offset = cleared.Offset, Discard = cleared.Partial };
+                }
                 if (size > cursor.Offset)
                 {
                     using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

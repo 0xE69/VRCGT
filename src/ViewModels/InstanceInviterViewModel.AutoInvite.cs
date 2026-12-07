@@ -20,7 +20,10 @@ public partial class InstanceInviterViewModel
     private bool _futureHistoryAuthorised;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private bool _includeFutureHistory = true;
     partial void OnIncludeFutureHistoryChanged(bool value) => StopAutoInvite("Auto Invite off: history scope changed. Reconfirm scope.");
-    public string AutoInviteInstructions => $"To review all retained encounters, clear filters and selections. Keep this view open. {AutoGroupInviteSession.PacingDescription}";
+    public string AutoInviteInstructions => (CurrentInstanceOnly
+        ? "Only people seen during this visit. Leaving or rejoining stops invitations. "
+        : "To review all retained encounters, clear filters and selections. ") +
+        $"Keep this view open. {AutoGroupInviteSession.PacingDescription}";
     public ObservableCollection<string> AutoInviteLog { get; } = new();
     public Func<AutoGroupInviteContext, string, bool> ConfirmAutoInvite { get; set; } = (context, filters) =>
         VRCGroupTools.Views.HistoryInviteConfirmation.Ask("Enable automatic group invitations?",
@@ -37,7 +40,12 @@ public partial class InstanceInviterViewModel
         var group = _settingsService.CurrentGroupId ?? _settingsService.Settings.GroupId;
         var account = _apiService.CurrentUserId;
         if (!_apiService.IsLoggedIn || !ApprovalPublisher.Id(account ?? "", "usr") || !ApprovalPublisher.Id(group ?? "", "grp")) return null;
-        // Group invitations target membership, not a destination. History consent survives room/client changes.
+        if (CurrentInstanceOnly)
+        {
+            var visit = _instanceInviterService.GetCurrentInstance();
+            if (visit == null || string.IsNullOrEmpty(visit.SessionKey)) return null;
+            return new(group!, account!, _apiService.InvitationSession, visit.SessionKey, visit.WorldId, visit.InstanceId);
+        }
         return new(group!, account!, _apiService.InvitationSession, "reviewed-history", "", "");
     }
     public async Task StartAutoInviteAsync()
@@ -47,6 +55,8 @@ public partial class InstanceInviterViewModel
         try
         {
             var context = ReadAutoContext();
+            if (CurrentInstanceOnly && (context == null || _displayedVisit != context.ClientSession))
+            { StopAutoInvite("Auto Invite off. Refresh logs and review the current instance first."); return; }
             if (_disposed || IsLoading || context == null || SkipJustJoined && MinInstanceTimeSeconds < 0 || _autoSession?.PendingSend.IsCompleted == false)
             { StopAutoInvite("Auto Invite unavailable: authenticate, select a group and review retained history; wait for any pending request."); return; }
             var selection = FilteredInstanceUsers.Where(row => row.IsSelected).Select(r => r.User.UserId).ToHashSet(StringComparer.Ordinal);
@@ -55,7 +65,8 @@ public partial class InstanceInviterViewModel
             var reviewRows = FilteredInstanceUsers.Where(row => !hasSelection || selection.Contains(row.User.UserId));
             var reviewed = reviewRows.Select(r => r.User.UserId).Where(id => ApprovalPublisher.Id(id, "usr")).Distinct(StringComparer.Ordinal).ToArray();
             var includeFuture = !hasSelection && IncludeFutureHistory;
-            var filters = $"{_instanceInviterService.EncounterHistoryDiagnostic}\nHistory scope: {reviewed.Length:N0} {(hasSelection ? "selected" : "visible")} exact IDs from current and past instances.\nInclude future exact-ID local encounters: {includeFuture}.\n18+={Only18Plus}; skip Visitor={SkipVisitors}, New={SkipNewUsers}, User={SkipUsers}, Known={SkipKnown}; minimum time={(SkipJustJoined ? MinInstanceTimeSeconds + "s" : "off")}; search={SearchQuery}\n\nKeep this view open. {AutoGroupInviteSession.PacingDescription} Server limits can extend waits. Members, unverified identities, unresolved memberships and previous attempts are skipped.\n\nExact recipients:\n{string.Join("\n", reviewed)}";
+            var scope = CurrentInstanceOnly ? "this visit only. Leaving or rejoining stops invitations" : "current and past instances";
+            var filters = $"{(CurrentInstanceOnly ? "Current instance only" : _instanceInviterService.EncounterHistoryDiagnostic)}\nHistory scope: {reviewed.Length:N0} {(hasSelection ? "selected" : "visible")} exact IDs from {scope}.\nInclude future exact-ID local encounters: {includeFuture}.\n18+={Only18Plus}; skip Visitor={SkipVisitors}, New={SkipNewUsers}, User={SkipUsers}, Known={SkipKnown}; minimum time={(SkipJustJoined ? MinInstanceTimeSeconds + "s" : "off")}; search={SearchQuery}\n\nKeep this view open. {AutoGroupInviteSession.PacingDescription} Server limits can extend waits. Members, unverified identities, unresolved memberships and previous attempts are skipped.\n\nExact recipients:\n{string.Join("\n", reviewed)}";
             if (generation != _autoGeneration || !AutoInviteEnabled || ReadAutoContext() != context) return;
             if (!ConfirmAutoInvite(context, filters) || generation != _autoGeneration || ReadAutoContext() != context)
             { StopAutoInvite("Auto Invite not started: confirmation declined or context changed."); return; }
@@ -145,11 +156,28 @@ public partial class InstanceInviterViewModel
         var generation = _autoGeneration;
         EnsureIdentityScope();
         var fresh = await _instanceInviterService.SyncLocalEncounterHistoryAsync(_inviteLedger);
+        if (context != null && ReadAutoContext() == context) await LoadLocalEligibilityAsync(context.GroupId);
+        var retained = await _inviteLedger.ReadEncountersAsync();
+        if (generation != _autoGeneration) return [];
+        if (CurrentInstanceOnly)
+        {
+            var visit = _instanceInviterService.GetCurrentInstance();
+            var key = visit?.SessionKey;
+            if (_displayedVisit != key) ShowEncounters([]);
+            _displayedVisit = key;
+            var retainedIds = retained.Select(u => u.UserId).ToHashSet(StringComparer.Ordinal);
+            List<InstanceUser> seen = string.IsNullOrEmpty(key) ? [] :
+                _instanceInviterService.SeenDuringVisit(key).Where(u => retainedIds.Contains(u.UserId)).ToList();
+            _visitIds.Clear();
+            _visitIds.UnionWith(seen.Select(u => u.UserId));
+            if (context != null && context.ClientSession == key && _futureHistoryAuthorised && AutoInviteEnabled)
+                _approvedHistory.UnionWith(_visitIds);
+            ShowEncounters(seen);
+            return seen;
+        }
         if (context != null && generation == _autoGeneration && ReadAutoContext() == context && _futureHistoryAuthorised && AutoInviteEnabled)
             _approvedHistory.UnionWith(fresh.Select(u => u.UserId).Where(id => ApprovalPublisher.Id(id, "usr")));
 
-        if (context != null && ReadAutoContext() == context) await LoadLocalEligibilityAsync(context.GroupId);
-        var retained = await _inviteLedger.ReadEncountersAsync();
         var users = retained.Select(r => new InstanceUser { UserId = r.UserId, DisplayName = r.DisplayName,
             JoinTime = r.LastSeenAt, IsAgeVerified = r.IsAgeVerified, Tags = r.Tags, ProfilePicUrl = r.ProfilePicUrl }).ToList();
         ShowEncounters(users);
@@ -223,6 +251,8 @@ public partial class InstanceInviterViewModel
     internal bool CanSelectInstanceUser(InstanceUser user) => _identityScope != null && BasicEligibility(user, false, allowPendingMembership: true) && PassDetailFilters(user);
     private bool BasicEligibility(InstanceUser user, bool automatic, bool claimed = false, bool allowPendingMembership = false)
     {
+        if (CurrentInstanceOnly && (_displayedVisit == null || !_visitIds.Contains(user.UserId) ||
+            _displayedVisit != _identityScope?.ClientSession)) return false;
         if (!ApprovalPublisher.Id(user.UserId, "usr") || user.UserId == _apiService.CurrentUserId) return false;
         var membership = MembershipOf(user.UserId);
         if (membership != GroupMembershipState.CachedNonMember &&
