@@ -38,9 +38,19 @@ public sealed class LocalEncounterHistoryReader
         @"(?:\[Behaviour\]\s+OnPlayerJoined\s+" + NameAndId + @"|\[Player\]\s+" + NameAndId + @"\s+joined)\s*$", RegexOptions.Compiled);
     private static readonly Regex WorldTransition = new("^" + VrchatLogFormat.OptionalHeader +
         @"\[Behaviour\]\s+(?:OnLeftRoom\b|OnDisconnected\b|Entering Room:|" +
-        @"(?:Joining(?!\s+or Creating Room:)\s+|Rejoining local world:\s*)(?:(?<world>wrld_[a-fA-F0-9-]{36})(?=[:\s]|$))?)", RegexOptions.Compiled);
+        @"(?:Joining(?!\s+or Creating Room:)\s+|Rejoining local world:\s*)(?:(?<world>wrld_[a-fA-F0-9-]{36})(?=[:\s]|$)(?::(?<instance>\S+))?)?)", RegexOptions.Compiled);
 
-    private sealed record Cursor(DateTime CreatedUtc, DateTime ModifiedUtc, long Offset, byte[] Partial, bool Discard, string? WorldId);
+    internal static string? InstanceKey(string? world, string instance)
+    {
+        // Only expose the short ID. Private modifiers can disambiguate rooms but must not be retained verbatim.
+        var id = instance.Split('~', 2)[0];
+        if (world == null || !ApprovalPublisher.Id(world, "wrld") || !Regex.IsMatch(id, @"^[0-9]{1,20}$")) return null;
+        var hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(instance));
+        return $"{world}:{id}:{Convert.ToHexString(hash.AsSpan(0, 12))}";
+    }
+
+    private sealed record Cursor(DateTime CreatedUtc, DateTime ModifiedUtc, long Offset, byte[] Partial, bool Discard,
+        string? WorldId, string? InstanceKey = null, long ClearedThrough = 0);
     private Dictionary<string, Cursor> _cursors = new(StringComparer.OrdinalIgnoreCase);
     private long _revision;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -94,7 +104,7 @@ public sealed class LocalEncounterHistoryReader
         ledger.SaveLocalDiscoveriesAsync(users.Select(u => new SeenUser
         {
             UserId = u.UserId, DisplayName = u.DisplayName, LastSeenAt = u.JoinTime, WorldId = u.WorldId,
-            Source = "Local VRChat game log"
+            Source = "Local VRChat game log", SeenInInstances = u.SeenInInstances
         }).ToList(), revision);
 
     private GameLogScanResult ReadDirectory(string directory, Dictionary<string, Cursor> next,
@@ -128,7 +138,7 @@ public sealed class LocalEncounterHistoryReader
                     cursor = new(file.CreationTimeUtc, file.LastWriteTimeUtc, 0, [], false, null);
                     if (positions.TryGetValue(file.Name, out var cleared) &&
                         cleared.CreatedTicks == file.CreationTimeUtc.Ticks && cleared.Offset <= size)
-                        cursor = cursor with { Offset = cleared.Offset, Discard = cleared.Partial };
+                        cursor = cursor with { ClearedThrough = cleared.Offset };
                 }
                 if (size > cursor.Offset)
                 {
@@ -158,6 +168,7 @@ public sealed class LocalEncounterHistoryReader
         cursor.Partial.CopyTo(buffer, 0);
         var discard = cursor.Discard;
         var world = cursor.WorldId;
+        var instance = cursor.InstanceKey;
         while (stream.Position < end)
         {
             var count = stream.Read(buffer, pending, (int)Math.Min(ChunkBytes, end - stream.Position));
@@ -167,8 +178,11 @@ public sealed class LocalEncounterHistoryReader
             int newline;
             while ((newline = Array.IndexOf(buffer, (byte)'\n', start, length - start)) >= 0)
             {
+                // Reconstruct the room boundary across Clear without restoring any cleared player records.
+                var lineStart = stream.Position - length + start;
                 if (!discard && newline - start <= MaxRecordBytes)
-                    ParseLine(buffer.AsSpan(start, newline - start), users, ref world, ref unsupported);
+                    ParseLine(buffer.AsSpan(start, newline - start), users, ref world, ref instance,
+                        lineStart >= cursor.ClearedThrough, ref unsupported);
                 start = newline + 1;
                 discard = false;
             }
@@ -177,11 +191,11 @@ public sealed class LocalEncounterHistoryReader
             if (discard) pending = 0;
             else if (pending > 0) Buffer.BlockCopy(buffer, start, buffer, 0, pending);
         }
-        return cursor with { Offset = end, Partial = buffer[..pending], Discard = discard, WorldId = world };
+        return cursor with { Offset = end, Partial = buffer[..pending], Discard = discard, WorldId = world, InstanceKey = instance };
     }
 
     private static void ParseLine(ReadOnlySpan<byte> bytes, Dictionary<string, InstanceUser> users,
-        ref string? world, ref bool unsupported)
+        ref string? world, ref string? instance, bool includePlayer, ref bool unsupported)
     {
         if (bytes.IndexOf("[Behaviour]"u8) < 0 && bytes.IndexOf("[Player]"u8) < 0 &&
             bytes.IndexOf("OnPlayerJoined"u8) < 0) return;
@@ -190,16 +204,30 @@ public sealed class LocalEncounterHistoryReader
         if (!match.Success)
         {
             var transition = WorldTransition.Match(line);
-            if (transition.Success) world = transition.Groups["world"].Success ? transition.Groups["world"].Value : null;
+            if (transition.Success)
+            {
+                world = transition.Groups["world"].Success ? transition.Groups["world"].Value.ToLowerInvariant() : null;
+                instance = InstanceKey(world, transition.Groups["instance"].Value);
+            }
             unsupported |= line.Contains("OnPlayerJoined", StringComparison.Ordinal);
             return;
         }
+        if (!includePlayer) return;
         var name = match.Groups["name"].Value.Trim();
         if (name.Length == 0) return;
         var id = match.Groups["id"].Value.ToLowerInvariant();
         var key = id.Length > 0 ? id : "name:" + name;
         var seen = VrchatLogFormat.Timestamp(match);
-        if (!users.TryGetValue(key, out var prior) || prior.JoinTime <= seen)
-            users[key] = new InstanceUser { DisplayName = name, UserId = id, JoinTime = seen, WorldId = world };
+        if (!users.TryGetValue(key, out var prior))
+            users[key] = prior = new InstanceUser { UserId = id };
+        if (prior.JoinTime <= seen)
+        {
+            prior.DisplayName = name;
+            prior.JoinTime = seen;
+            prior.WorldId = world;
+        }
+        if (instance != null && id.Length > 0 &&
+            (!prior.SeenInInstances.TryGetValue(instance, out var last) || last < seen))
+            prior.SeenInInstances[instance] = seen;
     }
 }

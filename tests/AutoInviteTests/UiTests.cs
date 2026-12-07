@@ -52,6 +52,13 @@ static class UiTests
                     BindingOperations.GetBindingExpression(scope, CheckBox.IsCheckedProperty)?.Status == BindingStatus.Active, "Visit scope not bound");
                 Assert(view.FindName("ClearHistoryButton") is Button { IsEnabled: true } clear &&
                     clear.Command == vm.ClearHistoryCommand, "Clear history not bound");
+                await vm.LoadCommand.ExecuteAsync(null);
+                vm.BrowseInstances = true;
+                vm.InstanceGroups.Single().IsExpanded = true;
+                view.UpdateLayout(); Pump();
+                Assert(view.FindName("InstanceGroupsList") is ItemsControl { Items.Count: 1, Visibility: Visibility.Visible },
+                    "Instance list missing or unbound");
+                vm.BrowseInstances = false;
                 Assert(check!=null&&BindingOperations.GetBindingExpression(check,CheckBox.IsCheckedProperty)?.Status==BindingStatus.Active,"Compiled checkbox binding missing");
                 Assert(check!.IsChecked==false&&handler.Calls==0,"Auto started on view load");
                 check.SetCurrentValue(CheckBox.IsCheckedProperty,true);Pump();

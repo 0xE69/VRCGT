@@ -82,6 +82,10 @@ public sealed partial class GroupInviteLedger
             var record = user;
             if (existing != null)
             {
+                if (!existingOnly)
+                    foreach (var (key, seen) in user.SeenInInstances)
+                        if (!existing.SeenInInstances.TryGetValue(key, out var last) || seen > last)
+                            existing.SeenInInstances[key] = seen;
                 // Importing older logs or rediscovering an exact ID must preserve the newest encounter and any known profile.
                 if (user.LastSeenAt >= existing.LastSeenAt)
                 {

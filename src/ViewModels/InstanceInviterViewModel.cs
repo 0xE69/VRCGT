@@ -301,6 +301,7 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
         var visible = filtered.ToList();
         if (!FilteredInstanceUsers.SequenceEqual(visible))
             FilteredInstanceUsers = new ObservableCollection<InstanceUserViewModel>(visible);
+        RebuildInstanceGroups(visible);
         UpdateInstanceUserSelectedCount();
     }
 
@@ -514,7 +515,9 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
     public Func<string, IReadOnlyList<string>, bool> ConfirmHistoryInvites { get; set; } = GroupInvitePresentation.Confirm;
 
     [RelayCommand]
-    private async Task InviteInstanceUsersAsync()
+    private Task InviteInstanceUsersAsync() => InviteBatchAsync(null);
+
+    private async Task InviteBatchAsync(EncounterInstance? room)
     {
         if (IsLoading) { GroupInvitePresentation.WriteActivity("Manual batch not started: an operation is already in progress."); return; }
         var context = ReadAutoContext();
@@ -555,7 +558,14 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
         {
             EnsureIdentityScope();
             await LoadLocalEligibilityAsync(context.GroupId);
-            var selected = FilteredInstanceUsers.Where(row => row.IsSelected && row.CanInvite).ToList();
+            var priorSends = _history.Values.Count(state => state == GroupInviteState.Sent);
+            if (room != null && !InstanceGroups.Contains(room))
+            {
+                StatusMessage = "The instance list changed. Review it again.";
+                return;
+            }
+            var selected = FilteredInstanceUsers.Where(row => row.CanInvite &&
+                (room == null ? row.IsSelected : row.User.SeenInInstances.ContainsKey(room.Key))).ToList();
             total = selected.Count;
             if (total == 0)
             {
@@ -564,7 +574,8 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
                 return;
             }
             if (ReadAutoContext() != context) { GroupInvitePresentation.WriteActivity("Manual batch not started: account or group changed."); return; }
-            if (!ConfirmHistoryInvites(context.GroupId, selected.Select(r => $"{r.User.DisplayName} ({r.User.UserId})").ToList()))
+            var source = room == null ? "" : $" · instance #{room.InstanceId}";
+            if (!ConfirmHistoryInvites(context.GroupId, selected.Select(r => $"{r.User.DisplayName} ({r.User.UserId}){source}").ToList()))
             {
                 GroupInvitePresentation.WriteActivity("Manual batch cancelled before sending.");
                 return;
@@ -643,9 +654,11 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
                 row.NotifyEligibilityChanged();
                 if (i + 1 < total)
                 {
-                    var delayMs = Random.Shared.Next(4000, 13000);
-                    GroupInvitePresentation.WriteActivity($"Waiting {delayMs / 1000.0:F1}s before recipient {i + 2}/{total}.");
-                    await Task.Delay(delayMs);
+                    var pause = outcome.Sent && (priorSends + sent) % AutoGroupInviteSession.BatchSize == 0;
+                    var seconds = pause ? AutoGroupInviteSession.BreakSeconds :
+                        Random.Shared.Next(AutoGroupInviteSession.MinimumSeconds, AutoGroupInviteSession.MaximumSeconds + 1);
+                    GroupInvitePresentation.WriteActivity($"Waiting {seconds}s before recipient {i + 2}/{total}.");
+                    await Task.Delay(TimeSpan.FromSeconds(seconds));
                 }
             }
         }

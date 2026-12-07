@@ -394,6 +394,7 @@ public partial class GameLogViewModel : ObservableObject
 
 public class SeenUser
 {
+    public Dictionary<string, DateTime> SeenInInstances { get; set; } = new();
     public string DisplayName { get; set; } = string.Empty;
     public string UserId { get; set; } = string.Empty;
     public string ProfilePicUrl { get; set; } = string.Empty;

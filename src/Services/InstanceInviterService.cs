@@ -243,6 +243,7 @@ public class CurrentInstanceInfo
 
 public class InstanceUser
 {
+    public Dictionary<string, DateTime> SeenInInstances { get; set; } = new();
     public string? WorldId { get; set; }
     public string DisplayName { get; set; } = string.Empty;
     public string UserId { get; set; } = string.Empty;

@@ -168,6 +168,8 @@ public partial class InstanceInviterViewModel
             var retainedIds = retained.Select(u => u.UserId).ToHashSet(StringComparer.Ordinal);
             List<InstanceUser> seen = string.IsNullOrEmpty(key) ? [] :
                 _instanceInviterService.SeenDuringVisit(key).Where(u => retainedIds.Contains(u.UserId)).ToList();
+            if (visit != null && LocalEncounterHistoryReader.InstanceKey(visit.WorldId, visit.InstanceId) is { } room)
+                foreach (var user in seen) user.SeenInInstances[room] = user.JoinTime;
             _visitIds.Clear();
             _visitIds.UnionWith(seen.Select(u => u.UserId));
             if (context != null && context.ClientSession == key && _futureHistoryAuthorised && AutoInviteEnabled)
@@ -179,7 +181,8 @@ public partial class InstanceInviterViewModel
             _approvedHistory.UnionWith(fresh.Select(u => u.UserId).Where(id => ApprovalPublisher.Id(id, "usr")));
 
         var users = retained.Select(r => new InstanceUser { UserId = r.UserId, DisplayName = r.DisplayName,
-            JoinTime = r.LastSeenAt, IsAgeVerified = r.IsAgeVerified, Tags = r.Tags, ProfilePicUrl = r.ProfilePicUrl }).ToList();
+            JoinTime = r.LastSeenAt, IsAgeVerified = r.IsAgeVerified, Tags = r.Tags, ProfilePicUrl = r.ProfilePicUrl,
+            SeenInInstances = r.SeenInInstances }).ToList();
         ShowEncounters(users);
         return users;
     }
@@ -199,6 +202,8 @@ public partial class InstanceInviterViewModel
                 : membership == GroupMembershipState.Unknown && _exactMembership.ContainsKey(user.UserId) ? "Membership unresolved · skipped"
                 : _userDetails.TryGetValue(user.UserId, out var detail) && detail == null ? "Identity unresolved · skipped"
                 : membership is GroupMembershipState.Unknown or GroupMembershipState.ApiError ? "Membership will be checked before inviting"
+                : membership == GroupMembershipState.CachedMember ? "Already a member"
+                : membership == GroupMembershipState.CachedNonMember ? "Not a member"
                 : membership.ToString();
             var state = _history.GetValueOrDefault(user.UserId);
             if (state != GroupInviteState.None) description += $" · {state}";

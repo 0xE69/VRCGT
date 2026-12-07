@@ -43,6 +43,8 @@ A powerful desktop toolkit for VRChat group owners and moderators. Fast login, r
     - Enable **Current instance only** to show people recorded during this visit, including anyone who has since left. The setting is saved. Leaving or rejoining the room stops a scoped batch. Refresh logs to review a new visit.
     - **Clear history** removes local encounters for all groups and accounts after confirmation. Existing VRChat logs stay on disk. Refreshing or restarting picks up new encounters without replaying the cleared records. Sent-invite records and duplicate protection are preserved.
     - Select individual people or all eligible visible rows. Review recipients and the selected group before sending.
+    - Open **Instances** at the bottom and expand an ID to review the people seen there. **Invite all eligible** reviews just that instance with your current filters. Use **Select this instance** or individual checkboxes in several rooms, then **Invite Selected to Group** to review a combined list. A person seen in several rooms counts once.
+    - Instance lists use local join records. Older encounters without a recorded instance ID are still available in the people list. Private location modifiers stay out of the list.
     - Switch on Auto Invite to queue checked recipients, or confirm the filtered list and optionally include new encounters. Leaving the view stops Auto Invite.
     - Follow membership checks and per-recipient results in the console or review saved invitation outcomes in Game Log.
 - **Friend Inviter**: Quickly invite your online friends to your group.

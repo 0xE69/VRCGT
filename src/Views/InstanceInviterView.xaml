@@ -95,6 +95,19 @@
                 <CheckBox Content="Include new local encounters when Auto Invite starts with no selection" IsChecked="{Binding IncludeFutureHistory}" Foreground="#BBB" Margin="0,5,0,0"/>
                 <TextBlock x:Name="AutoInviteStatus" Text="{Binding StatusMessage}" Foreground="#BBB" TextWrapping="Wrap" Margin="0,5,0,0"/>
                 <Expander Header="Auto Invite activity — persistent outcomes in Game Log / shared local history" Foreground="#BBB" Margin="0,5,0,0">
+                    <Expander.Style>
+                        <Style TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}">
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding BrowseInstances}" Value="True"/>
+                                        <Condition Binding="{Binding AutoInviteEnabled}" Value="False"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Expander.Style>
                     <ListBox x:Name="AutoInviteActivity" ItemsSource="{Binding AutoInviteLog}" MaxHeight="100" Foreground="#BBB" Background="Transparent"/>
                 </Expander>
             </StackPanel>
@@ -102,6 +115,15 @@
 
         <!-- Instance Users List -->
         <Border Grid.Row="3" Background="#2D2D30" CornerRadius="8" Padding="10">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding BrowseInstances}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -239,6 +261,61 @@
             </Grid>
         </Border>
 
+        <Border Grid.Row="3" Background="#2D2D30" CornerRadius="8" Padding="8"
+                Visibility="{Binding BrowseInstances, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <Grid>
+                <TextBlock Text="No matching instance IDs in the available logs." Foreground="#BBB" HorizontalAlignment="Center"
+                           VerticalAlignment="Center" Visibility="{Binding InstanceGroups.Count, Converter={StaticResource ZeroToVisibilityConverter}}"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsEnabled="{Binding CanChangeScope}">
+                    <ItemsControl x:Name="InstanceGroupsList" ItemsSource="{Binding InstanceGroups}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}" Foreground="White"
+                                          Background="#222226" Margin="0,0,0,5" HorizontalContentAlignment="Stretch">
+                                    <Expander.Header>
+                                        <StackPanel Orientation="Horizontal" ToolTip="{Binding WorldId}">
+                                            <TextBlock Text="{Binding InstanceId, StringFormat='Instance #{0}'}" FontWeight="SemiBold" Foreground="White"/>
+                                            <TextBlock Text="{Binding Members.Count, StringFormat='{}{0} seen'}" Foreground="#C2AEFF" Margin="16,0"/>
+                                            <TextBlock Text="{Binding When}" Foreground="#C0C0C6" Margin="0,0,16,0"/>
+                                            <TextBlock Text="{Binding WorldId}" Foreground="#AAAAB4" TextTrimming="CharacterEllipsis" MaxWidth="320"/>
+                                        </StackPanel>
+                                    </Expander.Header>
+                                    <StackPanel Margin="12,2,12,8">
+                                        <DockPanel Margin="0,2,0,6" LastChildFill="False">
+                                            <Button DockPanel.Dock="Right" Content="Invite all eligible" Background="#7041DB" Foreground="White"
+                                                    Command="{Binding DataContext.InviteInstanceGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}" ToolTip="Review the eligible people in this instance only before sending group invites."/>
+                                            <Button Content="Select this instance" Foreground="#CAB7FF" Style="{StaticResource MaterialDesignFlatButton}"
+                                                    Command="{Binding DataContext.SelectInstanceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}" ToolTip="Add eligible people to the selection across instances."/>
+                                        </DockPanel>
+                                        <ItemsControl ItemsSource="{Binding Members}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="6,4">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="2*"/>
+                                                            <ColumnDefinition Width="3*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding CanInvite}"
+                                                                  Foreground="White" ToolTip="{Binding User.UserId}">
+                                                            <TextBlock Text="{Binding User.DisplayName}" TextTrimming="CharacterEllipsis"/>
+                                                        </CheckBox>
+                                                        <TextBlock Grid.Column="1" Text="{Binding GroupInviteResult}" Foreground="#BBB"
+                                                                   FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Expander>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
         <!-- Action Bar -->
         <Border Grid.Row="4" 
                Background="#252526" 
@@ -253,11 +330,41 @@
 
                 <!-- Selection Controls -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal">
+                    <ToggleButton x:Name="BrowseInstancesButton" Width="Auto" MinWidth="130" IsChecked="{Binding BrowseInstances, Mode=TwoWay}"
+                                  ToolTip="Switch between all people and the list of instances" Margin="0,0,8,0">
+                        <ToggleButton.Template>
+                            <ControlTemplate TargetType="ToggleButton">
+                                <Border x:Name="ModeBorder" CornerRadius="5" Padding="12,8" Background="#403456">
+                                    <TextBlock x:Name="ModeLabel" Foreground="White" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                               Text="{Binding InstanceGroups.Count, StringFormat='Instances ({0})'}"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="ModeBorder" Property="Background" Value="#7041DB"/>
+                                        <Setter TargetName="ModeLabel" Property="Text" Value="Back to people"/>
+                                    </Trigger>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="ModeBorder" Property="Background" Value="#5F439B"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </ToggleButton.Template>
+                    </ToggleButton>
                     <Button Content="Select All" 
+                           x:Name="SelectAllHistoryButton"
                            Command="{Binding SelectAllInstanceUsersCommand}"
-                           Style="{StaticResource MaterialDesignFlatButton}"
                            Foreground="#7C4DFF"
-                           Margin="0,0,10,0"/>
+                           Margin="0,0,10,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignFlatButton}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding BrowseInstances}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
                     <Button Content="Deselect All" 
                            Command="{Binding DeselectAllInstanceUsersCommand}"
                            Style="{StaticResource MaterialDesignFlatButton}"

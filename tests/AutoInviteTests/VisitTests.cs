@@ -17,6 +17,71 @@ static class VisitTests
 
     public static IEnumerable<(string, Func<Task>)> All()
     {
+        yield return ("Visit scope browsing follows fresh rooms without checking profiles or sending", async () =>
+        {
+            using var f = new Harness("null");
+            await Enable(f);
+            f.Vm.BrowseInstances = true;
+            f.Vm.SelectInstanceCommand.Execute(f.Vm.InstanceGroups.Single());
+            File.AppendAllText(f.Temp.Log, $"[Behaviour] Joining {Location}6\n[Behaviour] OnJoinedRoom\n[Behaviour] OnPlayerJoined Next ({Other})\n");
+            await f.Vm.RefreshInstanceListAsync();
+            PresenceTests.Check(f.Vm.InstanceGroups.Single().InstanceId == "1236" && !f.Vm.HasSelectedInstanceUsers &&
+                f.Handler.Reads == 0 && f.Handler.Writes == 0, "Browsing mixed rooms, carried selections or touched the network");
+        });
+        yield return ("Visit scope groups repeated encounters, isolates Invite all and honors filters", async () =>
+        {
+            using var f = new Harness("null");
+            f.Vm.StopAutoInvite();
+            const string third = "usr_66666666-6666-6666-6666-666666666666";
+            File.AppendAllText(f.Temp.Log, $"[Behaviour] OnPlayerJoined First ({third})\n[Behaviour] OnLeftRoom\n" +
+                $"[Behaviour] Joining {Location}4~private(secret)\n[Behaviour] Joining or Creating Room: Room\n[Behaviour] OnJoinedRoom\n" +
+                $"[Behaviour] OnPlayerJoined Exact ({User})\n[Behaviour] OnPlayerJoined Other ({Other})\n" +
+                $"[Behaviour] OnPlayerJoined Other ({Other})\n[Behaviour] OnLeftRoom\n[Behaviour] OnPlayerJoined Outside (usr_55555555-5555-5555-5555-555555555555)\n");
+            await f.Vm.LoadCommand.ExecuteAsync(null);
+            var rooms = f.Vm.InstanceGroups;
+            var a = rooms.Single(g => g.InstanceId == "123");
+            var b = rooms.Single(g => g.InstanceId == "1234");
+            PresenceTests.Check(rooms.Count == 2 && a.Members.Count == 2 && b.Members.Count == 2, "Wrong per-room membership");
+            var ledger = new GroupInviteLedger(f.Temp.Db);
+            var saved = await ledger.ReadEncountersAsync();
+            PresenceTests.Check(saved.Single(r => r.UserId == User).SeenInInstances.Count == 2 &&
+                !System.Text.Json.JsonSerializer.Serialize(saved).Contains("secret"), "Lost room or exposed private location");
+            f.Vm.SelectInstanceCommand.Execute(a);
+            f.Vm.SelectInstanceCommand.Execute(b);
+            PresenceTests.Check(f.Vm.InstanceUserSelectedCount == 3, "Shared person counted twice");
+            var reviews = 0;
+            f.Vm.ConfirmHistoryInvites = (_, ids) =>
+            {
+                reviews++;
+                PresenceTests.Check(ids.Count == 2 && ids.All(x => x.Contains("#1234") && !x.Contains(third)), "Invite all included unrelated selection");
+                return false;
+            };
+            await f.Vm.InviteInstanceGroupCommand.ExecuteAsync(b);
+            PresenceTests.Check(reviews == 1 && f.Handler.Writes == 0, "Cancel sent an invitation or missed review");
+            f.Vm.SearchQuery = "Other";
+            await f.Vm.InviteInstanceGroupCommand.ExecuteAsync(b);
+            PresenceTests.Check(reviews == 1, "Stale instance command still active");
+            f.Vm.ConfirmHistoryInvites = (_, ids) => ids.Single().Contains(Other);
+            await f.Vm.InviteInstanceGroupCommand.ExecuteAsync(f.Vm.InstanceGroups.Single());
+            PresenceTests.Check(f.Handler.Writes == 1 && await ledger.GetStateAsync(Group, Other) == GroupInviteState.Sent, "Filtered instance invite wrong");
+            f.Vm.ConfirmClearHistory = () => true;
+            await f.Vm.ClearHistoryCommand.ExecuteAsync(null);
+            PresenceTests.Check(f.Vm.InstanceGroups.Count == 0, "Instance list survived clear");
+        });
+        yield return ("Visit scope remembers all rooms across scans and preserves context after clear", async () =>
+        {
+            using var f = new Harness("null");
+            var ledger = new GroupInviteLedger(f.Temp.Db);
+            await f.Instance.SyncLocalEncounterHistoryAsync(ledger);
+            File.AppendAllText(f.Temp.Log, $"[Behaviour] Joining {Location}5\n[Behaviour] OnJoinedRoom\n[Behaviour] OnPlayerJoined Again ({User})\n");
+            await f.Instance.SyncLocalEncounterHistoryAsync(ledger);
+            PresenceTests.Check((await ledger.ReadEncountersAsync()).Single().SeenInInstances.Count == 2, "Incremental scan replaced previous room");
+            await f.Instance.ClearLocalHistoryAsync(ledger);
+            File.AppendAllText(f.Temp.Log, $"[Behaviour] OnPlayerJoined Fresh ({Other})\n");
+            await new LocalEncounterHistoryReader().ScanAsync(f.Temp.Dir, ledger);
+            var fresh = (await ledger.ReadEncountersAsync()).Single();
+            PresenceTests.Check(fresh.UserId == Other && fresh.SeenInInstances.Keys.Single().Contains(":1235:"), "Lost current room after clear");
+        });
         yield return ("Visit scope excludes earlier visits and includes departures from this visit", async () =>
         {
             using var f = new Harness("null");

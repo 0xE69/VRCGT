@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.1.32] - 2026-12-07
+
+- Open **Instances** at the bottom of Game History Inviter to browse people by instance ID. Review everyone eligible in one instance or select people across several instances. Filters and duplicate protection apply to both options.
+- Manual Game History batches now use the same 6–19 second waits and 33-second breaks after every 50 successful sends as Auto Invite. Membership checks and server cooldowns can extend those waits.
+
 ## [1.1.31] - 2026-12-07
 
 - Game History Inviter now has a saved **Current instance only** option for manual and automatic invitations. Changing rooms, disconnecting or rejoining stops a batch limited to that visit.
