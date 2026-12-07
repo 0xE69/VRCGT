@@ -92,7 +92,8 @@
                 </Grid>
                 <TextBox TextChanged="OnFilterTextChanged" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Filter by name or exact ID (edits stop Auto Invite)" Foreground="White" Margin="0,8,0,4"/>
                 <TextBlock Text="{Binding AutoInviteInstructions}" Foreground="#BBB" TextWrapping="Wrap" Margin="0,5,0,0"/>
-                <CheckBox Content="Include new local encounters when Auto Invite starts with no selection" IsChecked="{Binding IncludeFutureHistory}" Foreground="#BBB" Margin="0,5,0,0"/>
+                <CheckBox Content="Include new local encounters when Auto Invite starts with no selection" IsChecked="{Binding IncludeFutureHistory}"
+                          Visibility="{Binding CanIncludeFuture, Converter={StaticResource BooleanToVisibilityConverter}}" Foreground="#BBB" Margin="0,5,0,0"/>
                 <TextBlock x:Name="AutoInviteStatus" Text="{Binding StatusMessage}" Foreground="#BBB" TextWrapping="Wrap" Margin="0,5,0,0"/>
                 <Expander Header="Auto Invite activity — persistent outcomes in Game Log / shared local history" Foreground="#BBB" Margin="0,5,0,0">
                     <Expander.Style>
@@ -114,7 +115,7 @@
         </Border>
 
         <!-- Instance Users List -->
-        <Border Grid.Row="3" Background="#2D2D30" CornerRadius="8" Padding="10">
+        <Border x:Name="AllPeoplePanel" Grid.Row="3" Background="#2D2D30" CornerRadius="8" Padding="10">
             <Border.Style>
                 <Style TargetType="Border">
                     <Style.Triggers>
@@ -261,30 +262,64 @@
             </Grid>
         </Border>
 
-        <Border Grid.Row="3" Background="#2D2D30" CornerRadius="8" Padding="8"
+        <Border x:Name="InstancesPanel" Grid.Row="3" Background="#2D2D30" CornerRadius="8" Padding="8"
                 Visibility="{Binding BrowseInstances, Converter={StaticResource BooleanToVisibilityConverter}}">
             <Grid>
-                <TextBlock Text="No matching instance IDs in the available logs." Foreground="#BBB" HorizontalAlignment="Center"
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <DockPanel Margin="8,0,8,7">
+                    <TextBlock Text="{Binding InstanceGroups.Count, StringFormat='Instances ({0})'}" Foreground="White" FontWeight="SemiBold" FontSize="15"/>
+                    <TextBlock Text="Most recent first" HorizontalAlignment="Right" Foreground="#BABAC4" VerticalAlignment="Center"/>
+                </DockPanel>
+                <TextBlock Grid.Row="1" Text="No matching instance IDs. Refresh logs or adjust your filters." Foreground="#BBB" HorizontalAlignment="Center"
                            VerticalAlignment="Center" Visibility="{Binding InstanceGroups.Count, Converter={StaticResource ZeroToVisibilityConverter}}"/>
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsEnabled="{Binding CanChangeScope}">
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsEnabled="{Binding CanChangeScope}">
                     <ItemsControl x:Name="InstanceGroupsList" ItemsSource="{Binding InstanceGroups}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}" Foreground="White"
-                                          Background="#222226" Margin="0,0,0,5" HorizontalContentAlignment="Stretch">
-                                    <Expander.Header>
-                                        <StackPanel Orientation="Horizontal" ToolTip="{Binding WorldId}">
-                                            <TextBlock Text="{Binding InstanceId, StringFormat='Instance #{0}'}" FontWeight="SemiBold" Foreground="White"/>
-                                            <TextBlock Text="{Binding Members.Count, StringFormat='{}{0} seen'}" Foreground="#C2AEFF" Margin="16,0"/>
-                                            <TextBlock Text="{Binding When}" Foreground="#C0C0C6" Margin="0,0,16,0"/>
-                                            <TextBlock Text="{Binding WorldId}" Foreground="#AAAAB4" TextTrimming="CharacterEllipsis" MaxWidth="320"/>
-                                        </StackPanel>
-                                    </Expander.Header>
-                                    <StackPanel Margin="12,2,12,8">
+                                <Border Background="#212125" CornerRadius="6" Margin="0,0,0,5" Padding="8,6">
+                                  <StackPanel>
+                                    <DockPanel LastChildFill="True">
+                                        <Button x:Name="InviteRoomButton" DockPanel.Dock="Right" Content="Invite from this instance"
+                                                Background="#7041DB" Foreground="White" Margin="12,0,0,0" Padding="14,0"
+                                                Command="{Binding DataContext.InviteInstanceGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" ToolTip="Review group invitations for eligible people in this instance only."/>
+                                        <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay}" Width="Auto" Height="Auto"
+                                                      HorizontalAlignment="Stretch" ToolTip="Show or hide people seen in this instance">
+                                            <ToggleButton.Template>
+                                                <ControlTemplate TargetType="ToggleButton">
+                                                    <Border x:Name="Header" Background="Transparent" CornerRadius="4" Padding="5,1">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="24"/>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock x:Name="Arrow" Text="▶" Foreground="#B59AFF" VerticalAlignment="Center" FontSize="11"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding InstanceId, StringFormat='Instance #{0}'}" FontWeight="SemiBold" FontSize="14" Foreground="White" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding Members.Count, StringFormat='{}{0} seen'}" Foreground="#C9B7FF" Margin="16,0" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="3" Text="{Binding WorldId}" Foreground="#AAAAB4" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="4" Text="{Binding When}" Foreground="#C0C0C6" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                                                        </Grid>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsChecked" Value="True">
+                                                            <Setter TargetName="Arrow" Property="Text" Value="▼"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Header" Property="Background" Value="#373342"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </ToggleButton.Template>
+                                        </ToggleButton>
+                                    </DockPanel>
+                                    <StackPanel Margin="12,2,12,8" Visibility="{Binding IsExpanded, Converter={StaticResource BooleanToVisibilityConverter}}">
                                         <DockPanel Margin="0,2,0,6" LastChildFill="False">
-                                            <Button DockPanel.Dock="Right" Content="Invite all eligible" Background="#7041DB" Foreground="White"
-                                                    Command="{Binding DataContext.InviteInstanceGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                    CommandParameter="{Binding}" ToolTip="Review the eligible people in this instance only before sending group invites."/>
                                             <Button Content="Select this instance" Foreground="#CAB7FF" Style="{StaticResource MaterialDesignFlatButton}"
                                                     Command="{Binding DataContext.SelectInstanceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}" ToolTip="Add eligible people to the selection across instances."/>
@@ -308,7 +343,8 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </StackPanel>
-                                </Expander>
+                                  </StackPanel>
+                                </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
@@ -341,7 +377,7 @@
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsChecked" Value="True">
                                         <Setter TargetName="ModeBorder" Property="Background" Value="#7041DB"/>
-                                        <Setter TargetName="ModeLabel" Property="Text" Value="Back to people"/>
+                                        <Setter TargetName="ModeLabel" Property="Text" Value="All people"/>
                                     </Trigger>
                                     <Trigger Property="IsMouseOver" Value="True">
                                         <Setter TargetName="ModeBorder" Property="Background" Value="#5F439B"/>

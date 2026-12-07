@@ -53,11 +53,21 @@ static class UiTests
                 Assert(view.FindName("ClearHistoryButton") is Button { IsEnabled: true } clear &&
                     clear.Command == vm.ClearHistoryCommand, "Clear history not bound");
                 await vm.LoadCommand.ExecuteAsync(null);
-                vm.BrowseInstances = true;
-                vm.InstanceGroups.Single().IsExpanded = true;
-                view.UpdateLayout(); Pump();
-                Assert(view.FindName("InstanceGroupsList") is ItemsControl { Items.Count: 1, Visibility: Visibility.Visible },
-                    "Instance list missing or unbound");
+                view.Measure(new Size(1095,465)); view.Arrange(new Rect(0,0,1095,465)); view.UpdateLayout(); Pump();
+                Assert(vm.BrowseInstances && view.FindName("InstancesPanel") is Border { Visibility: Visibility.Visible }
+                    && view.FindName("AllPeoplePanel") is Border { Visibility: Visibility.Collapsed },
+                    "Game History did not open directly on instances");
+                var list = (ItemsControl)view.FindName("InstanceGroupsList");
+                Assert(list.Items.Count == 1 && !vm.InstanceGroups.Single().IsExpanded, "Members should be collapsed at startup");
+                var button = FindRoomButton(list);
+                Assert(button != null && button.ActualWidth > 0 && button.ActualHeight > 0 && button.Visibility == Visibility.Visible &&
+                    button.Command == vm.InviteInstanceGroupCommand && button.CommandParameter == vm.InstanceGroups.Single(),
+                    "Invite button must be visible and target the correct instance before expanding");
+                check!.SetCurrentValue(CheckBox.IsCheckedProperty,true);Pump();
+                Assert(!vm.AutoInviteEnabled && confirmations == 0 && handler.Calls == 0, "Unselected instances started a global invite");
+                vm.BrowseInstances = false;
+                await vm.LoadCommand.ExecuteAsync(null);
+                Assert(vm.BrowseInstances, "Reopening retained the flat people list");
                 vm.BrowseInstances = false;
                 Assert(check!=null&&BindingOperations.GetBindingExpression(check,CheckBox.IsCheckedProperty)?.Status==BindingStatus.Active,"Compiled checkbox binding missing");
                 Assert(check!.IsChecked==false&&handler.Calls==0,"Auto started on view load");
@@ -101,6 +111,13 @@ static class UiTests
             System.Windows.Threading.Dispatcher.Run();
         });
         thread.SetApartmentState(ApartmentState.STA);thread.Start();return result.Task;
+    }
+    static Button? FindRoomButton(DependencyObject root)
+    {
+        if (root is Button { Name: "InviteRoomButton" } button) return button;
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+            if (FindRoomButton(System.Windows.Media.VisualTreeHelper.GetChild(root, i)) is { } child) return child;
+        return null;
     }
     static void Assert(bool value,string message){if(!value)throw new Exception(message);}
     static void Pump(){var frame=new System.Windows.Threading.DispatcherFrame();System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle,new Action(()=>frame.Continue=false));System.Windows.Threading.Dispatcher.PushFrame(frame);}

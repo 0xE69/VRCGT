@@ -76,6 +76,8 @@ static class PresenceTests
             typeof(VRChatApiService).GetProperty("IsLoggedIn")!.SetValue(Api,true);typeof(VRChatApiService).GetProperty("CurrentUserId")!.SetValue(Api,Account);
             var settings=Settings=new AppSettings{GroupId=Group,InstanceInviterOnly18Plus=false};
             Vm=new(Api,Proxy.Make<ISettingsService>((m,_)=>m.Name switch{"get_Settings"=>settings,"get_CurrentGroupId"=>settings.GroupId,_=>null}),Instance,Proxy.Make<ICacheService>((_,_)=>null),ledger);
+            // This harness opts into historical eligibility without loading the instance browser.
+            Vm.BrowseInstances = false;
             typeof(InstanceInviterViewModel).GetField("_autoInviteEnabled",BindingFlags.NonPublic|BindingFlags.Instance)!.SetValue(Vm,true);
             typeof(InstanceInviterViewModel).GetField("_presenceUtcNow",BindingFlags.NonPublic|BindingFlags.Instance)?.SetValue(Vm,(Func<DateTimeOffset>)(()=>Now));
         }

@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.1.33] - 2026-12-07
+
+- Game History Inviter opens on a list of instance IDs, most recent first. Each row has an **Invite from this instance** button. Expand the ID to choose individual people.
+- The full history is available under **All people**. Switching views clears selections. The instance list blocks automatic invitations across the whole history when nothing is selected.
+
 ## [1.1.32] - 2026-12-07
 
 - Open **Instances** at the bottom of Game History Inviter to browse people by instance ID. Review everyone eligible in one instance or select people across several instances. Filters and duplicate protection apply to both options.

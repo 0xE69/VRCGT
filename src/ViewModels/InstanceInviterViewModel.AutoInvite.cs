@@ -20,7 +20,9 @@ public partial class InstanceInviterViewModel
     private bool _futureHistoryAuthorised;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private bool _includeFutureHistory = true;
     partial void OnIncludeFutureHistoryChanged(bool value) => StopAutoInvite("Auto Invite off: history scope changed. Reconfirm scope.");
-    public string AutoInviteInstructions => (CurrentInstanceOnly
+    public string AutoInviteInstructions => BrowseInstances && !CurrentInstanceOnly
+        ? "Invite from one instance or expand its ID to choose people. Auto Invite requires a selection here."
+        : (CurrentInstanceOnly
         ? "Only people seen during this visit. Leaving or rejoining stops invitations. "
         : "To review all retained encounters, clear filters and selections. ") +
         $"Keep this view open. {AutoGroupInviteSession.PacingDescription}";
@@ -61,6 +63,11 @@ public partial class InstanceInviterViewModel
             { StopAutoInvite("Auto Invite unavailable: authenticate, select a group and review retained history; wait for any pending request."); return; }
             var selection = FilteredInstanceUsers.Where(row => row.IsSelected).Select(r => r.User.UserId).ToHashSet(StringComparer.Ordinal);
             var hasSelection = selection.Count > 0;
+            if (BrowseInstances && !CurrentInstanceOnly && !hasSelection)
+            {
+                StopAutoInvite("Select an instance or people first. Switch to All people to review the entire history.");
+                return;
+            }
             await DiscoverAutoUsersAsync();
             var reviewRows = FilteredInstanceUsers.Where(row => !hasSelection || selection.Contains(row.User.UserId));
             var reviewed = reviewRows.Select(r => r.User.UserId).Where(id => ApprovalPublisher.Id(id, "usr")).Distinct(StringComparer.Ordinal).ToArray();

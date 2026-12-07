@@ -48,6 +48,7 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EncounterHeading))]
     [NotifyPropertyChangedFor(nameof(AutoInviteInstructions))]
+    [NotifyPropertyChangedFor(nameof(CanIncludeFuture))]
     private bool _currentInstanceOnly;
 
     public string EncounterHeading => CurrentInstanceOnly ? "People seen during this visit" : "Current and previously encountered users";
@@ -217,7 +218,11 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private Task LoadAsync() => RefreshHistoryAsync();
+    private Task LoadAsync()
+    {
+        if (!IsLoading) BrowseInstances = true;
+        return RefreshHistoryAsync();
+    }
 
     [RelayCommand]
     private async Task RefreshAsync()
@@ -235,7 +240,8 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
             StatusMessage = CurrentInstanceOnly ? "Reading this visit…" : "Reading local VRChat logs and retained encounters…";
             await RefreshInstanceUsersAsync();
             UpdateCurrentInstance();
-            StatusMessage = !CurrentInstanceOnly ? $"{InstanceUsers.Count:N0} retained encounters. {_instanceInviterService.EncounterHistoryDiagnostic}"
+            StatusMessage = !CurrentInstanceOnly ? (BrowseInstances ? _instanceInviterService.EncounterHistoryDiagnostic
+                    : $"{InstanceUsers.Count:N0} retained encounters. {_instanceInviterService.EncounterHistoryDiagnostic}")
                 : CurrentInstance == null ? "No verified current instance. Invitations are unavailable."
                 : $"{InstanceUsers.Count:N0} people seen during this visit. Leaving or rejoining stops the batch.";
         }
@@ -569,7 +575,8 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
             total = selected.Count;
             if (total == 0)
             {
-                StatusMessage = "Select a user with a valid VRChat ID to invite.";
+                StatusMessage = room == null ? "Select a user with a valid VRChat ID to invite."
+                    : $"No eligible people in instance #{room.InstanceId} match the current filters.";
                 GroupInvitePresentation.WriteActivity("Manual batch not started: no eligible recipients selected.");
                 return;
             }

@@ -27,7 +27,18 @@ public sealed partial class EncounterInstance : ObservableObject
 public partial class InstanceInviterViewModel
 {
     [ObservableProperty] private IReadOnlyList<EncounterInstance> _instanceGroups = [];
-    [ObservableProperty] private bool _browseInstances;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AutoInviteInstructions))]
+    [NotifyPropertyChangedFor(nameof(CanIncludeFuture))]
+    private bool _browseInstances = true;
+    public bool CanIncludeFuture => !BrowseInstances || CurrentInstanceOnly;
+
+    partial void OnBrowseInstancesChanged(bool value)
+    {
+        StopAutoInvite("Auto Invite off. Review the new list before sending.");
+        SetSelection(InstanceUsers, false);
+        if (!IsLoading) StatusMessage = value ? "Choose an instance below." : "Showing all retained people matching your filters.";
+    }
     private bool _refreshingInstances;
 
     // While browsing, follow local room transitions without requesting profiles or sending invites.

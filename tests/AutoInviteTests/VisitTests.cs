@@ -28,6 +28,18 @@ static class VisitTests
             PresenceTests.Check(f.Vm.InstanceGroups.Single().InstanceId == "1236" && !f.Vm.HasSelectedInstanceUsers &&
                 f.Handler.Reads == 0 && f.Handler.Writes == 0, "Browsing mixed rooms, carried selections or touched the network");
         });
+        yield return ("Visit scope opens on instances and drops old all-people selections on return", async () =>
+        {
+            using var f = new Harness("null");
+            f.Vm.StopAutoInvite();
+            await f.Vm.LoadCommand.ExecuteAsync(null);
+            PresenceTests.Check(f.Vm.BrowseInstances && f.Vm.InstanceGroups.Single().InstanceId == "123", "Missing default instance ID");
+            f.Vm.BrowseInstances = false;
+            f.Vm.SelectAllInstanceUsersCommand.Execute(null);
+            PresenceTests.Check(f.Vm.HasSelectedInstanceUsers, "Expected selected people");
+            await f.Vm.LoadCommand.ExecuteAsync(null);
+            PresenceTests.Check(f.Vm.BrowseInstances && !f.Vm.HasSelectedInstanceUsers && f.Handler.Writes == 0, "Hidden selection crossed views");
+        });
         yield return ("Visit scope groups repeated encounters, isolates Invite all and honors filters", async () =>
         {
             using var f = new Harness("null");
