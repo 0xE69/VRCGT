@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using System.Timers;
 using System.Linq;
-using VRCGroupTools.Data.Models;
 using Timer = System.Timers.Timer;
 
 namespace VRCGroupTools.Services;
@@ -41,7 +40,7 @@ public class AuditLogService : IAuditLogService, IDisposable
     private string? _currentGroupId;
     private bool _isPolling;
     private int _totalLogCount;
-    private bool _isSendingUnsentDiscordLogs;
+    private readonly SemaphoreSlim _pollGate = new(1, 1);
 
     public event EventHandler<List<AuditLogEntry>>? NewLogsReceived;
     public event EventHandler<string>? StatusChanged;
@@ -137,22 +136,27 @@ public class AuditLogService : IAuditLogService, IDisposable
 
     private async Task PollForNewLogsAsync()
     {
-        if (string.IsNullOrEmpty(_currentGroupId))
+        var groupId = _currentGroupId;
+        if (string.IsNullOrEmpty(groupId))
         {
             Console.WriteLine("[AUDIT-SVC] PollForNewLogsAsync: No group ID set, skipping");
             return;
         }
 
+        // Timer and manual refresh must not both dispatch the same uncached events.
+        await _pollGate.WaitAsync();
         try
         {
-            Console.WriteLine($"[AUDIT-SVC] Polling VRChat API for new audit logs (group: {_currentGroupId})...");
+            if (groupId != _currentGroupId) return;
+            Console.WriteLine($"[AUDIT-SVC] Polling VRChat API for new audit logs (group: {groupId})...");
             StatusChanged?.Invoke(this, "🔍 Checking VRChat API for new audit logs...");
 
             // Get existing log IDs before fetch
-            var existingLogs = await _cacheService.LoadAuditLogsAsync(_currentGroupId);
+            var existingLogs = await _cacheService.LoadAuditLogsAsync(groupId);
             var existingIds = new HashSet<string>(existingLogs.Select(l => l.Id));
 
-            var newLogs = await FetchLogsFromApiAsync(100); // Get latest 100
+            var newLogs = (await FetchLogsFromApiAsync(groupId, 100)).DistinctBy(l => l.Id).ToList();
+            if (groupId != _currentGroupId) return;
             Console.WriteLine($"[AUDIT-SVC] API returned {newLogs.Count} log entries");
             
             if (newLogs.Count > 0)
@@ -160,53 +164,21 @@ public class AuditLogService : IAuditLogService, IDisposable
                 // Find truly new logs (not in existing) AND not older than configured max age
                 var maxAgeMinutes = _settingsService.Settings.AuditLogDiscordNotificationMaxAgeMinutes;
                 var cutoffTime = DateTime.UtcNow.AddMinutes(-maxAgeMinutes);
-                var trulyNewLogs = newLogs.Where(l => !existingIds.Contains(l.Id) && l.CreatedAt >= cutoffTime).ToList();
-                Console.WriteLine($"[AUDIT-SVC] Found {trulyNewLogs.Count} new logs within last {maxAgeMinutes} minutes (filtered from {newLogs.Where(l => !existingIds.Contains(l.Id)).Count()} total new logs)");
+                var trulyNewLogs = newLogs.Where(l => l.CreatedAt >= cutoffTime && !existingIds.Contains(l.Id)).ToList();
+                Console.WriteLine($"[AUDIT-SVC] Found {trulyNewLogs.Count} new logs within last {maxAgeMinutes} minutes");
                 
-                var savedCount = await _cacheService.AppendAuditLogsAsync(_currentGroupId, newLogs);
-                _totalLogCount = await _cacheService.GetAuditLogCountAsync(_currentGroupId);
+                var savedCount = await _cacheService.AppendAuditLogsAsync(groupId, newLogs);
+                _totalLogCount = await _cacheService.GetAuditLogCountAsync(groupId);
                 Console.WriteLine($"[AUDIT-SVC] Saved {savedCount} new entries (duplicates skipped). Total in DB: {_totalLogCount}");
                 
-                // Send Discord notifications for truly new logs
-                Console.WriteLine($"[AUDIT-SVC] Truly new logs count: {trulyNewLogs.Count}, Discord configured: {_discordService.IsConfigured}");
-                
-                if (trulyNewLogs.Count > 0 && _discordService.IsConfigured)
-                {
-                    Console.WriteLine($"[AUDIT-SVC] Sending {trulyNewLogs.Count} Discord notifications...");
-                    int sent = 0;
-                    var sentLogIds = new List<string>();
-                    foreach (var log in trulyNewLogs) // Send all new logs
-                    {
-                        Console.WriteLine($"[AUDIT-SVC] Processing log {sent + 1}/{trulyNewLogs.Count}: EventType={log.EventType}, Actor={log.ActorName}");
-                        var success = await SendDiscordNotificationAsync(log);
-                        if (success)
-                        {
-                            sentLogIds.Add(log.Id);
-                        }
-                        sent++;
-                        await Task.Delay(500); // Rate limit
-                    }
-                    
-                    // Mark successfully sent logs
-                    if (sentLogIds.Count > 0)
-                    {
-                        await _cacheService.MarkLogsAsSentToDiscordAsync(sentLogIds);
-                        Console.WriteLine($"[AUDIT-SVC] Marked {sentLogIds.Count} logs as sent to Discord");
-                    }
-                    
-                    Console.WriteLine($"[AUDIT-SVC] Completed sending {sent} Discord notifications");
-                }
-                else if (trulyNewLogs.Count > 0 && !_discordService.IsConfigured)
-                {
-                    Console.WriteLine($"[AUDIT-SVC] Discord webhook not configured - skipping {trulyNewLogs.Count} notifications");
-                }
-                else if (trulyNewLogs.Count == 0)
-                {
-                    Console.WriteLine($"[AUDIT-SVC] No truly new logs to send to Discord");
-                }
-                
+                if (groupId != _currentGroupId) return;
+                if (trulyNewLogs.Count > 0)
+                    await SendNewDiscordLogsAsync(groupId, trulyNewLogs);
+
+                if (groupId != _currentGroupId) return;
                 // Reload from database and notify
-                var allLogs = await _cacheService.LoadAuditLogsAsync(_currentGroupId);
+                var allLogs = await _cacheService.LoadAuditLogsAsync(groupId);
+                if (groupId != _currentGroupId) return;
                 NewLogsReceived?.Invoke(this, allLogs);
                 
                 if (savedCount > 0)
@@ -230,11 +202,16 @@ public class AuditLogService : IAuditLogService, IDisposable
             Console.WriteLine($"[AUDIT-SVC] Stack trace: {ex.StackTrace}");
             StatusChanged?.Invoke(this, $"✗ Polling error: {ex.Message}");
         }
+        finally
+        {
+            _pollGate.Release();
+        }
     }
 
     public async Task<List<AuditLogEntry>> FetchHistoricalLogsAsync(int maxPages = 100)
     {
-        if (string.IsNullOrEmpty(_currentGroupId))
+        var groupId = _currentGroupId;
+        if (string.IsNullOrEmpty(groupId))
         {
             Console.WriteLine("[AUDIT-SVC] FetchHistoricalLogsAsync: No group ID set");
             return new List<AuditLogEntry>();
@@ -261,7 +238,7 @@ public class AuditLogService : IAuditLogService, IDisposable
                 TotalLogsFetched = allNewLogs.Count 
             });
             
-            var logs = await FetchLogsFromApiAsync(pageSize, page * pageSize);
+            var logs = await FetchLogsFromApiAsync(groupId, pageSize, page * pageSize);
             Console.WriteLine($"[AUDIT-SVC] Page {page + 1} returned {logs.Count} entries");
             
             if (logs.Count == 0)
@@ -272,7 +249,7 @@ public class AuditLogService : IAuditLogService, IDisposable
             else
             {
                 // Save to database immediately
-                var savedCount = await _cacheService.AppendAuditLogsAsync(_currentGroupId, logs);
+                var savedCount = await _cacheService.AppendAuditLogsAsync(groupId, logs);
                 totalSaved += savedCount;
                 allNewLogs.AddRange(logs);
                 Console.WriteLine($"[AUDIT-SVC] Saved {savedCount} new entries from page {page + 1}");
@@ -295,11 +272,12 @@ public class AuditLogService : IAuditLogService, IDisposable
             }
         }
 
-        _totalLogCount = await _cacheService.GetAuditLogCountAsync(_currentGroupId);
+        if (groupId != _currentGroupId) return allNewLogs;
+        _totalLogCount = await _cacheService.GetAuditLogCountAsync(groupId);
         Console.WriteLine($"[AUDIT-SVC] Historical fetch complete: {allNewLogs.Count} fetched from {page} pages, {totalSaved} new entries saved");
         
         // Reload and notify
-        var allLogs = await _cacheService.LoadAuditLogsAsync(_currentGroupId);
+        var allLogs = await _cacheService.LoadAuditLogsAsync(groupId);
         NewLogsReceived?.Invoke(this, allLogs);
 
         StatusChanged?.Invoke(this, $"✓ Complete! Fetched {page} pages, saved {totalSaved} new | Total: {_totalLogCount} logs");
@@ -307,21 +285,22 @@ public class AuditLogService : IAuditLogService, IDisposable
         return allNewLogs;
     }
 
-    private async Task<List<AuditLogEntry>> FetchLogsFromApiAsync(int count = 100, int offset = 0)
+    private async Task<List<AuditLogEntry>> FetchLogsFromApiAsync(string groupId, int count = 100, int offset = 0)
     {
         var logs = new List<AuditLogEntry>();
         
         try
         {
-            Console.WriteLine($"[AUDIT-SVC] API Request: GetGroupAuditLogsAsync(group={_currentGroupId}, count={count}, offset={offset})");
-            var response = await _apiService.GetGroupAuditLogsAsync(_currentGroupId!, count, offset);
+            Console.WriteLine($"[AUDIT-SVC] API Request: GetGroupAuditLogsAsync(group={groupId}, count={count}, offset={offset})");
+            var response = await _apiService.GetGroupAuditLogsAsync(groupId, count, offset);
             
+            if (groupId != _currentGroupId) return logs;
             if (response.HasValue && response.Value.TryGetProperty("results", out var results))
             {
                 var resultCount = 0;
                 foreach (var entry in results.EnumerateArray())
                 {
-                    var log = ParseAuditLogEntry(entry);
+                    var log = ParseAuditLogEntry(entry, groupId);
                     if (log != null)
                     {
                         logs.Add(log);
@@ -343,7 +322,7 @@ public class AuditLogService : IAuditLogService, IDisposable
         return logs;
     }
 
-    private AuditLogEntry? ParseAuditLogEntry(JsonElement entry)
+    private AuditLogEntry? ParseAuditLogEntry(JsonElement entry, string groupId)
     {
         try
         {
@@ -360,7 +339,8 @@ public class AuditLogService : IAuditLogService, IDisposable
                 Id = idValue,
                 EventType = eventType,
                 CreatedAt = entry.TryGetProperty("created_at", out var createdAt) 
-                    ? DateTime.Parse(createdAt.GetString() ?? DateTime.UtcNow.ToString()) 
+                    ? DateTimeOffset.Parse(createdAt.GetString()!, System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.AssumeUniversal).UtcDateTime
                     : DateTime.UtcNow,
                 RawData = rawJson
             };
@@ -386,7 +366,7 @@ public class AuditLogService : IAuditLogService, IDisposable
             }
 
             // Parse instance and world info from data object (if present)
-            if (entry.TryGetProperty("data", out var dataObj))
+            if (entry.TryGetProperty("data", out var dataObj) && dataObj.ValueKind == JsonValueKind.Object)
             {
                 // Try to get instance ID
                 if (dataObj.TryGetProperty("instanceId", out var instanceId))
@@ -399,13 +379,13 @@ public class AuditLogService : IAuditLogService, IDisposable
                     log.WorldName = worldName.GetString();
                 }
                 // Some events have world info nested in instance object
-                if (dataObj.TryGetProperty("instance", out var instanceObj))
+                if (dataObj.TryGetProperty("instance", out var instanceObj) && instanceObj.ValueKind == JsonValueKind.Object)
                 {
                     if (string.IsNullOrEmpty(log.InstanceId) && instanceObj.TryGetProperty("instanceId", out var nestedInstanceId))
                     {
                         log.InstanceId = nestedInstanceId.GetString();
                     }
-                    if (string.IsNullOrEmpty(log.WorldName) && instanceObj.TryGetProperty("world", out var worldObj))
+                    if (string.IsNullOrEmpty(log.WorldName) && instanceObj.TryGetProperty("world", out var worldObj) && worldObj.ValueKind == JsonValueKind.Object)
                     {
                         if (worldObj.TryGetProperty("name", out var nestedWorldName))
                         {
@@ -437,7 +417,7 @@ public class AuditLogService : IAuditLogService, IDisposable
                 {
                     try
                     {
-                        await TrackSecurityActionAsync(log);
+                        await TrackSecurityActionAsync(log, groupId);
                     }
                     catch (Exception ex)
                     {
@@ -508,142 +488,49 @@ public class AuditLogService : IAuditLogService, IDisposable
         };
     }
 
-    private async Task<bool> SendDiscordNotificationAsync(AuditLogEntry log)
+    private async Task SendNewDiscordLogsAsync(string groupId, List<AuditLogEntry> logs)
     {
-        try
+        if (!_discordService.IsConfiguredForGroup(groupId))
         {
-            if (_discordService is DiscordWebhookService discordSvc)
-            {
-                var success = await discordSvc.SendAuditEventAsync(
-                    log.EventType,
-                    log.ActorName ?? "Unknown",
-                    log.TargetName,
-                    log.Description,
-                    _currentGroupId
-                );
-                return success;
-            }
-            return false;
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[AUDIT-SVC] Discord notification failed: {ex.Message}");
-            return false;
-        }
-    }
-
-    private async Task<bool> SendDiscordNotificationAsync(AuditLogEntity log)
-    {
-        try
-        {
-            if (_discordService is DiscordWebhookService discordSvc)
-            {
-                var success = await discordSvc.SendAuditEventAsync(
-                    log.EventType,
-                    log.ActorName ?? "Unknown",
-                    log.TargetName,
-                    log.Description,
-                    _currentGroupId
-                );
-                return success;
-            }
-            return false;
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[AUDIT-SVC] Discord notification failed: {ex.Message}");
-            return false;
-        }
-    }
-
-    private async Task SendUnsentDiscordLogsAsync()
-    {
-        if (string.IsNullOrEmpty(_currentGroupId))
-        {
-            Console.WriteLine("[AUDIT-SVC] SendUnsentDiscordLogsAsync: No group ID set");
+            Console.WriteLine($"[AUDIT-SVC] No Discord webhook configured for this group. Skipped {logs.Count} new events.");
             return;
         }
 
-        if (_isSendingUnsentDiscordLogs)
+        var sentIds = new List<string>();
+        int disabled = 0, missing = 0, attempted = 0;
+        foreach (var log in logs)
         {
-            Console.WriteLine("[AUDIT-SVC] SendUnsentDiscordLogsAsync: already running, skipping");
-            return;
-        }
-
-        _isSendingUnsentDiscordLogs = true;
-
-        try
-        {
-            Console.WriteLine("[AUDIT-SVC] Checking for unsent Discord logs...");
-            var unsentLogs = await _cacheService.GetUnsentDiscordLogsAsync(_currentGroupId, 100);
-            
-            if (unsentLogs.Count == 0)
+            if (groupId != _currentGroupId) break;
+            if (!_discordService.ShouldSendAuditEvent(log.EventType, groupId))
             {
-                Console.WriteLine("[AUDIT-SVC] No unsent Discord logs found");
-                return;
+                disabled++;
+                continue;
+            }
+            if (string.IsNullOrWhiteSpace(_discordService.GetWebhookUrlForEventType(log.EventType, groupId)))
+            {
+                missing++;
+                Console.WriteLine($"[AUDIT-SVC] No webhook for {log.EventType}.");
+                continue;
             }
 
-            var groupedLogs = unsentLogs
-                .GroupBy(BuildDiscordDedupKey)
-                .ToList();
-
-            Console.WriteLine($"[AUDIT-SVC] Found {unsentLogs.Count} unsent logs ({groupedLogs.Count} unique). Sending to Discord...");
-            StatusChanged?.Invoke(this, $"📤 Sending {groupedLogs.Count} pending Discord notifications...");
-            
-            int sent = 0;
-            int skipped = 0;
-            var sentLogIds = new List<string>();
-
-            foreach (var group in groupedLogs.OrderBy(g => g.Min(l => l.CreatedAt)))
+            if (attempted > 0) await Task.Delay(500);
+            if (groupId != _currentGroupId) break;
+            attempted++;
+            try
             {
-                var log = group.OrderBy(l => l.CreatedAt).First();
-                var groupIds = group.Select(l => l.Id).ToList();
-
-                if (_discordService is DiscordWebhookService discordSvc && !discordSvc.ShouldSendAuditEvent(log.EventType, _currentGroupId))
-                {
-                    sentLogIds.AddRange(groupIds);
-                    skipped++;
-                    Console.WriteLine($"[AUDIT-SVC] Skipping disabled event type '{log.EventType}' for {groupIds.Count} log(s)");
-                    continue;
-                }
-
-                Console.WriteLine($"[AUDIT-SVC] Sending unsent log {sent + 1}/{groupedLogs.Count}: {log.EventType} - {log.ActorName}");
-                var success = await SendDiscordNotificationAsync(log);
-
-                if (success)
-                {
-                    sentLogIds.AddRange(groupIds);
-                    sent++;
-                }
-
-                await Task.Delay(500); // Rate limit - 500ms between messages
+                if (await _discordService.SendAuditEventAsync(log.EventType, log.ActorName ?? "Unknown",
+                    log.TargetName, log.Description, groupId))
+                    sentIds.Add(log.Id);
             }
-            
-            // Mark successfully sent logs
-            if (sentLogIds.Count > 0)
+            catch (Exception ex)
             {
-                await _cacheService.MarkLogsAsSentToDiscordAsync(sentLogIds);
-                Console.WriteLine($"[AUDIT-SVC] Successfully sent and marked {sentLogIds.Count} logs");
-                var sentMessage = skipped > 0
-                    ? $"✓ Sent {sent} notifications (skipped {skipped} disabled)"
-                    : $"✓ Sent {sent} pending Discord notifications";
-                StatusChanged?.Invoke(this, sentMessage);
-            }
-            
-            if (sent < groupedLogs.Count)
-            {
-                Console.WriteLine($"[AUDIT-SVC] Warning: Only {sent}/{groupedLogs.Count} logs were successfully sent");
+                Console.WriteLine($"[AUDIT-SVC] Discord delivery failed for {log.EventType} ({ex.GetType().Name}).");
             }
         }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[AUDIT-SVC] Error sending unsent Discord logs: {ex.Message}");
-            StatusChanged?.Invoke(this, $"✗ Error sending pending notifications: {ex.Message}");
-        }
-        finally
-        {
-            _isSendingUnsentDiscordLogs = false;
-        }
+
+        if (sentIds.Count > 0)
+            await _cacheService.MarkLogsAsSentToDiscordAsync(sentIds);
+        Console.WriteLine($"[AUDIT-SVC] Discord sent {sentIds.Count}, failed {attempted - sentIds.Count}, disabled {disabled}, missing webhook {missing}.");
     }
 
     private static string ComputeAuditLogId(string rawJson)
@@ -654,50 +541,12 @@ public class AuditLogService : IAuditLogService, IDisposable
         return Convert.ToHexString(hash);
     }
 
-    private static string BuildDiscordDedupKey(AuditLogEntry log)
-    {
-        if (!string.IsNullOrWhiteSpace(log.RawData))
-        {
-            using var sha = SHA256.Create();
-            var bytes = Encoding.UTF8.GetBytes(log.RawData);
-            return Convert.ToHexString(sha.ComputeHash(bytes));
-        }
-
-        return string.Join("|", new[]
-        {
-            log.EventType,
-            log.ActorId ?? string.Empty,
-            log.TargetId ?? string.Empty,
-            log.Description ?? string.Empty,
-            log.CreatedAt.ToUniversalTime().ToString("o")
-        });
-    }
-
-    private static string BuildDiscordDedupKey(AuditLogEntity log)
-    {
-        if (!string.IsNullOrWhiteSpace(log.RawData))
-        {
-            using var sha = SHA256.Create();
-            var bytes = Encoding.UTF8.GetBytes(log.RawData);
-            return Convert.ToHexString(sha.ComputeHash(bytes));
-        }
-
-        return string.Join("|", new[]
-        {
-            log.EventType,
-            log.ActorId ?? string.Empty,
-            log.TargetId ?? string.Empty,
-            log.Description ?? string.Empty,
-            log.CreatedAt.ToUniversalTime().ToString("o")
-        });
-    }
-
     public void Dispose()
     {
         StopPolling();
     }
 
-    private async Task TrackSecurityActionAsync(AuditLogEntry log)
+    private async Task TrackSecurityActionAsync(AuditLogEntry log, string groupId)
     {
         if (_securityMonitor == null || string.IsNullOrEmpty(_currentGroupId))
             return;
@@ -766,7 +615,7 @@ public class AuditLogService : IAuditLogService, IDisposable
         if (actionType != null)
         {
             await _securityMonitor.TrackActionAsync(
-                _currentGroupId,
+                groupId,
                 log.ActorId,
                 log.ActorName ?? "Unknown",
                 actionType,

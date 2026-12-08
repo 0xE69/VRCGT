@@ -29,6 +29,7 @@ public static class OfflineChecks
  CalendarEventService Calendar(string p) => new(api, discord, p, () => now);
  CalendarEvent Event(string g) => new() { Name = "Event", GroupId = g, TimeZoneId = "UTC", StartTime = now.AddHours(1), EndTime = now.AddHours(2) };
  EventAutomationRule Rule() => new() { Enabled = true, PostTitle = "Hello {EventName}", PostBody = "body {Description}", TimeOffset = TimeSpan.FromHours(1) };
+ await Test("audit category routing, filtering and group switching", () => AuditWebhookTests.RunAsync(Folder()));
  await Test("constructor has no generation, save or background work", async () => { var p = Folder(); await Calendar(p).GetEventsAsync(); Check(Directory.GetFiles(p).Length == 0, "constructor rewrote schedules"); });
  await Test("post exact due boundary, durable restart, zero external calls", async () => {
   var p = Folder(); var c = Calendar(p); var e = Event(group); e.Description = "Description"; await c.AddOrUpdateEventAsync(e); await c.AddOrUpdateAutomationRuleAsync(Rule());

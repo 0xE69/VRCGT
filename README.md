@@ -182,23 +182,15 @@ A powerful desktop toolkit for VRChat group owners and moderators. Fast login, r
 - **Manual Override:** View and manually close any active group instance
 - **Real-time Monitoring:** Toggle monitoring on/off with status tracking
 
-### �🔔 Discord Webhooks
-- Configure webhook URL (supports discord.com and discordapp.com)
-- **Comprehensive Event Notifications:**
-  - **Member Events:** Joins, leaves, updates, role assignments
-  - **Role Events:** Create, update, delete role changes
-  - **Instance Events:** Create, update, delete instances
-  - **Group Events:** Name, description, icon, banner, privacy changes
-  - **Invite & Join Events:** Requests, invites, approvals, rejections
-  - **Announcement Events:** Create, update, delete announcements
-  - **Gallery Events:** Image submissions, approv
-  - **Security Events:** Threshold violations and automatic responses (via separate webhook)als, deletions
-  - **Post Events:** Create, update, delete posts
-- **Bulk Controls:**
-  - Select All / Deselect All toggles
-  - Organized by event categories
-- Test webhook connection
-- Rich embed notifications with color coding and emojis
+### Discord Webhooks
+
+1. Select the managed group, then open **Discord Notifications**. Scroll past the separate open instance announcement controls.
+2. Paste the Discord webhook URL into each category you want to use. Check the events for that category. You can reuse a URL across categories.
+3. Check the setup message above **Member Events** for missing destinations. Keep polling active in **Audit Logs**. The console reports successful, failed and skipped deliveries.
+
+New audit events use the category webhook first, then the group's legacy webhook and finally the global webhook if configured. **Invite & Join Events** covers invites and join requests. **Member Events** covers membership and member role changes. Role creation, edits and deletion use **Role Events**. Cached history is never replayed on startup.
+
+Open instance announcements and security alerts have their own settings.
 
 ### ⚙️ Settings
 - **Auto-Update System:**

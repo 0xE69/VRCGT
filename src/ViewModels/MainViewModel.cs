@@ -185,7 +185,7 @@ public partial class MainViewModel : ObservableObject
             GroupId = value.GroupId;
             _settingsService.CurrentGroupId = value.GroupId;
             _settingsService.Settings.GroupId = value.GroupId; // Sync legacy setting
-            DiscordSettingsVM?.OpenInstances.RefreshGroup();
+            DiscordSettingsVM?.RefreshGroup();
             _settingsService.Save();
             
             // Update API service

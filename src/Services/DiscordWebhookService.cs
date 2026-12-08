@@ -49,10 +49,10 @@ public class DiscordWebhookService : IDiscordWebhookService
             || IsConfigured;
     }
 
-    public DiscordWebhookService(ISettingsService settingsService)
+    public DiscordWebhookService(ISettingsService settingsService, HttpClient? httpClient = null)
     {
         _settingsService = settingsService;
-        _httpClient = new HttpClient();
+        _httpClient = httpClient ?? new HttpClient();
     }
 
     public async Task<bool> SendMessageAsync(string title, string description, int color, string? thumbnailUrl = null, string? groupId = null)
@@ -89,6 +89,11 @@ public class DiscordWebhookService : IDiscordWebhookService
             return false;
         }
 
+        return await SendEmbedAsync(webhookUrl, title, description, color, thumbnailUrl);
+    }
+
+    private async Task<bool> SendEmbedAsync(string webhookUrl, string title, string description, int color, string? thumbnailUrl = null)
+    {
         try
         {
             var embed = new
@@ -110,22 +115,16 @@ public class DiscordWebhookService : IDiscordWebhookService
             };
 
             var json = JsonConvert.SerializeObject(payload);
-            var content = new StringContent(json, Encoding.UTF8, "application/json");
+            using var content = new StringContent(json, Encoding.UTF8, "application/json");
 
-            var response = await _httpClient.PostAsync(webhookUrl, content);
+            using var response = await _httpClient.PostAsync(webhookUrl.Trim(), content);
             Console.WriteLine($"[DISCORD] HTTP Status: {response.StatusCode}");
-            
-            if (!response.IsSuccessStatusCode)
-            {
-                var errorBody = await response.Content.ReadAsStringAsync();
-                Console.WriteLine($"[DISCORD] Error response: {errorBody}");
-            }
             
             return response.IsSuccessStatusCode;
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[DISCORD] Failed to send message: {ex.Message}");
+            Console.WriteLine($"[DISCORD] Failed to send message: {ex.GetType().Name}");
             return false;
         }
     }
@@ -196,6 +195,22 @@ public class DiscordWebhookService : IDiscordWebhookService
         }
     }
 
+    private static string NormalizeAuditEvent(string eventType)
+    {
+        var type = eventType.ToLowerInvariant();
+        if (type.StartsWith("group.member.", StringComparison.Ordinal))
+            type = "group.user." + type["group.member.".Length..];
+
+        return type switch
+        {
+            "group.user.role.assign" => "group.user.role.add",
+            "group.user.role.unassign" => "group.user.role.remove",
+            "group.joinrequest" or "group.user.join_request" => "group.request.create",
+            "group.user.invite" => "group.invite.create",
+            _ => type
+        };
+    }
+
     public bool ShouldSendAuditEvent(string eventType, string? groupId = null)
     {
         // Group-specific settings
@@ -204,9 +219,7 @@ public class DiscordWebhookService : IDiscordWebhookService
             var groupConfig = _settingsService.GetGroupConfig(groupId);
             if (groupConfig != null)
             {
-                var type = eventType.ToLowerInvariant();
-                if (type.StartsWith("group.member.")) 
-                    type = type.Replace("group.member.", "group.user.");
+                var type = NormalizeAuditEvent(eventType);
 
                 return type switch
                 {
@@ -220,7 +233,7 @@ public class DiscordWebhookService : IDiscordWebhookService
                     "group.user.role.remove" => groupConfig.DiscordNotifyUserRoleRemove,
                     
                     // Join Request Events
-                    "group.request.create" or "group.joinrequest" => groupConfig.DiscordNotifyJoinRequests,
+                    "group.request.create" => groupConfig.DiscordNotifyJoinRequests,
                     "group.request.accept" => groupConfig.DiscordNotifyJoinRequests,
                     "group.request.reject" => groupConfig.DiscordNotifyJoinRequests,
                     "group.request.block" => groupConfig.DiscordNotifyJoinRequests,
@@ -242,7 +255,7 @@ public class DiscordWebhookService : IDiscordWebhookService
                     "group.update" => groupConfig.DiscordNotifyGroupUpdate,
 
                     // Invite Events
-                    "group.invite.create" or "group.user.invite" => groupConfig.DiscordNotifyInviteCreate,
+                    "group.invite.create" => groupConfig.DiscordNotifyInviteCreate,
                     "group.invite.accept" => groupConfig.DiscordNotifyInviteAccept,
                     "group.invite.reject" => groupConfig.DiscordNotifyInviteReject,
 
@@ -265,11 +278,7 @@ public class DiscordWebhookService : IDiscordWebhookService
 
         // Global fallback
         var settings = _settingsService.Settings;
-        var t = eventType.ToLowerInvariant();
-        
-        // Handle common variations
-        if (t.StartsWith("group.member.")) 
-            t = t.Replace("group.member.", "group.user.");
+        var t = NormalizeAuditEvent(eventType);
 
         return t switch
         {
@@ -283,7 +292,7 @@ public class DiscordWebhookService : IDiscordWebhookService
             "group.user.role.remove" => settings.DiscordNotifyUserRoleRemove,
             
             // Join Request Events
-            "group.request.create" or "group.joinrequest" => settings.DiscordNotifyJoinRequests,
+            "group.request.create" => settings.DiscordNotifyJoinRequests,
             "group.request.accept" => settings.DiscordNotifyJoinRequests,
             "group.request.reject" => settings.DiscordNotifyJoinRequests,
             "group.request.block" => settings.DiscordNotifyJoinRequests,
@@ -305,7 +314,7 @@ public class DiscordWebhookService : IDiscordWebhookService
             "group.update" => settings.DiscordNotifyGroupUpdate,
 
             // Invite Events
-            "group.invite.create" or "group.user.invite" => settings.DiscordNotifyInviteCreate,
+            "group.invite.create" => settings.DiscordNotifyInviteCreate,
             "group.invite.accept" => settings.DiscordNotifyInviteAccept,
             "group.invite.reject" => settings.DiscordNotifyInviteReject,
             
@@ -328,9 +337,7 @@ public class DiscordWebhookService : IDiscordWebhookService
     // Helper method to send audit log events
     public async Task<bool> SendAuditEventAsync(string eventType, string actorName, string? targetName, string? description, string? groupId = null)
     {
-        var type = eventType.ToLowerInvariant();
-        if (type.StartsWith("group.member.")) 
-            type = type.Replace("group.member.", "group.user.");
+        var type = NormalizeAuditEvent(eventType);
 
         // Get the webhook URL for this event type
         var webhookUrl = GetWebhookUrlForEventType(eventType, groupId);
@@ -338,7 +345,7 @@ public class DiscordWebhookService : IDiscordWebhookService
         
         Console.WriteLine($"[DISCORD] SendAuditEventAsync called - EventType: {type} (raw: {eventType}), IsConfigured: {configured}");
         
-        if (!configured)
+        if (string.IsNullOrWhiteSpace(webhookUrl))
         {
             Console.WriteLine($"[DISCORD] Webhook not configured for this event type, skipping notification");
             return false;
@@ -366,7 +373,7 @@ public class DiscordWebhookService : IDiscordWebhookService
             "group.user.role.remove" => ("Role Removed", 0xFF5722, "➖"),
             
             // Join Request Events
-            "group.request.create" or "group.joinrequest" => ("Join Request", 0x7C4DFF, "📥"),
+            "group.request.create" => ("Join Request", 0x7C4DFF, "📥"),
             "group.request.accept" => ("Request Accepted", 0x4CAF50, "✅"),
             "group.request.reject" => ("Request Rejected", 0xF44336, "❌"),
             "group.request.block" => ("Request Blocked", 0xD32F2F, "🚫"),
@@ -388,7 +395,7 @@ public class DiscordWebhookService : IDiscordWebhookService
             "group.update" => ("Group Updated", 0xFFC107, "⚙️"),
             
             // Invite Events
-            "group.invite.create" or "group.user.invite" => ("Invite Sent", 0x8BC34A, "💌"),
+            "group.invite.create" => ("Invite Sent", 0x8BC34A, "💌"),
             "group.invite.accept" => ("Invite Accepted", 0x4CAF50, "✔️"),
             "group.invite.reject" => ("Invite Rejected", 0xFF5722, "❌"),
             
@@ -415,7 +422,7 @@ public class DiscordWebhookService : IDiscordWebhookService
             desc.AppendLine($"**Details:** {description}");
 
         Console.WriteLine($"[DISCORD] Sending message: {emoji} {title} (Color: {color})");
-        var success = await SendMessageAsync($"{emoji} {title}", desc.ToString(), color, null, groupId);
+        var success = await SendEmbedAsync(webhookUrl, $"{emoji} {title}", desc.ToString(), color);
         Console.WriteLine($"[DISCORD] Message send result: {success}");
         return success;
     }
@@ -546,47 +553,19 @@ public class DiscordWebhookService : IDiscordWebhookService
         if (groupConfig == null)
             return null;
             
-        var type = eventType.ToLowerInvariant();
-        if (type.StartsWith("group.member.")) 
-            type = type.Replace("group.member.", "group.user.");
-            
-        // Determine webhook based on event category
-        string? categoryWebhook = null;
-        
-        if (type.StartsWith("group.user.") || type.Contains("join") || type.Contains("leave") || 
-            type.Contains("kick") || type.Contains("ban") || type.Contains("unban"))
+        var categoryWebhook = NormalizeAuditEvent(eventType) switch
         {
-            categoryWebhook = groupConfig.DiscordWebhookMemberEvents;
-        }
-        else if (type.Contains("role."))
-        {
-            categoryWebhook = groupConfig.DiscordWebhookRoleEvents;
-        }
-        else if (type.Contains("instance."))
-        {
-            categoryWebhook = groupConfig.DiscordWebhookInstanceEvents;
-        }
-        else if (type == "group.update")
-        {
-            categoryWebhook = groupConfig.DiscordWebhookGroupEvents;
-        }
-        else if (type.Contains("invite") || type.Contains("request") || type.Contains("joinrequest"))
-        {
-            categoryWebhook = groupConfig.DiscordWebhookInviteEvents;
-        }
-        else if (type.Contains("announcement"))
-        {
-            categoryWebhook = groupConfig.DiscordWebhookAnnouncementEvents;
-        }
-        else if (type.Contains("gallery"))
-        {
-            categoryWebhook = groupConfig.DiscordWebhookGalleryEvents;
-        }
-        else if (type.Contains("post"))
-        {
-            categoryWebhook = groupConfig.DiscordWebhookPostEvents;
-        }
-        
+            var t when t.StartsWith("group.user.") => groupConfig.DiscordWebhookMemberEvents,
+            var t when t.StartsWith("group.role.") => groupConfig.DiscordWebhookRoleEvents,
+            var t when t.StartsWith("group.instance.") => groupConfig.DiscordWebhookInstanceEvents,
+            "group.update" => groupConfig.DiscordWebhookGroupEvents,
+            var t when t.StartsWith("group.invite.") || t.StartsWith("group.request.") => groupConfig.DiscordWebhookInviteEvents,
+            var t when t.StartsWith("group.announcement.") => groupConfig.DiscordWebhookAnnouncementEvents,
+            var t when t.StartsWith("group.gallery.") => groupConfig.DiscordWebhookGalleryEvents,
+            var t when t.StartsWith("group.post.") => groupConfig.DiscordWebhookPostEvents,
+            _ => null
+        };
+
         // If category-specific webhook is set, use it; otherwise fall back to legacy per-group webhook, then global
         if (!string.IsNullOrWhiteSpace(categoryWebhook))
             return categoryWebhook;

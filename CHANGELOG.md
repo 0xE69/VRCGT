@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.34] - 2026-12-08
+
+- Discord Notifications now sends new audit events to the selected group's category webhooks even when the global webhook is blank. Invite and join request events use Invite & Join Events. Member role assignments and removals use Member Events.
+- Switching groups reloads the webhook fields and event selections. The page identifies missing destinations, and the console reports successful, failed and skipped deliveries separately.
+- Duplicate audit entries are filtered before sending. Cached history stays local.
+
 ## [1.1.33] - 2026-12-07
 
 - Game History Inviter opens on a list of instance IDs, most recent first. Each row has an **Invite from this instance** button. Expand the ID to choose individual people.

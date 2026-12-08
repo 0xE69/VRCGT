@@ -17,6 +17,8 @@
                        Margin="0,0,0,20"/>
 
             <views:OpenInstanceAnnouncementsView DataContext="{Binding OpenInstances}"/>
+            <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap"
+                       Foreground="#C8BBFF" FontSize="14" Margin="0,0,0,15"/>
             <!-- Member Events Webhook -->
             <Border Background="#2D2D30" CornerRadius="8" Padding="20" Margin="0,0,0,15">
                 <StackPanel>

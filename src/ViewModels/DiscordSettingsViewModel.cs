@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using VRCGroupTools.Services;
+using VRCGroupTools.Models;
 
 namespace VRCGroupTools.ViewModels;
 
@@ -9,6 +10,7 @@ public partial class DiscordSettingsViewModel : ObservableObject
 {
     private readonly ISettingsService _settingsService;
     private readonly IDiscordWebhookService _discordService;
+    private string? _loadedGroupId;
     private bool _isLoading = false; // Prevent auto-save during initial load
 
     // Webhook URLs per category
@@ -145,69 +147,102 @@ public partial class DiscordSettingsViewModel : ObservableObject
         LoadSettings();
     }
 
+    public void RefreshGroup()
+    {
+        OpenInstances.RefreshGroup();
+        LoadSettings();
+    }
+
+    private void UpdateStatus(GroupConfiguration? group)
+    {
+        if (group == null)
+        {
+            StatusMessage = "Select a managed group to configure audit notifications.";
+            return;
+        }
+
+        var categories = new (string Name, string Event, bool Enabled)[]
+        {
+            ("Member", "group.user.join", NotifyUserJoins || NotifyUserLeaves || NotifyUserKicked || NotifyUserBanned || NotifyUserUnbanned || NotifyUserRoleAdd || NotifyUserRoleRemove),
+            ("Role", "group.role.create", NotifyRoleCreate || NotifyRoleUpdate || NotifyRoleDelete),
+            ("Instance", "group.instance.create", NotifyInstanceCreate || NotifyInstanceDelete || NotifyInstanceOpened || NotifyInstanceClosed || NotifyInstanceWarn),
+            ("Group", "group.update", NotifyGroupUpdate),
+            ("Invite & Join", "group.invite.create", NotifyInviteCreate || NotifyInviteAccept || NotifyInviteReject || NotifyJoinRequests),
+            ("Announcement", "group.announcement.create", NotifyAnnouncementCreate || NotifyAnnouncementDelete),
+            ("Gallery", "group.gallery.create", NotifyGalleryCreate || NotifyGalleryDelete),
+            ("Post", "group.post.create", NotifyPostCreate || NotifyPostDelete)
+        };
+        var enabled = categories.Where(c => c.Enabled).ToList();
+        var missing = enabled.Where(c => string.IsNullOrWhiteSpace(_discordService.GetWebhookUrlForEventType(c.Event, group.GroupId)))
+            .Select(c => c.Name).ToList();
+        var message = enabled.Count == 0
+            ? "Select at least one event and enter its category webhook below."
+            : missing.Count > 0
+                ? $"Add a webhook for {string.Join(", ", missing)}."
+                : "Every selected category has a webhook. New events are checked while audit polling is active.";
+        StatusMessage = $"{group.DisplayName} · {message}";
+    }
+
     private void LoadSettings()
     {
         _isLoading = true; // Prevent auto-save during load
         
-        var settings = _settingsService.Settings;
-        var groupConfig = _settingsService.GetCurrentGroupConfig();
-        
-        if (groupConfig != null)
-        {
-            // User Events
-            NotifyUserJoins = groupConfig.DiscordNotifyUserJoins;
-            NotifyUserLeaves = groupConfig.DiscordNotifyUserLeaves;
-            NotifyUserKicked = groupConfig.DiscordNotifyUserKicked;
-            NotifyUserBanned = groupConfig.DiscordNotifyUserBanned;
-            NotifyUserUnbanned = groupConfig.DiscordNotifyUserUnbanned;
-            NotifyUserRoleAdd = groupConfig.DiscordNotifyUserRoleAdd;
-            NotifyUserRoleRemove = groupConfig.DiscordNotifyUserRoleRemove;
-            
-            // Role Events
-            NotifyRoleCreate = groupConfig.DiscordNotifyRoleCreate;
-            NotifyRoleUpdate = groupConfig.DiscordNotifyRoleUpdate;
-            NotifyRoleDelete = groupConfig.DiscordNotifyRoleDelete;
-            
-            // Instance Events
-            NotifyInstanceCreate = groupConfig.DiscordNotifyInstanceCreate;
-            NotifyInstanceDelete = groupConfig.DiscordNotifyInstanceDelete;
-            NotifyInstanceOpened = groupConfig.DiscordNotifyInstanceOpened;
-            NotifyInstanceClosed = groupConfig.DiscordNotifyInstanceClosed;
-            NotifyInstanceWarn = groupConfig.DiscordNotifyInstanceWarn;
-            
-            // Group Events
-            NotifyGroupUpdate = groupConfig.DiscordNotifyGroupUpdate;
-            
-            // Invite Events
-            NotifyInviteCreate = groupConfig.DiscordNotifyInviteCreate;
-            NotifyInviteAccept = groupConfig.DiscordNotifyInviteAccept;
-            NotifyInviteReject = groupConfig.DiscordNotifyInviteReject;
-            NotifyJoinRequests = groupConfig.DiscordNotifyJoinRequests;
-            
-            // Announcement Events
-            NotifyAnnouncementCreate = groupConfig.DiscordNotifyAnnouncementCreate;
-            NotifyAnnouncementDelete = groupConfig.DiscordNotifyAnnouncementDelete;
-            
-            // Gallery Events
-            NotifyGalleryCreate = groupConfig.DiscordNotifyGalleryCreate;
-            NotifyGalleryDelete = groupConfig.DiscordNotifyGalleryDelete;
-            
-            // Post Events
-            NotifyPostCreate = groupConfig.DiscordNotifyPostCreate;
-            NotifyPostDelete = groupConfig.DiscordNotifyPostDelete;
-            
-            // Load webhook URLs for each category
-            WebhookMemberEvents = groupConfig.DiscordWebhookMemberEvents ?? "";
-            WebhookRoleEvents = groupConfig.DiscordWebhookRoleEvents ?? "";
-            WebhookInstanceEvents = groupConfig.DiscordWebhookInstanceEvents ?? "";
-            WebhookGroupEvents = groupConfig.DiscordWebhookGroupEvents ?? "";
-            WebhookInviteEvents = groupConfig.DiscordWebhookInviteEvents ?? "";
-            WebhookAnnouncementEvents = groupConfig.DiscordWebhookAnnouncementEvents ?? "";
-            WebhookGalleryEvents = groupConfig.DiscordWebhookGalleryEvents ?? "";
-            WebhookPostEvents = groupConfig.DiscordWebhookPostEvents ?? "";
-        }
-        
-        _isLoading = false; // Enable auto-save after load
+        var current = _settingsService.GetCurrentGroupConfig();
+        _loadedGroupId = current?.GroupId;
+        var groupConfig = current ?? new GroupConfiguration();
+        // User Events
+        NotifyUserJoins = groupConfig.DiscordNotifyUserJoins;
+        NotifyUserLeaves = groupConfig.DiscordNotifyUserLeaves;
+        NotifyUserKicked = groupConfig.DiscordNotifyUserKicked;
+        NotifyUserBanned = groupConfig.DiscordNotifyUserBanned;
+        NotifyUserUnbanned = groupConfig.DiscordNotifyUserUnbanned;
+        NotifyUserRoleAdd = groupConfig.DiscordNotifyUserRoleAdd;
+        NotifyUserRoleRemove = groupConfig.DiscordNotifyUserRoleRemove;
+
+        // Role Events
+        NotifyRoleCreate = groupConfig.DiscordNotifyRoleCreate;
+        NotifyRoleUpdate = groupConfig.DiscordNotifyRoleUpdate;
+        NotifyRoleDelete = groupConfig.DiscordNotifyRoleDelete;
+
+        // Instance Events
+        NotifyInstanceCreate = groupConfig.DiscordNotifyInstanceCreate;
+        NotifyInstanceDelete = groupConfig.DiscordNotifyInstanceDelete;
+        NotifyInstanceOpened = groupConfig.DiscordNotifyInstanceOpened;
+        NotifyInstanceClosed = groupConfig.DiscordNotifyInstanceClosed;
+        NotifyInstanceWarn = groupConfig.DiscordNotifyInstanceWarn;
+
+        // Group Events
+        NotifyGroupUpdate = groupConfig.DiscordNotifyGroupUpdate;
+
+        // Invite Events
+        NotifyInviteCreate = groupConfig.DiscordNotifyInviteCreate;
+        NotifyInviteAccept = groupConfig.DiscordNotifyInviteAccept;
+        NotifyInviteReject = groupConfig.DiscordNotifyInviteReject;
+        NotifyJoinRequests = groupConfig.DiscordNotifyJoinRequests;
+
+        // Announcement Events
+        NotifyAnnouncementCreate = groupConfig.DiscordNotifyAnnouncementCreate;
+        NotifyAnnouncementDelete = groupConfig.DiscordNotifyAnnouncementDelete;
+
+        // Gallery Events
+        NotifyGalleryCreate = groupConfig.DiscordNotifyGalleryCreate;
+        NotifyGalleryDelete = groupConfig.DiscordNotifyGalleryDelete;
+
+        // Post Events
+        NotifyPostCreate = groupConfig.DiscordNotifyPostCreate;
+        NotifyPostDelete = groupConfig.DiscordNotifyPostDelete;
+
+        // Load webhook URLs for each category
+        WebhookMemberEvents = groupConfig.DiscordWebhookMemberEvents ?? "";
+        WebhookRoleEvents = groupConfig.DiscordWebhookRoleEvents ?? "";
+        WebhookInstanceEvents = groupConfig.DiscordWebhookInstanceEvents ?? "";
+        WebhookGroupEvents = groupConfig.DiscordWebhookGroupEvents ?? "";
+        WebhookInviteEvents = groupConfig.DiscordWebhookInviteEvents ?? "";
+        WebhookAnnouncementEvents = groupConfig.DiscordWebhookAnnouncementEvents ?? "";
+        WebhookGalleryEvents = groupConfig.DiscordWebhookGalleryEvents ?? "";
+        WebhookPostEvents = groupConfig.DiscordWebhookPostEvents ?? "";
+        _isLoading = false;
+        UpdateStatus(current);
     }
 
     // Webhook URL change handlers
@@ -264,70 +299,67 @@ public partial class DiscordSettingsViewModel : ObservableObject
     private void SaveSettings()
     {
         Console.WriteLine("[DISCORD-VM] SaveSettings called");
-        var settings = _settingsService.Settings;
         var groupConfig = _settingsService.GetCurrentGroupConfig();
-        
-        if (groupConfig != null)
+        if (groupConfig == null || groupConfig.GroupId != _loadedGroupId)
         {
-            // User Events
-            groupConfig.DiscordNotifyUserJoins = NotifyUserJoins;
-            groupConfig.DiscordNotifyUserLeaves = NotifyUserLeaves;
-            groupConfig.DiscordNotifyUserKicked = NotifyUserKicked;
-            groupConfig.DiscordNotifyUserBanned = NotifyUserBanned;
-            groupConfig.DiscordNotifyUserUnbanned = NotifyUserUnbanned;
-            groupConfig.DiscordNotifyUserRoleAdd = NotifyUserRoleAdd;
-            groupConfig.DiscordNotifyUserRoleRemove = NotifyUserRoleRemove;
-            
-            // Role Events
-            groupConfig.DiscordNotifyRoleCreate = NotifyRoleCreate;
-            groupConfig.DiscordNotifyRoleUpdate = NotifyRoleUpdate;
-            groupConfig.DiscordNotifyRoleDelete = NotifyRoleDelete;
-            
-            // Instance Events
-            groupConfig.DiscordNotifyInstanceCreate = NotifyInstanceCreate;
-            groupConfig.DiscordNotifyInstanceDelete = NotifyInstanceDelete;
-            groupConfig.DiscordNotifyInstanceOpened = NotifyInstanceOpened;
-            groupConfig.DiscordNotifyInstanceClosed = NotifyInstanceClosed;
-            groupConfig.DiscordNotifyInstanceWarn = NotifyInstanceWarn;
-            
-            // Group Events
-            groupConfig.DiscordNotifyGroupUpdate = NotifyGroupUpdate;
-            
-            // Invite Events
-            groupConfig.DiscordNotifyInviteCreate = NotifyInviteCreate;
-            groupConfig.DiscordNotifyInviteAccept = NotifyInviteAccept;
-            groupConfig.DiscordNotifyInviteReject = NotifyInviteReject;
-            groupConfig.DiscordNotifyJoinRequests = NotifyJoinRequests;
-            
-            // Announcement Events
-            groupConfig.DiscordNotifyAnnouncementCreate = NotifyAnnouncementCreate;
-            groupConfig.DiscordNotifyAnnouncementDelete = NotifyAnnouncementDelete;
-            
-            // Gallery Events
-            groupConfig.DiscordNotifyGalleryCreate = NotifyGalleryCreate;
-            groupConfig.DiscordNotifyGalleryDelete = NotifyGalleryDelete;
-            
-            // Post Events
-            groupConfig.DiscordNotifyPostCreate = NotifyPostCreate;
-            groupConfig.DiscordNotifyPostDelete = NotifyPostDelete;
-            
-            // Save webhook URLs for each category
-            groupConfig.DiscordWebhookMemberEvents = WebhookMemberEvents;
-            groupConfig.DiscordWebhookRoleEvents = WebhookRoleEvents;
-            groupConfig.DiscordWebhookInstanceEvents = WebhookInstanceEvents;
-            groupConfig.DiscordWebhookGroupEvents = WebhookGroupEvents;
-            groupConfig.DiscordWebhookInviteEvents = WebhookInviteEvents;
-            groupConfig.DiscordWebhookAnnouncementEvents = WebhookAnnouncementEvents;
-            groupConfig.DiscordWebhookGalleryEvents = WebhookGalleryEvents;
-            groupConfig.DiscordWebhookPostEvents = WebhookPostEvents;
-            
-            _settingsService.AddOrUpdateGroup(groupConfig);
+            LoadSettings();
+            return;
         }
 
-        Console.WriteLine("[DISCORD-VM] Calling _settingsService.Save()...");
+        // User Events
+        groupConfig.DiscordNotifyUserJoins = NotifyUserJoins;
+        groupConfig.DiscordNotifyUserLeaves = NotifyUserLeaves;
+        groupConfig.DiscordNotifyUserKicked = NotifyUserKicked;
+        groupConfig.DiscordNotifyUserBanned = NotifyUserBanned;
+        groupConfig.DiscordNotifyUserUnbanned = NotifyUserUnbanned;
+        groupConfig.DiscordNotifyUserRoleAdd = NotifyUserRoleAdd;
+        groupConfig.DiscordNotifyUserRoleRemove = NotifyUserRoleRemove;
+
+        // Role Events
+        groupConfig.DiscordNotifyRoleCreate = NotifyRoleCreate;
+        groupConfig.DiscordNotifyRoleUpdate = NotifyRoleUpdate;
+        groupConfig.DiscordNotifyRoleDelete = NotifyRoleDelete;
+
+        // Instance Events
+        groupConfig.DiscordNotifyInstanceCreate = NotifyInstanceCreate;
+        groupConfig.DiscordNotifyInstanceDelete = NotifyInstanceDelete;
+        groupConfig.DiscordNotifyInstanceOpened = NotifyInstanceOpened;
+        groupConfig.DiscordNotifyInstanceClosed = NotifyInstanceClosed;
+        groupConfig.DiscordNotifyInstanceWarn = NotifyInstanceWarn;
+
+        // Group Events
+        groupConfig.DiscordNotifyGroupUpdate = NotifyGroupUpdate;
+
+        // Invite Events
+        groupConfig.DiscordNotifyInviteCreate = NotifyInviteCreate;
+        groupConfig.DiscordNotifyInviteAccept = NotifyInviteAccept;
+        groupConfig.DiscordNotifyInviteReject = NotifyInviteReject;
+        groupConfig.DiscordNotifyJoinRequests = NotifyJoinRequests;
+
+        // Announcement Events
+        groupConfig.DiscordNotifyAnnouncementCreate = NotifyAnnouncementCreate;
+        groupConfig.DiscordNotifyAnnouncementDelete = NotifyAnnouncementDelete;
+
+        // Gallery Events
+        groupConfig.DiscordNotifyGalleryCreate = NotifyGalleryCreate;
+        groupConfig.DiscordNotifyGalleryDelete = NotifyGalleryDelete;
+
+        // Post Events
+        groupConfig.DiscordNotifyPostCreate = NotifyPostCreate;
+        groupConfig.DiscordNotifyPostDelete = NotifyPostDelete;
+
+        // Save webhook URLs for each category
+        groupConfig.DiscordWebhookMemberEvents = WebhookMemberEvents;
+        groupConfig.DiscordWebhookRoleEvents = WebhookRoleEvents;
+        groupConfig.DiscordWebhookInstanceEvents = WebhookInstanceEvents;
+        groupConfig.DiscordWebhookGroupEvents = WebhookGroupEvents;
+        groupConfig.DiscordWebhookInviteEvents = WebhookInviteEvents;
+        groupConfig.DiscordWebhookAnnouncementEvents = WebhookAnnouncementEvents;
+        groupConfig.DiscordWebhookGalleryEvents = WebhookGalleryEvents;
+        groupConfig.DiscordWebhookPostEvents = WebhookPostEvents;
+
         _settingsService.Save();
-        Console.WriteLine("[DISCORD-VM] Settings saved successfully!");
-        StatusMessage = "✅ Settings saved!";
+        UpdateStatus(groupConfig);
     }
 
     [RelayCommand]
