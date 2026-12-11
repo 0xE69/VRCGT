@@ -234,6 +234,9 @@ public class RoleSnapshotEntity
 public class SecurityActionEntity
 {
     public int Id { get; set; }
+
+    // Null identifies legacy records whose counts/timestamps cannot be trusted.
+    public string? AuditLogId { get; set; }
     
     [Required]
     [MaxLength(100)]

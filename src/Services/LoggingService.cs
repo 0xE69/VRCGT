@@ -20,22 +20,22 @@ public static class LoggingService
         LogFolder = Path.Combine(appDataPath, "Logs");
         CrashFolder = Path.Combine(appDataPath, "CrashReports");
         
-        Directory.CreateDirectory(LogFolder);
-        Directory.CreateDirectory(CrashFolder);
-        
         // Create log file with timestamp
         var timestamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
         CurrentLogFile = Path.Combine(LogFolder, $"log_{timestamp}.txt");
         
-        // Clean up old logs (keep last 10)
-        CleanupOldFiles(LogFolder, "log_*.txt", 10);
-        CleanupOldFiles(CrashFolder, "crash_*.txt", 20);
     }
 
     public static void Initialize()
     {
         try
         {
+            // Disk logging is opt-in at application startup. Offline service tests must
+            // never create or prune the running application's diagnostic files.
+            Directory.CreateDirectory(LogFolder);
+            Directory.CreateDirectory(CrashFolder);
+            CleanupOldFiles(LogFolder, "log_*.txt", 10);
+            CleanupOldFiles(CrashFolder, "crash_*.txt", 20);
             _logWriter = new StreamWriter(CurrentLogFile, append: true) { AutoFlush = true };
             Log("INFO", "LoggingService", "Logging initialized");
             Log("INFO", "LoggingService", $"Log file: {CurrentLogFile}");

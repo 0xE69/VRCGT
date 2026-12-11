@@ -6,7 +6,9 @@ namespace VRCGroupTools.Data;
 
 public class AppDbContext : DbContext
 {
-    private readonly string _dbPath;
+    private readonly string? _dbPath;
+
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
     public AppDbContext()
     {
@@ -31,7 +33,8 @@ public class AppDbContext : DbContext
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
-        optionsBuilder.UseSqlite($"Data Source={_dbPath}");
+        if (!optionsBuilder.IsConfigured)
+            optionsBuilder.UseSqlite($"Data Source={_dbPath}");
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -94,6 +97,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<SecurityActionEntity>(entity =>
         {
             entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.GroupId, e.AuditLogId }).IsUnique();
             entity.HasIndex(e => e.GroupId);
             entity.HasIndex(e => e.ActorUserId);
             entity.HasIndex(e => e.ActionType);

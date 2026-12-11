@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.35] - 2026-12-11
+
+- Security monitoring counts each audit event once across polls and restarts, using the original event timestamp and each action's configured window. Repeated responses no longer inflate ban counts or repeatedly remove roles.
+- Audit parsing and historical downloads no longer trigger moderation. Security checks are awaited during live polling, independent of Discord notification age, and recognize member-role and instance moderation events.
+- Upgrade preserves legacy security records for review but excludes records without audit IDs from automatic enforcement. Existing incidents and previously removed roles remain available for manual review; the update does not automatically restore roles.
+- Security alerts correctly report roles removed during the incident. Added offline regression coverage for duplicate polling, concurrency, restart, migration, timestamps and genuine threshold enforcement.
+- App, assembly, file, installer and release package versions are synchronized at 1.1.35; portable ZIP/checksum and updater compatibility are verified before release.
+
 ## [1.1.34] - 2026-12-08
 
 - Discord Notifications now sends new audit events to the selected group's category webhooks even when the global webhook is blank. Invite and join request events use Invite & Join Events. Member role assignments and removals use Member Events.

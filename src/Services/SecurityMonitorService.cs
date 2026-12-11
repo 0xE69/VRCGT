@@ -11,7 +11,7 @@ namespace VRCGroupTools.Services;
 
 public interface ISecurityMonitorService
 {
-    Task<bool> TrackActionAsync(string groupId, string actorUserId, string actorDisplayName, string actionType, string? targetUserId = null, string? targetDisplayName = null, object? additionalData = null);
+    Task<bool> TrackActionAsync(string groupId, string actorUserId, string actorDisplayName, string actionType, string auditLogId, DateTime actionTime, string? targetUserId = null, string? targetDisplayName = null, object? additionalData = null);
     Task<List<SecurityIncidentEntity>> GetRecentIncidentsAsync(string groupId, int daysBack = 7);
     Task<List<SecurityActionEntity>> GetUserActionsAsync(string groupId, string userId, int hoursBack = 24);
     Task<List<SecurityActionEntity>> GetAllSecurityActionsAsync(string groupId, int daysBack = 7);
@@ -26,6 +26,8 @@ public class SecurityMonitorService : ISecurityMonitorService
     private readonly ISettingsService _settingsService;
     private readonly IVRChatApiService _apiService;
     private readonly IDiscordWebhookService _discordService;
+    private readonly Func<AppDbContext> _createContext;
+    private static readonly SemaphoreSlim TrackingGate = new(1, 1);
 
     public Task<bool> IsEnabled => Task.FromResult(_settingsService.Settings.SecurityMonitoringEnabled);
 
@@ -33,12 +35,14 @@ public class SecurityMonitorService : ISecurityMonitorService
         ICacheService cacheService,
         ISettingsService settingsService,
         IVRChatApiService apiService,
-        IDiscordWebhookService discordService)
+        IDiscordWebhookService discordService,
+        Func<AppDbContext>? createContext = null)
     {
         _cacheService = cacheService;
         _settingsService = settingsService;
         _apiService = apiService;
         _discordService = discordService;
+        _createContext = createContext ?? (() => new AppDbContext());
     }
 
     public async Task<bool> TrackActionAsync(
@@ -46,13 +50,26 @@ public class SecurityMonitorService : ISecurityMonitorService
         string actorUserId,
         string actorDisplayName,
         string actionType,
+        string auditLogId,
+        DateTime actionTime,
         string? targetUserId = null,
         string? targetDisplayName = null,
         object? additionalData = null)
     {
+        // Serialize persistence, threshold checks and incident creation across service instances.
+        await TrackingGate.WaitAsync();
         try
         {
             var settings = _settingsService.Settings;
+            actionType = actionType.ToLowerInvariant();
+            actionTime = actionTime.Kind == DateTimeKind.Local ? actionTime.ToUniversalTime()
+                : DateTime.SpecifyKind(actionTime, DateTimeKind.Utc);
+            var now = DateTime.UtcNow;
+            var (_, timeframe, _) = GetThreshold(actionType);
+            if (string.IsNullOrWhiteSpace(groupId) || string.IsNullOrWhiteSpace(actorUserId)
+                || string.IsNullOrWhiteSpace(auditLogId) || timeframe <= 0
+                || actionTime < now.AddMinutes(-timeframe) || actionTime > now)
+                return false;
             
             // Check if monitoring is enabled
             if (!settings.SecurityMonitoringEnabled)
@@ -89,6 +106,10 @@ public class SecurityMonitorService : ISecurityMonitorService
                 return false;
             }
 
+            using var context = _createContext();
+            if (await context.SecurityActions.AnyAsync(a => a.GroupId == groupId && a.AuditLogId == auditLogId))
+                return false;
+
             // Log the action if enabled
             if (settings.SecurityLogAllActions)
             {
@@ -96,16 +117,16 @@ public class SecurityMonitorService : ISecurityMonitorService
             }
 
             // Save the action to database
-            using var context = new AppDbContext();
             var action = new SecurityActionEntity
             {
+                AuditLogId = auditLogId,
                 GroupId = groupId,
                 ActorUserId = actorUserId,
                 ActorDisplayName = actorDisplayName,
                 ActionType = actionType,
                 TargetUserId = targetUserId,
                 TargetDisplayName = targetDisplayName,
-                ActionTime = DateTime.UtcNow,
+                ActionTime = actionTime,
                 AdditionalData = additionalData != null ? JsonConvert.SerializeObject(additionalData) : null
             };
 
@@ -122,16 +143,16 @@ public class SecurityMonitorService : ISecurityMonitorService
             LoggingService.Error("SECURITY", ex, $"Failed to track action: {actionType}");
             return false;
         }
+        finally
+        {
+            TrackingGate.Release();
+        }
     }
 
-    private async Task CheckThresholdsAsync(string groupId, string actorUserId, string actorDisplayName, string actionType)
+    private (int threshold, int timeframeMinutes, string incidentType) GetThreshold(string actionType)
     {
-        try
-        {
             var settings = _settingsService.Settings;
-
-            // Determine threshold and timeframe based on action type
-            (int threshold, int timeframeMinutes, string incidentType) = actionType.ToLower() switch
+            return actionType.ToLowerInvariant() switch
             {
                 "instance_kick" => (settings.SecurityInstanceKickThreshold, settings.SecurityInstanceKickTimeframeMinutes, "excessive_instance_kicks"),
                 "group_kick" => (settings.SecurityGroupKickThreshold, settings.SecurityGroupKickTimeframeMinutes, "excessive_group_kicks"),
@@ -143,21 +164,30 @@ public class SecurityMonitorService : ISecurityMonitorService
                 "post_delete" or "group.post.delete" or "group.announcement.delete" or "group.gallery.delete" => (settings.SecurityPostDeletionThreshold, settings.SecurityPostDeletionTimeframeMinutes, "excessive_deletions"),
                 _ => (0, 0, "unknown")
             };
+    }
 
-            if (threshold == 0 || timeframeMinutes == 0)
+    private async Task CheckThresholdsAsync(string groupId, string actorUserId, string actorDisplayName, string actionType)
+    {
+        try
+        {
+            var settings = _settingsService.Settings;
+            var (threshold, timeframeMinutes, incidentType) = GetThreshold(actionType);
+            if (threshold <= 0 || timeframeMinutes <= 0)
             {
                 return;
             }
 
             // Get recent actions of this type by this user
-            var cutoffTime = DateTime.UtcNow.AddMinutes(-timeframeMinutes);
-            using var context = new AppDbContext();
+            var now = DateTime.UtcNow;
+            var cutoffTime = now.AddMinutes(-timeframeMinutes);
+            using var context = _createContext();
             
             var recentActions = await context.SecurityActions
                 .Where(a => a.GroupId == groupId 
                     && a.ActorUserId == actorUserId 
                     && a.ActionType == actionType
-                    && a.ActionTime >= cutoffTime)
+                    && a.AuditLogId != null
+                    && a.ActionTime >= cutoffTime && a.ActionTime <= now)
                 .OrderByDescending(a => a.ActionTime)
                 .ToListAsync();
 
@@ -168,8 +198,6 @@ public class SecurityMonitorService : ISecurityMonitorService
             // Check if threshold exceeded
             if (actionCount >= threshold)
             {
-                LoggingService.Warn("SECURITY", $"⚠️ THRESHOLD EXCEEDED: {actorDisplayName} performed {actionCount} {actionType} actions in {timeframeMinutes} minutes (threshold: {threshold})");
-
                 // Check if we already created an incident for this recently (avoid duplicates)
                 var recentIncident = await context.SecurityIncidents
                     .Where(i => i.GroupId == groupId
@@ -183,6 +211,8 @@ public class SecurityMonitorService : ISecurityMonitorService
                     LoggingService.Debug("SECURITY", "Similar incident already exists, skipping duplicate");
                     return;
                 }
+
+                LoggingService.Warn("SECURITY", $"⚠️ THRESHOLD REACHED: {actorDisplayName} performed {actionCount} unique {actionType} actions in {timeframeMinutes} minutes (threshold: {threshold})");
 
                 // Create incident
                 var incident = new SecurityIncidentEntity
@@ -198,7 +228,7 @@ public class SecurityMonitorService : ISecurityMonitorService
                     RolesRemoved = false,
                     DiscordNotified = false,
                     DetectedAt = DateTime.UtcNow,
-                    Details = $"User performed {actionCount} {actionType} actions within {timeframeMinutes} minutes, exceeding threshold of {threshold}"
+                    Details = $"User performed {actionCount} unique {actionType} actions within {timeframeMinutes} minutes, meeting threshold of {threshold}"
                 };
 
                 context.SecurityIncidents.Add(incident);
@@ -288,13 +318,13 @@ public class SecurityMonitorService : ISecurityMonitorService
             // Update incident
             if (removedRoleIds.Count > 0)
             {
-                using var context = new AppDbContext();
+                using var context = _createContext();
                 var dbIncident = await context.SecurityIncidents.FirstOrDefaultAsync(i => i.IncidentId == incident.IncidentId);
                 if (dbIncident != null)
                 {
-                    dbIncident.RolesRemoved = true;
-                    dbIncident.RemovedRoleIds = string.Join(",", removedRoleIds);
-                    dbIncident.Details += $"\n✓ Automatically removed {removedRoleIds.Count} role(s) from user";
+                    incident.RolesRemoved = dbIncident.RolesRemoved = true;
+                    incident.RemovedRoleIds = dbIncident.RemovedRoleIds = string.Join(",", removedRoleIds);
+                    incident.Details = dbIncident.Details += $"\n✓ Automatically removed {removedRoleIds.Count} role(s) from user";
                     await context.SaveChangesAsync();
                 }
 
@@ -375,7 +405,7 @@ public class SecurityMonitorService : ISecurityMonitorService
 
             if (success)
             {
-                using var context = new AppDbContext();
+                using var context = _createContext();
                 var dbIncident = await context.SecurityIncidents.FirstOrDefaultAsync(i => i.IncidentId == incident.IncidentId);
                 if (dbIncident != null)
                 {
@@ -402,7 +432,7 @@ public class SecurityMonitorService : ISecurityMonitorService
         try
         {
             var cutoffDate = DateTime.UtcNow.AddDays(-daysBack);
-            using var context = new AppDbContext();
+            using var context = _createContext();
             
             return await context.SecurityIncidents
                 .Where(i => i.GroupId == groupId && i.DetectedAt >= cutoffDate)
@@ -421,7 +451,7 @@ public class SecurityMonitorService : ISecurityMonitorService
         try
         {
             var cutoffTime = DateTime.UtcNow.AddHours(-hoursBack);
-            using var context = new AppDbContext();
+            using var context = _createContext();
             
             return await context.SecurityActions
                 .Where(a => a.GroupId == groupId 
@@ -441,7 +471,7 @@ public class SecurityMonitorService : ISecurityMonitorService
     {
         try
         {
-            using var context = new AppDbContext();
+            using var context = _createContext();
             var incident = await context.SecurityIncidents.FirstOrDefaultAsync(i => i.IncidentId == incidentId);
             
             if (incident != null)
@@ -468,7 +498,7 @@ public class SecurityMonitorService : ISecurityMonitorService
         try
         {
             var cutoffTime = DateTime.UtcNow.AddDays(-daysBack);
-            using var context = new AppDbContext();
+            using var context = _createContext();
             
             return await context.SecurityActions
                 .Where(a => a.GroupId == groupId && a.ActionTime >= cutoffTime)
@@ -487,7 +517,7 @@ public class SecurityMonitorService : ISecurityMonitorService
         try
         {
             var cutoffTime = DateTime.UtcNow.AddDays(-daysOld);
-            using var context = new AppDbContext();
+            using var context = _createContext();
             
             var oldActions = await context.SecurityActions
                 .Where(a => a.GroupId == groupId && a.ActionTime < cutoffTime)

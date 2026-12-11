@@ -7,7 +7,7 @@ os.chdir(ROOT)
 SDK='dotnet'
 VERSION=ElementTree.parse(ROOT/'src/VRCGroupTools.csproj').findtext('.//Version')
 OUT=ROOT/'installer/Output'/f'{VERSION}-verification'; OUT.mkdir(parents=True,exist_ok=True)
-SUITES=['GroupInviteTests','InstanceInviteTests','GroupMetadataRegression','PublicationTests','SchedulerWebhookTests','AutoInviteTests','UpdateTests']
+SUITES=['GroupInviteTests','InstanceInviteTests','GroupMetadataRegression','PublicationTests','SchedulerWebhookTests','AutoInviteTests','UpdateTests','SecurityAuditTests']
 mode=sys.argv[1] if len(sys.argv)>1 else 'build-tests'
 records=[]
 env=os.environ.copy()

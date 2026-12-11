@@ -25,10 +25,11 @@ if(args.Length==2)
     var candidate=Path.GetFullPath(args[0]); var version=args[1];
     Check(UpdateCatalog.ParseVersion("v"+version)?.ToString(3)==version,"Expected candidate version must be a stable three-part version");
     tests.Add(("Actual 1.1.18 updater discovers/downloads/stages the frozen candidate without executing it",()=>LegacyTests.StageCandidate(candidate, version)));
-    tests.Add(("New updater verifies and stages the actual candidate ZIP, sidecar and embedded EXE",async()=>{
+    foreach (var installedVersion in new[] { "1.1.18", "1.1.34" })
+    tests.Add(($"Updater from {installedVersion} verifies and stages the actual candidate ZIP, sidecar and embedded EXE",async()=>{
         using var fixture=new UpdateFixture();var zip=File.ReadAllBytes(candidate);var sidecar=File.ReadAllBytes(candidate+".sha256");
         using var http=new System.Net.Http.HttpClient(new DownloadHandler(uri=>uri.EndsWith(".sha256")?sidecar:zip));
-        var service=new UpdateService(()=>Task.FromResult<IReadOnlyList<UpdateRelease>>(new[]{PackageTests.FixtureRelease(version, true)}),http,"1.1.18");
+        var service=new UpdateService(()=>Task.FromResult<IReadOnlyList<UpdateRelease>>(new[]{PackageTests.FixtureRelease(version, true)}),http,installedVersion);
         Check(await service.CheckForUpdateAsync(),"Frozen candidate was not discoverable in fixture");var staged=await service.DownloadAndStageAsync(Path.Combine(fixture.Dir,"actual-candidate"));
         using var archive=ZipFile.OpenRead(candidate);using var payload=archive.GetEntry("VRCGroupTools.exe")!.Open();
         Check(UpdatePackage.Hash(staged)==Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant()&&FileVersionInfo.GetVersionInfo(staged).FileVersion==version+".0","Actual candidate staging bytes/version mismatch");

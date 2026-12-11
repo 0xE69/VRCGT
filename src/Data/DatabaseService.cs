@@ -70,6 +70,7 @@ public class DatabaseService : IDatabaseService
             
             // Add missing columns for existing databases
             await MigrateSchemaAsync(context);
+            await SecurityAuditSchema.EnsureAsync(context);
             
             Console.WriteLine("[DATABASE] Database initialized successfully");
             _initialized = true;

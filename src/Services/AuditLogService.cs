@@ -172,6 +172,14 @@ public class AuditLogService : IAuditLogService, IDisposable
                 Console.WriteLine($"[AUDIT-SVC] Saved {savedCount} new entries (duplicates skipped). Total in DB: {_totalLogCount}");
                 
                 if (groupId != _currentGroupId) return;
+                // Parsing/history must have no moderation side effects. Security has its own
+                // persistent event-ID deduplication and action-specific time windows; Discord's
+                // max notification age must not control security monitoring.
+                foreach (var log in newLogs.OrderBy(l => l.CreatedAt))
+                {
+                    if (groupId != _currentGroupId) return;
+                    await TrackSecurityActionAsync(log, groupId);
+                }
                 if (trulyNewLogs.Count > 0)
                     await SendNewDiscordLogsAsync(groupId, trulyNewLogs);
 
@@ -341,7 +349,7 @@ public class AuditLogService : IAuditLogService, IDisposable
                 CreatedAt = entry.TryGetProperty("created_at", out var createdAt) 
                     ? DateTimeOffset.Parse(createdAt.GetString()!, System.Globalization.CultureInfo.InvariantCulture,
                         System.Globalization.DateTimeStyles.AssumeUniversal).UtcDateTime
-                    : DateTime.UtcNow,
+                    : DateTime.MinValue,
                 RawData = rawJson
             };
 
@@ -409,22 +417,6 @@ public class AuditLogService : IAuditLogService, IDisposable
 
             // Set event color
             log.EventColor = GetEventColor(eventType);
-
-            // Track action in security monitor if available
-            if (_securityMonitor != null && !string.IsNullOrEmpty(_currentGroupId))
-            {
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        await TrackSecurityActionAsync(log, groupId);
-                    }
-                    catch (Exception ex)
-                    {
-                        Console.WriteLine($"[AUDIT] Error tracking security action: {ex.Message}");
-                    }
-                });
-            }
 
             return log;
         }
@@ -548,7 +540,7 @@ public class AuditLogService : IAuditLogService, IDisposable
 
     private async Task TrackSecurityActionAsync(AuditLogEntry log, string groupId)
     {
-        if (_securityMonitor == null || string.IsNullOrEmpty(_currentGroupId))
+        if (_securityMonitor == null || groupId != _currentGroupId)
             return;
 
         // Only track actions that have an actor (someone performed the action)
@@ -556,7 +548,11 @@ public class AuditLogService : IAuditLogService, IDisposable
             return;
 
         // Check if this is an instance-specific action and if target was a member
-        bool isInstanceAction = false;
+        var eventType = log.EventType.ToLowerInvariant();
+        if (eventType.StartsWith("group.member.", StringComparison.Ordinal))
+            eventType = "group.user." + eventType["group.member.".Length..];
+        bool isInstanceAction = eventType.StartsWith("group.instance.", StringComparison.Ordinal)
+            || !string.IsNullOrEmpty(log.InstanceId);
         bool isPreemptiveBan = false;
         
         if (!string.IsNullOrEmpty(log.RawData))
@@ -564,11 +560,11 @@ public class AuditLogService : IAuditLogService, IDisposable
             try
             {
                 var additionalData = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(log.RawData);
-                isInstanceAction = additionalData?.ContainsKey("instanceId") == true;
+                isInstanceAction |= additionalData?.ContainsKey("instanceId") == true;
                 
                 // Check if this is a preemptive ban (target was not a group member)
                 // VRChat may include "wasMember" or similar field, or we check if target had no role
-                if (additionalData != null && log.EventType.ToLower() == "group.user.ban")
+                if (additionalData != null && eventType == "group.user.ban")
                 {
                     // If the data contains wasMember field
                     if (additionalData.TryGetValue("wasMember", out var wasMemberEl))
@@ -598,13 +594,15 @@ public class AuditLogService : IAuditLogService, IDisposable
         }
 
         // Map audit log event types to security action types, with instance vs group vs preemptive distinction
-        string? actionType = log.EventType.ToLower() switch
+        string? actionType = eventType switch
         {
+            "group.instance.kick" => "instance_kick",
+            "group.instance.ban" => "instance_ban",
             "group.user.kick" => isInstanceAction ? "instance_kick" : "group_kick",
             "group.user.ban" when isInstanceAction => "instance_ban",
             "group.user.ban" when isPreemptiveBan => "preemptive_ban",
             "group.user.ban" => "group_ban",
-            "group.user.role.remove" or "group.role.remove" => "role_remove",
+            "group.user.role.remove" or "group.user.role.unassign" or "group.role.remove" => "role_remove",
             "group.invite.reject" => "invite_reject",
             "group.post.delete" => "post_delete",
             "group.announcement.delete" => "post_delete",
@@ -619,6 +617,8 @@ public class AuditLogService : IAuditLogService, IDisposable
                 log.ActorId,
                 log.ActorName ?? "Unknown",
                 actionType,
+                log.Id,
+                log.CreatedAt,
                 log.TargetId,
                 log.TargetName,
                 new { EventType = log.EventType, Timestamp = log.CreatedAt, IsInstanceAction = isInstanceAction, IsPreemptiveBan = isPreemptiveBan }
