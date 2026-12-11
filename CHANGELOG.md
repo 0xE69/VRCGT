@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.39] - 2026-12-11
+
+- Bulk Inviter checks shared history, identity, filters and membership before applying invite pacing. Skipped users do not add a random delay or increment successful-invite milestones, for both text lists and SQLite monitoring.
+- A cooldown already earned by the previous invite remains due before the next eligible invite. The 28–39-second spacing and additional 23/50/94-invite pauses remain unchanged; normal API throttling still applies to lookups.
+- Added regression coverage for skipped-only batches and mixed SQLite queues, including preserving a pending milestone pause. Release versions are synchronized at 1.1.39.
+
 ## [1.1.38] - 2026-12-11
 
 - Bulk Inviter now waits a random 28–39 seconds between invitations for both text lists and SQLite monitoring. The additional pauses remain 130 seconds every 23 successful invites, 60 seconds every 50, and five minutes every 94; overlapping pauses add together.

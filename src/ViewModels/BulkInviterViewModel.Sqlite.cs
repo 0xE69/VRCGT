@@ -133,10 +133,6 @@ public partial class BulkInviterViewModel
         if (prior is GroupInviteState.Sent or GroupInviteState.InFlight or GroupInviteState.Unknown || automatic && prior == GroupInviteState.Failed)
         { Skip($"Shared Invite Hub history: {prior}. No duplicate invite sent."); return; }
 
-        // Wait before profile/membership requests too; a source full of filtered users must
-        // not burst API lookups. Confirmed sends alone count toward milestone pauses.
-        await _pacer.WaitAsync(token);
-        if (!ContextValid(context)) { Stop(); return; }
         var attempted = false;
         try
         {
@@ -151,6 +147,10 @@ public partial class BulkInviterViewModel
             var membership = await _apiService.CheckAutomaticMembershipAsync(context.GroupId, id, token);
             if (!ContextValid(context)) { Stop(); return; }
             if (membership != GroupMembershipState.CachedNonMember) { Skip($"Membership: {membership}; not invited."); return; }
+            // Skipped users do not wait on or reset invite pacing. Any cooldown from the
+            // last actual invite remains due before the next eligible recipient is sent.
+            await _pacer.WaitAsync(token);
+            if (!ContextValid(context)) { Stop(); return; }
             StatusText = $"Inviting {row.DisplayName}…";
             attempted = true;
             var sent = automatic
@@ -166,7 +166,6 @@ public partial class BulkInviterViewModel
         }
         catch (GroupInviteSuppressedException ex)
         {
-            _pacer.RecordAttempt(false);
             row.Outcome = ex.State.ToString(); row.Detail = ex.Message; SkippedCount++; AddResult(row);
             if (ex.RateLimited || ex.AccessDenied || ex.State is GroupInviteState.Unknown or GroupInviteState.InFlight)
             { Stop(); StatusText = ex.RateLimited ? "Paused by VRChat rate limit. Start again after the server cooldown." : "Stopped: check shared invite history and account permissions."; }
@@ -174,12 +173,9 @@ public partial class BulkInviterViewModel
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
-            _pacer.RecordAttempt(false); row.Outcome = attempted ? "Unknown" : "Failed";
+            if (attempted) _pacer.RecordAttempt(false);
+            row.Outcome = attempted ? "Unknown" : "Failed";
             row.Detail = ex.Message; FailedCount++; AddResult(row); Stop();
-        }
-        finally
-        {
-            if (!attempted) _pacer.RecordAttempt(false);
         }
     }
 }

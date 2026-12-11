@@ -3,7 +3,7 @@ namespace VRCGroupTools.Services;
 /// <summary>One sender's cadence, retained across scans and stop/start in the same view model.</summary>
 public sealed class BulkInvitePacer
 {
-    public const string Description = "28–39 seconds between invites; +130s every 23 sent, +60s every 50 sent, +5 minutes every 94 sent. Matching pauses add together.";
+    public const string Description = "28–39 seconds between invites; +130s every 23 sent, +60s every 50 sent, +5 minutes every 94 sent. Matching pauses add together. Skipped users add no delay.";
     private readonly Func<int> _random;
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;

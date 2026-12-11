@@ -77,6 +77,45 @@ await Test("Timing uses 28–39 seconds plus every applicable milestone, with su
     Check(pacer.RecordAttempt(false) == 39 && pacer.Sent == 2350, "Failed invite changed milestones");
 });
 
+await Test("Skipped profiles, filters, members and shared history add no delay or milestone count", async () =>
+{
+    foreach (var automatic in new[] { false, true })
+    {
+        var ledger = new GroupInviteLedger(Path.Combine(root, Guid.NewGuid() + ".db"));
+        await ledger.TryClaimAsync(group, User(7)); await ledger.CompleteAsync(group, User(7), GroupInviteState.Sent);
+        var api = DispatchProxy.Create<IVRChatApiService, FakeApi>(); var fake = (FakeApi)(object)api;
+        fake.Ledger = ledger; fake.Actor = actor;
+        fake.Profile = id => id == User(1) ? null : new UserDetails { UserId = id, IsAgeVerified = id != User(2),
+            Tags = id == User(3) ? new() { "system_trust_basic" } : new() };
+        fake.Membership = id => id == User(4) ? GroupMembershipState.CachedMember : id == User(5) ? GroupMembershipState.ApiError
+            : id == User(6) ? GroupMembershipState.Blocked : GroupMembershipState.CachedNonMember;
+        var start = DateTimeOffset.UtcNow; var now = start; var waits = new List<double>(); var randomCalls = 0;
+        var pacer = new BulkInvitePacer(() => { randomCalls++; return 28; }, () => now,
+            (wait, token) => { token.ThrowIfCancellationRequested(); waits.Add(wait.TotalSeconds); now += wait; return Task.CompletedTask; });
+        for (var i = 0; i < 23; i++) pacer.RecordAttempt(true);
+        fake.OnLookup = () => Check(now == start, "Skipped user consumed pending invite cooldown");
+        var vm = new BulkInviterViewModel(api, () => group, ledger, pacer)
+            { Only18Plus = true, SkipNewUsers = true, ConfirmBatch = (_, _) => true, ConfirmSqlite = _ => true };
+        var skipped = Enumerable.Range(1, 7).Select(User).ToArray();
+        if (automatic)
+        {
+            await vm.LoadDatabaseAsync(await Database(skipped.Append(User(8)).ToArray()));
+            fake.AfterSend = () => vm.StopCommand.Execute(null);
+            await vm.StartSqliteCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(10));
+            Check(vm.SkippedCount == 7, "SQLite did not skip the expected users");
+        }
+        else
+        {
+            vm.UserIdsText = string.Join("\n", skipped); await vm.RunBulkCommand.ExecuteAsync(null);
+            Check(vm.SkippedCount == 7 && fake.Sends == 0 && waits.Count == 0 && randomCalls == 23 && pacer.Sent == 23,
+                "Skipped-only batch changed timing or send counts");
+            vm.UserIdsText = User(8); await vm.RunBulkCommand.ExecuteAsync(null);
+        }
+        Check(fake.Sends == 1 && waits.SequenceEqual(new[] {158d}) && randomCalls == 24 && pacer.Sent == 24,
+            "Skips added delay or erased the pending 23-invite milestone pause");
+    }
+});
+
 await Test("Scans enqueue new users while sender is paused; queue stays FIFO with one sender", async () =>
 {
     var ids = new List<string> { User(1), User(2) }; var sent = new List<string>();
@@ -213,6 +252,8 @@ public class FakeApi : DispatchProxy
     public string Actor = "";
     public int Sends, Lookups;
     public Action? AfterSend, OnLookup;
+    public Func<string, UserDetails?>? Profile;
+    public Func<string, GroupMembershipState>? Membership;
     public bool RateLimit;
     public GroupInviteState SendOutcome = GroupInviteState.Sent;
     protected override object? Invoke(MethodInfo? method, object?[]? args) => method!.Name switch
@@ -221,14 +262,14 @@ public class FakeApi : DispatchProxy
         "get_CurrentUserId" => Actor,
         "get_InvitationSession" => 1L,
         "GetExactUserIdentityAsync" => Lookup((string)args![0]!),
-        "CheckAutomaticMembershipAsync" => Task.FromResult(GroupMembershipState.CachedNonMember),
+        "CheckAutomaticMembershipAsync" => Task.FromResult(Membership?.Invoke((string)args![1]!) ?? GroupMembershipState.CachedNonMember),
         "SendAutomaticGroupInviteAsync" => Send((string)args![0]!, (string)args[1]!, (Func<bool>)args[2]!, true),
         "SendGroupInviteGuardedAsync" => Send((string)args![0]!, (string)args[1]!, (Func<bool>)args[2]!, false),
         _ => throw new Exception("Unexpected API call " + method.Name)
     };
     private Task<UserDetails?> Lookup(string id)
     {
-        Lookups++; OnLookup?.Invoke(); return Task.FromResult<UserDetails?>(new UserDetails { UserId = id, DisplayName = "Offline", IsAgeVerified = true });
+        Lookups++; OnLookup?.Invoke(); return Task.FromResult(Profile != null ? Profile(id) : new UserDetails { UserId = id, DisplayName = "Offline", IsAgeVerified = true });
     }
     private async Task<bool> Send(string group, string id, Func<bool> guard, bool automatic)
     {
