@@ -25,7 +25,7 @@ public partial class App : Application
     private static extern bool FreeConsole();
 
     public static IServiceProvider Services { get; private set; } = null!;
-    public static string Version => "1.1.36";
+    public static string Version => "1.1.37";
     public static string GitHubRepo => "0xE69/VRCGT";
     public static string BindingLogPath { get; private set; } = string.Empty;
 
@@ -326,8 +326,23 @@ public partial class App : Application
                 if (shouldUpdate)
                 {
                     LoggingService.Info("APP", "User accepted update, starting download...");
-                    await updateService.DownloadAndInstallUpdateAsync();
-                    return true;
+                    using var cancellation = new CancellationTokenSource();
+                    var progressWindow = new Views.UpdateProgressWindow(cancellation);
+                    progressWindow.Show();
+                    try
+                    {
+                        await updateService.DownloadAndInstallUpdateAsync(new Progress<UpdateProgress>(progressWindow.Report), cancellation.Token);
+                        return true;
+                    }
+                    catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+                    { LoggingService.Info("APP", "Update cancelled; continuing startup."); }
+                    catch (Exception ex)
+                    {
+                        LoggingService.Warn("APP", $"Update failed: {ex.Message}");
+                        MessageBox.Show(progressWindow, $"The update could not finish. Your existing application is unchanged.\n\n{ex.Message}",
+                            "Update stopped", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                    finally { progressWindow.Finish(); }
                 }
             }
             else

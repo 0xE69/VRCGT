@@ -18,6 +18,8 @@ Add("Only exact portable ZIP from updater repository accepted",()=>{var r=new Up
 Add("Updater has injected offline discovery and download boundaries",()=>Check(typeof(UpdateService).GetConstructors().Any(c=>c.GetParameters().Length>=2),"No offline update service seam"));
 Add("Safe bounded package staging replaces arbitrary first-executable extraction",()=>Check(typeof(UpdateService).Assembly.GetType("VRCGroupTools.Services.UpdatePackage")!=null,"Safe staging missing"));
 tests.AddRange(PackageTests.All());
+tests.AddRange(TransferTests.All());
+tests.Add(("Progress window displays totals and verification and Cancel signals the transfer", ProgressWindowTests.Run));
 tests.Add(("Actual v1.1.18 updater selects ZIP, downloads local fixture, stages, copies and relaunches isolated dummy",LegacyTests.UpgradeFrom118));
 if(args.Length != 0 && args.Length != 2) throw new ArgumentException("Candidate checks require ZIP path AND expected release version");
 if(args.Length==2)
@@ -25,7 +27,7 @@ if(args.Length==2)
     var candidate=Path.GetFullPath(args[0]); var version=args[1];
     Check(UpdateCatalog.ParseVersion("v"+version)?.ToString(3)==version,"Expected candidate version must be a stable three-part version");
     tests.Add(("Actual 1.1.18 updater discovers/downloads/stages the frozen candidate without executing it",()=>LegacyTests.StageCandidate(candidate, version)));
-    foreach (var installedVersion in new[] { "1.1.18", "1.1.34", "1.1.35" })
+    foreach (var installedVersion in new[] { "1.1.18", "1.1.34", "1.1.35", "1.1.36" })
     tests.Add(($"Updater from {installedVersion} verifies and stages the actual candidate ZIP, sidecar and embedded EXE",async()=>{
         using var fixture=new UpdateFixture();var zip=File.ReadAllBytes(candidate);var sidecar=File.ReadAllBytes(candidate+".sha256");
         using var http=new System.Net.Http.HttpClient(new DownloadHandler(uri=>uri.EndsWith(".sha256")?sidecar:zip));

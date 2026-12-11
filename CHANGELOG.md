@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.37] - 2026-12-11
+
+- Auto-update now displays download progress, received/total bytes and verification status, with a Cancel button. Slow downloads no longer leave startup with an empty screen and a single log line.
+- Download bodies stop after 30 seconds without data, and the overall transfer has a ten-minute deadline. Cancellation, incomplete responses and failed verification retain the installed application; partial ZIPs are removed and startup can continue.
+- Progress is written to the application log. Verification and extraction run off the UI thread, and the replacement helper starts hidden.
+- Added regression coverage for stalled bodies, cancellation, progress totals and truncated downloads. Release and installer versions are synchronized at 1.1.37.
+
 ## [1.1.36] - 2026-12-11
 
 - Bulk Inviter can monitor a selected SQLite database, table and user-ID column. It scans immediately and every 60 seconds, adding new users to a FIFO queue while invitations and cooldowns continue independently.

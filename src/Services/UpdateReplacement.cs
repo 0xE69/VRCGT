@@ -11,7 +11,7 @@ public static class UpdateReplacement
     {
         FileName = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe"),
         Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script)),
-        UseShellExecute = false, CreateNoWindow = false, WindowStyle = ProcessWindowStyle.Normal
+        UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden
     };
     public static string Script(string source, string target, int parentId, string log, string sha256, bool showErrors = true)
     {

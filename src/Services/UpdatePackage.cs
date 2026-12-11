@@ -9,10 +9,23 @@ public static class UpdatePackage
 {
     public const long MaxBytes = 512L * 1024 * 1024;
     public static string Hash(string path) { using var file=File.OpenRead(path); return Convert.ToHexString(SHA256.HashData(file)).ToLowerInvariant(); }
-    public static async Task CopyBoundedAsync(Stream source, Stream target, long limit, CancellationToken token = default)
+    public static async Task CopyBoundedAsync(Stream source, Stream target, long limit, CancellationToken token = default,
+        Action<long>? progress = null, TimeSpan? idleTimeout = null)
     {
-        var buffer=new byte[81920];long total=0;int read;
-        while((read=await source.ReadAsync(buffer,token))>0) { total+=read;if(total>limit)throw new InvalidDataException("Update exceeds size limit");await target.WriteAsync(buffer.AsMemory(0,read),token); }
+        var buffer=new byte[81920];long total=0;
+        while (true)
+        {
+            using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
+            idle.CancelAfter(idleTimeout ?? TimeSpan.FromSeconds(30));
+            int read;
+            try { read = await source.ReadAsync(buffer.AsMemory(), idle.Token).AsTask().WaitAsync(idle.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            { throw new TimeoutException("The update download stalled. No data arrived for 30 seconds. Please retry or download the release manually."); }
+            if (read == 0) break;
+            total+=read;if(total>limit)throw new InvalidDataException("Update exceeds size limit");
+            await target.WriteAsync(buffer.AsMemory(0,read),token).ConfigureAwait(false);
+            progress?.Invoke(total);
+        }
     }
     public static string Stage(string zipPath, string directory, string? expectedZipSha256 = null)
     {
