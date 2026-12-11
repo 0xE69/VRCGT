@@ -3,7 +3,7 @@ namespace VRCGroupTools.Services;
 /// <summary>One sender's cadence, retained across scans and stop/start in the same view model.</summary>
 public sealed class BulkInvitePacer
 {
-    public const string Description = "6–13 seconds between invites; +130s every 23 sent, +60s every 50 sent, +5 minutes every 94 sent. Matching pauses add together.";
+    public const string Description = "28–39 seconds between invites; +130s every 23 sent, +60s every 50 sent, +5 minutes every 94 sent. Matching pauses add together.";
     private readonly Func<int> _random;
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
@@ -12,7 +12,7 @@ public sealed class BulkInvitePacer
     public BulkInvitePacer(Func<int>? random = null, Func<DateTimeOffset>? now = null,
         Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
-        _random = random ?? (() => Random.Shared.Next(6, 14));
+        _random = random ?? (() => Random.Shared.Next(28, 40));
         var clock = System.Diagnostics.Stopwatch.StartNew();
         _now = now ?? (() => DateTimeOffset.UnixEpoch + clock.Elapsed);
         _delay = delay ?? Task.Delay;
@@ -22,7 +22,7 @@ public sealed class BulkInvitePacer
     public int RecordAttempt(bool sent)
     {
         if (sent) Sent++;
-        var seconds = Math.Clamp(_random(), 6, 13) + (sent ? ExtraSeconds(Sent) : 0);
+        var seconds = Math.Clamp(_random(), 28, 39) + (sent ? ExtraSeconds(Sent) : 0);
         _next = _now().AddSeconds(seconds);
         return seconds;
     }

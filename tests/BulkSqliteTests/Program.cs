@@ -32,7 +32,7 @@ async Task<string> Database(params string[] ids)
 BulkInvitePacer FastPacer()
 {
     var now = DateTimeOffset.UtcNow;
-    return new(() => 6, () => now, (wait, token) => { token.ThrowIfCancellationRequested(); now += wait; return Task.CompletedTask; });
+    return new(() => 28, () => now, (wait, token) => { token.ThrowIfCancellationRequested(); now += wait; return Task.CompletedTask; });
 }
 
 await Test("Source discovery and repeated read-only WAL scans include late inserts and deduplicate IDs", async () =>
@@ -61,20 +61,20 @@ await Test("WITHOUT ROWID and quoted identifiers work", async () =>
     Check((await new SqliteInviteSource().ReadAsync(path, "odd table", "user\"id")).Single() == User(1), "Quoted table read failed");
 });
 
-await Test("Timing uses 6–13 seconds plus every applicable milestone, with successful sends only", async () =>
+await Test("Timing uses 28–39 seconds plus every applicable milestone, with successful sends only", async () =>
 {
-    var now = DateTimeOffset.UtcNow; var waits = new List<double>(); var random = 6;
+    var now = DateTimeOffset.UtcNow; var waits = new List<double>(); var random = 28;
     var pacer = new BulkInvitePacer(() => random, () => now, (wait, token) => { waits.Add(wait.TotalSeconds); now += wait; return Task.CompletedTask; });
     for (int i = 1; i <= 2350; i++)
     {
         await pacer.WaitAsync(CancellationToken.None);
-        var expected = 6 + (i % 23 == 0 ? 130 : 0) + (i % 50 == 0 ? 60 : 0) + (i % 94 == 0 ? 300 : 0);
+        var expected = 28 + (i % 23 == 0 ? 130 : 0) + (i % 50 == 0 ? 60 : 0) + (i % 94 == 0 ? 300 : 0);
         Check(pacer.RecordAttempt(true) == expected, "Wrong pause at " + i);
     }
-    Check(waits.Contains(136) && waits.Contains(66) && waits.Contains(306) && waits.Contains(196), "Milestone waits missing");
+    Check(waits.Contains(158) && waits.Contains(88) && waits.Contains(328) && waits.Contains(218), "Milestone waits missing");
     Check(BulkInvitePacer.ExtraSeconds(54050) == 490, "Triple milestone does not add");
-    await pacer.WaitAsync(CancellationToken.None); random = 13;
-    Check(pacer.RecordAttempt(false) == 13 && pacer.Sent == 2350, "Failed invite changed milestones");
+    await pacer.WaitAsync(CancellationToken.None); random = 39;
+    Check(pacer.RecordAttempt(false) == 39 && pacer.Sent == 2350, "Failed invite changed milestones");
 });
 
 await Test("Scans enqueue new users while sender is paused; queue stays FIFO with one sender", async () =>

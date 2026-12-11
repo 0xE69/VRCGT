@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.1.38] - 2026-12-11
+
+- Bulk Inviter now waits a random 28–39 seconds between invitations for both text lists and SQLite monitoring. The additional pauses remain 130 seconds every 23 successful invites, 60 seconds every 50, and five minutes every 94; overlapping pauses add together.
+- Updated the displayed timing and existing pacing regression checks. App, assembly, file and installer versions are synchronized at 1.1.38.
+
 ## [1.1.37] - 2026-12-11
 
 - Auto-update now displays download progress, received/total bytes and verification status, with a Cancel button. Slow downloads no longer leave startup with an empty screen and a single log line.
