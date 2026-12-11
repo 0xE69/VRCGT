@@ -100,7 +100,9 @@ try
  var root = new DirectoryInfo(AppContext.BaseDirectory);
  while (root != null && !File.Exists(Path.Combine(root.FullName, "src", "VRCGroupTools.csproj"))) root = root.Parent;
  Check(root != null, "Cannot locate source integration fixtures");
- foreach (var source in new[] { "ViewModels/InviteToGroupViewModel.cs", "ViewModels/UserSearchViewModel.cs", "ViewModels/BulkInviterViewModel.cs", "ViewModels/FriendInviterViewModel.cs", "ViewModels/InstanceInviterViewModel.cs", "Services/MemberBackupService.cs" })
+ // Bulk Inviter's shared text/SQLite handler is exercised by BulkSqliteTests,
+ // including sent, rejected, unknown and interrupted outcomes and durable suppression.
+ foreach (var source in new[] { "ViewModels/InviteToGroupViewModel.cs", "ViewModels/UserSearchViewModel.cs", "ViewModels/FriendInviterViewModel.cs", "ViewModels/InstanceInviterViewModel.cs", "Services/MemberBackupService.cs" })
  {
    var text = File.ReadAllText(Path.Combine(root!.FullName, "src", source));
    Check(text.Contains("SendTrackedAsync"), source + " must distinguish sent, rejected and suppressed/unknown results");

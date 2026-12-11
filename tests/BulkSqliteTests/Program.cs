@@ -6,6 +6,8 @@ using Microsoft.Data.Sqlite;
 using VRCGroupTools.Services;
 using VRCGroupTools.ViewModels;
 
+if (args.Length == 2 && args[0] == "--source") return await RealSourceCheck.RunAsync(args[1]);
+
 var root = Path.Combine(Path.GetTempPath(), "vrcgt-bulk-sqlite-" + Guid.NewGuid());
 Directory.CreateDirectory(root);
 const string group = "grp_11111111-1111-1111-1111-111111111111";
@@ -163,6 +165,26 @@ await Test("Temporary SQLite lock retries on the next scan without duplicating t
     Check(sends == 1, "Retry lost or duplicated user");
 });
 
+await Test("Bulk results distinguish sent, rejected, unknown and interrupted outcomes", async () =>
+{
+    foreach (var outcome in new[] { GroupInviteState.Sent, GroupInviteState.Failed, GroupInviteState.Unknown, GroupInviteState.InFlight })
+    {
+        var ledger = new GroupInviteLedger(Path.Combine(root, Guid.NewGuid() + ".db"));
+        var api = DispatchProxy.Create<IVRChatApiService, FakeApi>(); var fake = (FakeApi)(object)api;
+        fake.Ledger = ledger; fake.Actor = actor; fake.SendOutcome = outcome;
+        var vm = new BulkInviterViewModel(api, () => group, ledger, FastPacer()) { UserIdsText = User(1), ConfirmBatch = (_, _) => true };
+        await vm.RunBulkCommand.ExecuteAsync(null);
+        Check(vm.Results.Single().Outcome == outcome.ToString(), "Wrong displayed outcome: " + outcome);
+        Check(vm.InvitedCount == (outcome == GroupInviteState.Sent ? 1 : 0), "False sent count: " + outcome);
+        Check(await ledger.GetStateAsync(group, User(1)) == outcome, "Lost durable outcome: " + outcome);
+        if (outcome != GroupInviteState.Failed)
+        {
+            await vm.RunBulkCommand.ExecuteAsync(null);
+            Check(fake.Sends == 1 && vm.SkippedCount == 1, "Unsafe repeat after " + outcome);
+        }
+    }
+});
+
 await Test("Compiled Bulk Inviter controls bind and render without network activity", async () =>
 {
     var ledger = new GroupInviteLedger(Path.Combine(root, Guid.NewGuid() + ".db"));
@@ -192,6 +214,7 @@ public class FakeApi : DispatchProxy
     public int Sends, Lookups;
     public Action? AfterSend, OnLookup;
     public bool RateLimit;
+    public GroupInviteState SendOutcome = GroupInviteState.Sent;
     protected override object? Invoke(MethodInfo? method, object?[]? args) => method!.Name switch
     {
         "get_IsLoggedIn" => true,
@@ -199,20 +222,25 @@ public class FakeApi : DispatchProxy
         "get_InvitationSession" => 1L,
         "GetExactUserIdentityAsync" => Lookup((string)args![0]!),
         "CheckAutomaticMembershipAsync" => Task.FromResult(GroupMembershipState.CachedNonMember),
-        "SendAutomaticGroupInviteAsync" => Send((string)args![0]!, (string)args[1]!, (Func<bool>)args[2]!),
+        "SendAutomaticGroupInviteAsync" => Send((string)args![0]!, (string)args[1]!, (Func<bool>)args[2]!, true),
+        "SendGroupInviteGuardedAsync" => Send((string)args![0]!, (string)args[1]!, (Func<bool>)args[2]!, false),
         _ => throw new Exception("Unexpected API call " + method.Name)
     };
     private Task<UserDetails?> Lookup(string id)
     {
         Lookups++; OnLookup?.Invoke(); return Task.FromResult<UserDetails?>(new UserDetails { UserId = id, DisplayName = "Offline", IsAgeVerified = true });
     }
-    private async Task<bool> Send(string group, string id, Func<bool> guard)
+    private async Task<bool> Send(string group, string id, Func<bool> guard, bool automatic)
     {
         if (!guard()) throw new Exception("Invalid context dispatched");
         Sends++;
         if (RateLimit) throw new GroupInviteSuppressedException(GroupInviteState.NotSent) { RateLimited = true };
-        if (!await Ledger.TryClaimAutomaticAsync(group, id)) throw new GroupInviteSuppressedException(await Ledger.GetStateAsync(group, id));
-        await Ledger.CompleteAsync(group, id, GroupInviteState.Sent); AfterSend?.Invoke(); return true;
+        if (!(automatic ? await Ledger.TryClaimAutomaticAsync(group, id) : await Ledger.TryClaimAsync(group, id)))
+            throw new GroupInviteSuppressedException(await Ledger.GetStateAsync(group, id));
+        if (SendOutcome == GroupInviteState.InFlight) throw new GroupInviteSuppressedException(SendOutcome);
+        await Ledger.CompleteAsync(group, id, SendOutcome); AfterSend?.Invoke();
+        if (SendOutcome == GroupInviteState.Unknown) throw new GroupInviteSuppressedException(SendOutcome);
+        return SendOutcome == GroupInviteState.Sent;
     }
 }
 sealed class Accept : HttpMessageHandler
