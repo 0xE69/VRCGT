@@ -25,7 +25,7 @@ public partial class App : Application
     private static extern bool FreeConsole();
 
     public static IServiceProvider Services { get; private set; } = null!;
-    public static string Version => "1.1.35";
+    public static string Version => "1.1.36";
     public static string GitHubRepo => "0xE69/VRCGT";
     public static string BindingLogPath { get; private set; } = string.Empty;
 
@@ -210,6 +210,7 @@ public partial class App : Application
     {
         try
         {
+            (MainWindow?.DataContext as MainViewModel)?.InviterHubVM?.BulkInviterVM?.StopCommand.Execute(null);
             Services.GetService<IDiscordPresenceService>()?.Dispose();
         }
         catch { }

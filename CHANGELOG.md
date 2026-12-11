@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.36] - 2026-12-11
+
+- Bulk Inviter can monitor a selected SQLite database, table and user-ID column. It scans immediately and every 60 seconds, adding new users to a FIFO queue while invitations and cooldowns continue independently.
+- All recipients use the existing shared Invite Hub ledger: users already invited to the selected group, pending/unknown attempts and automatic failed retries are skipped. Source databases are opened read-only, and temporary SQLite locks retry at the next scan.
+- Bulk invitations now wait a random 6–13 seconds between attempts, plus 130 seconds every 23 successful sends, 60 seconds every 50, and five minutes every 94. Overlapping pauses add together; counts and pending waits continue across scans and stop/start in the same view.
+- Added Start/Stop controls, source selectors, queue scan status, and shared-history outcome rows. Existing age/trust filters remain available; account/group/filter changes, logout or Stop end monitoring. Switching pages keeps the queue running. No invitations start merely from selecting a database.
+- Added offline SQLite/WAL, timing, queue, shared-ledger, cancellation and compiled UI regression checks. Release versions and auto-update packages are synchronized at 1.1.36.
+
 ## [1.1.35] - 2026-12-11
 
 - Security monitoring counts each audit event once across polls and restarts, using the original event timestamp and each action's configured window. Repeated responses no longer inflate ban counts or repeatedly remove roles.

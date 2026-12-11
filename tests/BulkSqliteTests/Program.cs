@@ -1,0 +1,222 @@
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Reflection;
+using Microsoft.Data.Sqlite;
+using VRCGroupTools.Services;
+using VRCGroupTools.ViewModels;
+
+var root = Path.Combine(Path.GetTempPath(), "vrcgt-bulk-sqlite-" + Guid.NewGuid());
+Directory.CreateDirectory(root);
+const string group = "grp_11111111-1111-1111-1111-111111111111";
+const string actor = "usr_11111111-1111-1111-1111-111111111111";
+string User(int n) => $"usr_22222222-2222-2222-2222-{n:000000000000}";
+int passed = 0, failed = 0;
+void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
+async Task Test(string name, Func<Task> run)
+{
+    try { await run(); passed++; Console.WriteLine("PASS " + name); }
+    catch (Exception ex) { failed++; Console.WriteLine("FAIL " + name + ": " + ex); }
+}
+async Task<string> Database(params string[] ids)
+{
+    var path = Path.Combine(root, Guid.NewGuid() + ".db");
+    using var connection = new SqliteConnection("Data Source=" + path); await connection.OpenAsync();
+    using var command = connection.CreateCommand();
+    command.CommandText = "PRAGMA journal_mode=WAL; CREATE TABLE people(user_id TEXT, extra TEXT)"; await command.ExecuteNonQueryAsync();
+    foreach (var id in ids) { command.CommandText = "INSERT INTO people VALUES($id, 'untouched')"; command.Parameters.Clear(); command.Parameters.AddWithValue("$id", id); await command.ExecuteNonQueryAsync(); }
+    return path;
+}
+BulkInvitePacer FastPacer()
+{
+    var now = DateTimeOffset.UtcNow;
+    return new(() => 6, () => now, (wait, token) => { token.ThrowIfCancellationRequested(); now += wait; return Task.CompletedTask; });
+}
+
+await Test("Source discovery and repeated read-only WAL scans include late inserts and deduplicate IDs", async () =>
+{
+    var path = await Database(User(1), User(1).ToUpperInvariant(), "invalid", "", User(2));
+    var source = new SqliteInviteSource(); var schema = await source.InspectAsync(path);
+    Check(schema.Single().Name == "people" && schema[0].Columns.Contains("user_id"), "Schema discovery");
+    Check((await source.ReadAsync(path, "people", "user_id")).Count == 2, "Invalid/duplicate IDs accepted");
+    using var writer = new SqliteConnection("Data Source=" + path); await writer.OpenAsync();
+    using var command = writer.CreateCommand(); command.CommandText = "INSERT INTO people VALUES($id,'untouched')"; command.Parameters.AddWithValue("$id", User(3)); await command.ExecuteNonQueryAsync();
+    Check((await source.ReadAsync(path, "people", "user_id")).Count == 3, "Late insert missed");
+    command.CommandText = "SELECT COUNT(*) FROM people WHERE extra='untouched'"; command.Parameters.Clear();
+    Check(Convert.ToInt32(await command.ExecuteScalarAsync()) == 6, "Source rows modified");
+    try { await source.ReadAsync(path, "people", "missing"); throw new Exception("Missing column silently accepted"); } catch (SqliteException) { }
+    try { await source.ReadAsync(path, "people; DROP TABLE people", "user_id"); throw new Exception("SQL identifier executed"); } catch (SqliteException) { }
+    var missing = Path.Combine(root, "absent.db");
+    try { await source.InspectAsync(missing); throw new Exception("Missing DB accepted"); } catch (FileNotFoundException) { }
+    Check(!File.Exists(missing), "Source recreated");
+});
+
+await Test("WITHOUT ROWID and quoted identifiers work", async () =>
+{
+    var path = await Database();
+    using var db = new SqliteConnection("Data Source=" + path); await db.OpenAsync();
+    using var command = db.CreateCommand(); command.CommandText = "CREATE TABLE \"odd table\"(\"user\"\"id\" TEXT PRIMARY KEY) WITHOUT ROWID; INSERT INTO \"odd table\" VALUES($id)"; command.Parameters.AddWithValue("$id", User(1)); await command.ExecuteNonQueryAsync();
+    Check((await new SqliteInviteSource().ReadAsync(path, "odd table", "user\"id")).Single() == User(1), "Quoted table read failed");
+});
+
+await Test("Timing uses 6–13 seconds plus every applicable milestone, with successful sends only", async () =>
+{
+    var now = DateTimeOffset.UtcNow; var waits = new List<double>(); var random = 6;
+    var pacer = new BulkInvitePacer(() => random, () => now, (wait, token) => { waits.Add(wait.TotalSeconds); now += wait; return Task.CompletedTask; });
+    for (int i = 1; i <= 2350; i++)
+    {
+        await pacer.WaitAsync(CancellationToken.None);
+        var expected = 6 + (i % 23 == 0 ? 130 : 0) + (i % 50 == 0 ? 60 : 0) + (i % 94 == 0 ? 300 : 0);
+        Check(pacer.RecordAttempt(true) == expected, "Wrong pause at " + i);
+    }
+    Check(waits.Contains(136) && waits.Contains(66) && waits.Contains(306) && waits.Contains(196), "Milestone waits missing");
+    Check(BulkInvitePacer.ExtraSeconds(54050) == 490, "Triple milestone does not add");
+    await pacer.WaitAsync(CancellationToken.None); random = 13;
+    Check(pacer.RecordAttempt(false) == 13 && pacer.Sent == 2350, "Failed invite changed milestones");
+});
+
+await Test("Scans enqueue new users while sender is paused; queue stays FIFO with one sender", async () =>
+{
+    var ids = new List<string> { User(1), User(2) }; var sent = new List<string>();
+    var blocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    using var session = new SqliteBulkInviteSession(_ => Task.FromResult(ids.ToList()), () => true,
+        async (id, token) => { sent.Add(id); if (id == User(1)) { entered.TrySetResult(); await blocked.Task.WaitAsync(token); } }, _ => { });
+    await session.ScanAsync(); await entered.Task;
+    ids.Add(User(3)); ids.Add(User(1)); await session.ScanAsync();
+    Check(session.DiscoveredCount == 3 && session.QueueCount == 2 && sent.Count == 1, "Busy sender lost scan or dispatched concurrently");
+    blocked.SetResult(); await session.PendingSend;
+    await session.ScanAsync(); await session.PendingSend;
+    Check(sent.SequenceEqual(new[] { User(1), User(2), User(3) }), "Duplicate or out-of-order invite");
+});
+
+await Test("Automatic poll interval is 60 seconds; stopping cancels pending sender", async () =>
+{
+    int scans = 0; var waits = new List<TimeSpan>(); SqliteBulkInviteSession? session = null;
+    session = new(_ => { scans++; return Task.FromResult(new List<string>()); }, () => true,
+        (_, _) => Task.CompletedTask, _ => { }, (wait, _) => { waits.Add(wait); if (scans == 3) session!.Stop(); return Task.CompletedTask; });
+    using (session) await session.RunAsync();
+    Check(scans == 3 && waits.All(w => w == TimeSpan.FromSeconds(60)), "Wrong scan interval");
+    var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); int completed = 0;
+    using var blocked = new SqliteBulkInviteSession(_ => Task.FromResult(new List<string> { User(1), User(2) }), () => true,
+        async (_, token) => { waiting.SetResult(); await Task.Delay(Timeout.Infinite, token); completed++; }, _ => { });
+    await blocked.ScanAsync(); await waiting.Task; blocked.Stop(); await blocked.PendingSend;
+    Check(completed == 0 && !blocked.IsRunning, "Stop did not cancel wait");
+});
+
+await Test("Source failure and account changes stop monitoring without sending", async () =>
+{
+    var valid = true; int sends = 0;
+    using var session = new SqliteBulkInviteSession(_ => { valid = false; return Task.FromResult(new List<string> { User(1) }); }, () => valid,
+        (_, _) => { sends++; return Task.CompletedTask; }, _ => { });
+    await session.ScanAsync(); Check(sends == 0 && !session.IsRunning, "Stale account sent");
+    using var error = new SqliteBulkInviteSession(_ => throw new IOException("locked/unavailable source"), () => true,
+        (_, _) => { sends++; return Task.CompletedTask; }, _ => { });
+    await error.RunAsync(); Check(!error.IsRunning && sends == 0, "Source failure kept sender active");
+});
+
+await Test("SQLite Bulk Inviter shares real API invite history across tools and restarts", async () =>
+{
+    var ledger = new GroupInviteLedger(Path.Combine(root, Guid.NewGuid() + ".db"));
+    using var http = new HttpClient(new Accept()) { BaseAddress = new("https://offline.invalid/") };
+    var realApi = new VRChatApiService(http, ledger);
+    typeof(VRChatApiService).GetProperty("IsLoggedIn")!.SetValue(realApi, true);
+    typeof(VRChatApiService).GetProperty("CurrentUserId")!.SetValue(realApi, actor);
+    Check(await realApi.SendGroupInviteAsync(group, User(1)), "Other tool send failed");
+    var api = DispatchProxy.Create<IVRChatApiService, FakeApi>(); var fake = (FakeApi)(object)api;
+    fake.Ledger = ledger; fake.Actor = actor;
+    var vm = new BulkInviterViewModel(api, () => group, ledger, FastPacer()) { ConfirmSqlite = _ => true };
+    await vm.LoadDatabaseAsync(await Database(User(1), User(2), User(2)));
+    Check(fake.Sends == 0 && !vm.IsRunning && vm.SelectedColumn == "user_id", "Selection sent or guessed wrong column");
+    fake.AfterSend = () => vm.StopCommand.Execute(null);
+    await vm.StartSqliteCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(10));
+    Check(fake.Sends == 1 && fake.Lookups == 1 && vm.InvitedCount == 1 && vm.SkippedCount == 1, "Shared duplicate protection failed");
+    Check(await ledger.GetStateAsync(group, User(2)) == GroupInviteState.Sent, "Successful send not shared");
+    var restarted = new BulkInviterViewModel(api, () => group, ledger, FastPacer()) { ConfirmBatch = (_, _) => true, UserIdsText = User(2) };
+    await restarted.RunBulkCommand.ExecuteAsync(null);
+    Check(fake.Sends == 1 && restarted.SkippedCount == 1, "Restart resent SQLite invite");
+});
+
+await Test("Declined start, changed account during lookup and rate limit never continue sending", async () =>
+{
+    foreach (var mode in new[] { "decline", "account", "rate" })
+    {
+        var ledger = new GroupInviteLedger(Path.Combine(root, Guid.NewGuid() + ".db"));
+        var api = DispatchProxy.Create<IVRChatApiService, FakeApi>(); var fake = (FakeApi)(object)api; fake.Ledger = ledger; fake.Actor = actor;
+        var vm = new BulkInviterViewModel(api, () => group, ledger, FastPacer()) { ConfirmSqlite = _ => mode != "decline" };
+        await vm.LoadDatabaseAsync(await Database(User(1), User(2)));
+        if (mode == "account") fake.OnLookup = () => fake.Actor = User(99);
+        if (mode == "rate") fake.RateLimit = true;
+        await vm.StartSqliteCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(10));
+        Check(!vm.IsRunning && fake.Sends == (mode == "rate" ? 1 : 0), mode + " leaked sends");
+    }
+});
+
+await Test("Temporary SQLite lock retries on the next scan without duplicating the queue", async () =>
+{
+    var calls = 0; var sends = 0;
+    using var session = new SqliteBulkInviteSession(_ => ++calls == 1 ? throw new SqliteException("busy", 5)
+        : Task.FromResult(new List<string> { User(1) }), () => true,
+        (_, _) => { sends++; return Task.CompletedTask; }, _ => { });
+    await session.ScanAsync(); Check(session.IsRunning && sends == 0, "Busy source stopped monitoring");
+    await session.ScanAsync(); await session.PendingSend; await session.ScanAsync();
+    Check(sends == 1, "Retry lost or duplicated user");
+});
+
+await Test("Compiled Bulk Inviter controls bind and render without network activity", async () =>
+{
+    var ledger = new GroupInviteLedger(Path.Combine(root, Guid.NewGuid() + ".db"));
+    var api = DispatchProxy.Create<IVRChatApiService, FakeApi>(); var fake = (FakeApi)(object)api; fake.Ledger = ledger; fake.Actor = actor;
+    var database = await Database(User(1));
+    var preview = Path.Combine(Directory.GetCurrentDirectory(), "installer", "Output", "bulk-preview.png");
+    Directory.CreateDirectory(Path.GetDirectoryName(preview)!);
+    BulkUiTests.Run(() =>
+    {
+        var vm = new BulkInviterViewModel(api, () => group, ledger, FastPacer()) { DatabasePath = database,
+            StatusText = "Select the user-ID column, then start monitoring.",
+            ScanStatus = "Ready. Existing and newly added users will be checked against shared invite history." };
+        var table = new SqliteInviteTable("people", new[] { "user_id", "extra" });
+        vm.Tables.Add(table); vm.SelectedTable = table;
+        return vm;
+    }, preview);
+    Check(fake.Lookups == 0 && fake.Sends == 0, "Rendering started invitations");
+});
+
+Console.WriteLine($"{passed} passed; {failed} failed. Fixtures: {root}");
+return failed == 0 ? 0 : 1;
+
+public class FakeApi : DispatchProxy
+{
+    public GroupInviteLedger Ledger = null!;
+    public string Actor = "";
+    public int Sends, Lookups;
+    public Action? AfterSend, OnLookup;
+    public bool RateLimit;
+    protected override object? Invoke(MethodInfo? method, object?[]? args) => method!.Name switch
+    {
+        "get_IsLoggedIn" => true,
+        "get_CurrentUserId" => Actor,
+        "get_InvitationSession" => 1L,
+        "GetExactUserIdentityAsync" => Lookup((string)args![0]!),
+        "CheckAutomaticMembershipAsync" => Task.FromResult(GroupMembershipState.CachedNonMember),
+        "SendAutomaticGroupInviteAsync" => Send((string)args![0]!, (string)args[1]!, (Func<bool>)args[2]!),
+        _ => throw new Exception("Unexpected API call " + method.Name)
+    };
+    private Task<UserDetails?> Lookup(string id)
+    {
+        Lookups++; OnLookup?.Invoke(); return Task.FromResult<UserDetails?>(new UserDetails { UserId = id, DisplayName = "Offline", IsAgeVerified = true });
+    }
+    private async Task<bool> Send(string group, string id, Func<bool> guard)
+    {
+        if (!guard()) throw new Exception("Invalid context dispatched");
+        Sends++;
+        if (RateLimit) throw new GroupInviteSuppressedException(GroupInviteState.NotSent) { RateLimited = true };
+        if (!await Ledger.TryClaimAutomaticAsync(group, id)) throw new GroupInviteSuppressedException(await Ledger.GetStateAsync(group, id));
+        await Ledger.CompleteAsync(group, id, GroupInviteState.Sent); AfterSend?.Invoke(); return true;
+    }
+}
+sealed class Accept : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    { if (request.RequestUri!.Host != "offline.invalid") throw new Exception("Live request"); return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)); }
+}

@@ -435,9 +435,12 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    partial void OnGroupIdChanged(string value) => InviterHubVM?.BulkInviterVM?.StopCommand.Execute(null);
+
     [RelayCommand]
     private async Task LogoutAsync()
     {
+        InviterHubVM?.BulkInviterVM?.StopCommand.Execute(null);
         DiscordSettingsVM?.OpenInstances.PauseCommand.Execute(null);
         CalendarEventVM?.PauseDraftChecksCommand.Execute(null);
         InstanceInviterVM?.Dispose();

@@ -24,7 +24,8 @@ namespace VRCGroupTools.ViewModels;
 public partial class BulkInviterViewModel : ObservableObject
 {
     private readonly IVRChatApiService _apiService;
-    private readonly MainViewModel _mainViewModel;
+    private readonly Func<string?> _group;
+    private readonly GroupInviteLedger _ledger;
 
     [ObservableProperty] private string _userIdsText = string.Empty;
 
@@ -46,14 +47,15 @@ public partial class BulkInviterViewModel : ObservableObject
 
     public ObservableCollection<BulkInviteResult> Results { get; } = new();
 
-    public BulkInviterViewModel()
-    {
-        _apiService = App.Services.GetRequiredService<IVRChatApiService>();
-        _mainViewModel = App.Services.GetRequiredService<MainViewModel>();
-    }
+    public BulkInviterViewModel() : this(App.Services.GetRequiredService<IVRChatApiService>(),
+        () => App.Services.GetRequiredService<MainViewModel>().GroupId, new GroupInviteLedger()) { }
+
+    public BulkInviterViewModel(IVRChatApiService api, Func<string?> group, GroupInviteLedger ledger,
+        BulkInvitePacer? pacer = null)
+    { _apiService = api; _group = group; _ledger = ledger; _pacer = pacer ?? new(); }
 
     /// <summary>Open a text file of VRChat user IDs (one per line, or CSV) and load it into the list.</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanChangeSource))]
     private void LoadFromFile()
     {
         var dlg = new Microsoft.Win32.OpenFileDialog
@@ -79,139 +81,29 @@ public partial class BulkInviterViewModel : ObservableObject
     /// <summary>Live count of distinct IDs parsed from the text box.</summary>
     public int ParsedIdCount => ParseUserIds().Count;
 
-    private bool CanRun() => !IsRunning && !string.IsNullOrWhiteSpace(UserIdsText);
+    private bool CanRun() => !IsRunning && !IsLoadingSource && !string.IsNullOrWhiteSpace(UserIdsText);
 
     [RelayCommand(CanExecute = nameof(CanRun))]
     private async Task RunBulkAsync()
     {
-        var groupId = _mainViewModel.GroupId;
-        if (string.IsNullOrWhiteSpace(groupId))
-        {
-            StatusText = "Set a Group ID first.";
-            SummaryText = string.Empty;
-            return;
-        }
-
-        var userIds = ParseUserIds();
-        if (userIds.Count == 0)
-        {
-            StatusText = "No user IDs found. Paste one user ID per line.";
-            SummaryText = string.Empty;
-            return;
-        }
-
-        if (!GroupInvitePresentation.Confirm(groupId, userIds)) { StatusText = "Cancelled"; return; }
-        IsRunning = true;
-        Results.Clear();
-        InvitedCount = 0;
-        SkippedCount = 0;
-        FailedCount = 0;
-        TotalCount = userIds.Count;
-        SummaryText = string.Empty;
-        StatusText = $"Loaded {userIds.Count} user ID(s). Starting...";
-
+        var context = ReadContext();
+        var ids = ParseUserIds();
+        if (context == null) { StatusText = "Log in and select a group first."; return; }
+        if (ids.Count == 0) { StatusText = "Enter at least one user ID."; return; }
+        if (!ConfirmBatch(context.GroupId, ids)) { StatusText = "Cancelled."; return; }
+        if (ReadContext() != context) { StatusText = "Account/group changed."; return; }
+        BeginRun(); TotalCount = ids.Count;
         try
         {
-            var ledger = new GroupInviteLedger();
-            var priorInvites = (await ledger.ReadAsync(groupId)).ToDictionary(r => r.UserId, r => r.State, StringComparer.Ordinal);
-
-            foreach (var userId in userIds)
+            foreach (var id in ids)
             {
-                var result = new BulkInviteResult { UserId = userId };
-
-                try
-                {
-                    if (_mainViewModel.GroupId != groupId) { StatusText = "Group changed; remaining recipients not sent."; break; }
-                    if (priorInvites.TryGetValue(userId, out var prior) && prior is GroupInviteState.Sent or GroupInviteState.InFlight or GroupInviteState.Unknown)
-                    {
-                        MarkSkipped(result, $"Local history: {prior}. No HTTP sent. Pending/unknown must be checked in VRChat.");
-                        Results.Add(result);
-                        continue;
-                    }
-                    var profile = await _apiService.GetUserAsync(userId);
-                    if (profile == null)
-                    {
-                        result.Outcome = "Failed";
-                        result.Detail = "Could not fetch profile (invalid or deleted ID).";
-                        FailedCount++;
-                        Results.Add(result);
-                        await Task.Delay(300);
-                        continue;
-                    }
-
-                    result.DisplayName = profile.DisplayName;
-                    result.ProfilePicUrl = profile.ProfilePicUrl;
-                    var trustLevel = GetTrustLevel(profile.Tags);
-                    result.TrustLevel = trustLevel;
-                    result.IsAgeVerified = profile.IsAgeVerified;
-
-                    // ---- Skip checks (order matters; first match wins) ----
-
-
-                    if (Only18Plus && !profile.IsAgeVerified)
-                    {
-                        MarkSkipped(result, "Not 18+ verified.");
-                        Results.Add(result);
-                        await Task.Delay(150);
-                        continue;
-                    }
-
-                    if (SkipNewUsers && trustLevel == "New User")
-                    {
-                        MarkSkipped(result, "New user (trust: basic).");
-                        Results.Add(result);
-                        await Task.Delay(150);
-                        continue;
-                    }
-
-                    if (SkipUsers && trustLevel == "User")
-                    {
-                        MarkSkipped(result, "User (trust: known).");
-                        Results.Add(result);
-                        await Task.Delay(150);
-                        continue;
-                    }
-
-                    if (SkipKnown && trustLevel == "Known User")
-                    {
-                        MarkSkipped(result, "Known user (trust: trusted).");
-                        Results.Add(result);
-                        await Task.Delay(150);
-                        continue;
-                    }
-
-                    // ---- Send the invite ----
-                    StatusText = $"Inviting {profile.DisplayName} ({userId})...";
-                    var outcome = await _apiService.SendTrackedAsync(groupId, userId, () => _mainViewModel.GroupId == groupId);
-                    result.InviteSuccessful = outcome.Sent;
-                    result.Outcome = outcome.Sent ? "Sent" : outcome.State.ToString();
-                    result.Detail = outcome.Message;
-                    if (outcome.Sent) InvitedCount++;
-                    else if (outcome.State == GroupInviteState.Failed) FailedCount++;
-                    else SkippedCount++;
-                }
-                catch (Exception ex)
-                {
-                    result.Outcome = "Failed";
-                    result.Detail = $"Error: {ex.Message}";
-                    FailedCount++;
-                }
-
-                Results.Add(result);
-                // Small delay to avoid VRChat rate limiting.
-                await Task.Delay(500);
+                if (!ContextValid(context)) break;
+                await ProcessRecipientAsync(id, context, false, _runCancel!.Token);
             }
         }
-        catch (Exception ex)
-        {
-            StatusText = $"Error during bulk invite: {ex.Message}";
-        }
-        finally
-        {
-            IsRunning = false;
-            SummaryText = $"Done. Invited {InvitedCount}, skipped {SkippedCount}, failed {FailedCount} (of {TotalCount}).";
-            StatusText = SummaryText;
-        }
+        catch (OperationCanceledException) { StatusText = "Stopped."; }
+        catch (Exception ex) { StatusText = $"Bulk invite stopped: {ex.Message}"; }
+        finally { EndRun(); }
     }
 
     private void MarkSkipped(BulkInviteResult result, string reason)
@@ -228,7 +120,7 @@ public partial class BulkInviterViewModel : ObservableObject
 
         return UserIdsText
             .Split(new[] { '\n', '\r', ',', ';', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(s => s.Trim())
+            .Select(s => s.Trim().ToLowerInvariant())
             .Where(s => s.Length > 0)
             .Distinct(StringComparer.Ordinal)
             .ToList();
@@ -258,8 +150,14 @@ public partial class BulkInviterViewModel : ObservableObject
         return "Visitor";
     }
 
-    partial void OnIsRunningChanged(bool value) => CommandManager.InvalidateRequerySuggested();
-    partial void OnUserIdsTextChanged(string value) => CommandManager.InvalidateRequerySuggested();
+    partial void OnIsRunningChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanEditSource));
+        RunBulkCommand.NotifyCanExecuteChanged(); StartSqliteCommand.NotifyCanExecuteChanged();
+        LoadFromFileCommand.NotifyCanExecuteChanged(); SelectDatabaseCommand.NotifyCanExecuteChanged();
+    }
+    partial void OnUserIdsTextChanged(string value)
+    { OnPropertyChanged(nameof(ParsedIdCount)); RunBulkCommand.NotifyCanExecuteChanged(); }
 }
 
 /// <summary>Per-user outcome row for the bulk invite results grid.</summary>
