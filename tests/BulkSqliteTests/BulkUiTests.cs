@@ -16,9 +16,7 @@ static class BulkUiTests
             try
             {
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                app.Resources.MergedDictionaries.Add(new MaterialDesignThemes.Wpf.BundledTheme { BaseTheme = MaterialDesignThemes.Wpf.BaseTheme.Dark,
-                    PrimaryColor = MaterialDesignColors.PrimaryColor.DeepPurple, SecondaryColor = MaterialDesignColors.SecondaryColor.Teal });
-                app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign3.Defaults.xaml") });
+                app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/VRCGroupTools;component/Themes/ApplicationResources.xaml") });
                 var vm = create();
                 var view = new BulkInviterView { DataContext = vm, Width = 1000, Height = 760, Background = new SolidColorBrush(Color.FromRgb(18, 18, 18)) };
                 var tabs = Descendants(view).OfType<TabControl>().Single(); tabs.SelectedIndex = 1;

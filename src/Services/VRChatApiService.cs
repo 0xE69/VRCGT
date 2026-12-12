@@ -63,6 +63,7 @@ public interface IVRChatApiService
     Task<bool> BanGroupMemberAsync(string groupId, string userId, string? reason = null, string? description = null);
     Task<bool> WarnUserAsync(string groupId, string userId, string reason, string? description = null);
     Task<bool> UnbanGroupMemberAsync(string groupId, string oderId);
+    // Failed HTTP requests and invalid response envelopes throw AuditLogFetchException.
     Task<JsonElement?> GetGroupAuditLogsAsync(string groupId, int count = 100, int offset = 0);
     Task<List<GroupInfo>> GetMyManageableGroupsAsync();
     Task<string?> UploadImageAsync(string filePath);
@@ -1502,6 +1503,8 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         }
     }
 
+    private DateTimeOffset _auditRetryAfterUtc;
+
     public async Task<JsonElement?> GetGroupAuditLogsAsync(string groupId, int count = 100, int offset = 0)
     {
         try
@@ -1509,25 +1512,42 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             Console.WriteLine($"[AUDIT-API] ========== FETCHING AUDIT LOGS ==========");
             Console.WriteLine($"[AUDIT-API] Group: {groupId}");
             Console.WriteLine($"[AUDIT-API] Count: {count}, Offset: {offset}");
+            if (_auditRetryAfterUtc > DateTimeOffset.UtcNow)
+                throw new AuditLogFetchException($"VRChat requested a pause; audit requests resume after {_auditRetryAfterUtc:u}.");
             
             await RateLimitAsync();
             var url = $"groups/{groupId}/auditLogs?apiKey={ApiKey}&n={count}&offset={offset}";
-            Console.WriteLine($"[AUDIT-API] Request URL: {url}");
+            Console.WriteLine($"[AUDIT-API] Request: groups/{groupId}/auditLogs?n={count}&offset={offset}");
             
-            var response = await _httpClient.GetAsync(url);
+            using var response = await _httpClient.GetAsync(url);
             Console.WriteLine($"[AUDIT-API] Response Status: {response.StatusCode}");
             
             if (!response.IsSuccessStatusCode)
             {
-                var errorContent = await response.Content.ReadAsStringAsync();
-                Console.WriteLine($"[AUDIT-API] Error response: {errorContent}");
-                return null;
+                var retry = response.Headers.RetryAfter;
+                if (response.StatusCode == HttpStatusCode.TooManyRequests || retry != null)
+                {
+                    var now = DateTimeOffset.UtcNow;
+                    var deadline = retry?.Date ?? now.Add(retry?.Delta ?? TimeSpan.FromSeconds(60));
+                    _auditRetryAfterUtc = deadline > now ? deadline : now.AddSeconds(60);
+                }
+                var reason = response.StatusCode switch
+                {
+                    HttpStatusCode.Unauthorized => "VRChat session expired or is not authorized. Sign in again.",
+                    HttpStatusCode.Forbidden => "VRChat denied access to this group's audit logs. Check audit permissions.",
+                    HttpStatusCode.TooManyRequests => $"VRChat rate limited audit requests. Retry after {_auditRetryAfterUtc:u}.",
+                    _ => $"VRChat audit request failed (HTTP {(int)response.StatusCode} {response.StatusCode})."
+                };
+                throw new AuditLogFetchException(reason);
             }
             
             var content = await response.Content.ReadAsStringAsync();
             Console.WriteLine($"[AUDIT-API] Response length: {content.Length} chars");
             
             var json = System.Text.Json.JsonSerializer.Deserialize<JsonElement>(content);
+            if (json.ValueKind != JsonValueKind.Object || !json.TryGetProperty("results", out var entries)
+                || entries.ValueKind != JsonValueKind.Array)
+                throw new AuditLogFetchException("VRChat returned an invalid audit response (expected a results array).");
             
             // Log summary of results
             if (json.TryGetProperty("results", out var results))
@@ -1554,9 +1574,17 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[AUDIT-API] EXCEPTION: {ex.Message}");
-            Console.WriteLine($"[AUDIT-API] Stack: {ex.StackTrace}");
-            return null;
+            // Include inner transport exceptions in diagnostics instead of losing the cause.
+            Console.WriteLine($"[AUDIT-API] Audit request failed: {ex}");
+            if (ex is AuditLogFetchException) throw;
+            var message = ex switch
+            {
+                OperationCanceledException => "The VRChat audit request timed out.",
+                HttpRequestException => "Could not connect to VRChat to check audit logs.",
+                System.Text.Json.JsonException => "VRChat returned unreadable audit data.",
+                _ => "The VRChat audit request could not be completed. See the application log for details."
+            };
+            throw new AuditLogFetchException(message, ex);
         }
     }
 

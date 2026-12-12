@@ -1,0 +1,7 @@
+# Index source, not generated builds or disposable test fixtures.
+bin/
+obj/
+installer/Output/
+fixtures-*/
+*_wpftmp.csproj
+*.log

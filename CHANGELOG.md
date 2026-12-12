@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0] - 2026-12-12
+
+- Redesigned every workspace section and dialog with a shared slate/violet visual system, grouped navigation, clear action hierarchy, readable tables, native vector icons and responsive scrolling. Added a community overview, compact Inviter Hub mode navigation, clearer instance/event workflows and persistent settings save actions.
+- Light/dark mode and primary/secondary color choices now apply across the application. Added high-resolution offline screen renders, navigation/zoom checks and contracts protecting existing commands, controls and handlers.
+- Audit transport, timeout, authentication, permission and rate-limit failures now display an error instead of a false “No new logs” success. Cached history is preserved, Retry-After is honored, and later polling can recover.
+- Main login now explains email/authenticator/recovery verification correctly, offers supported verification methods and accepts recovery codes without a six-digit restriction. Corrected backup/join-request button state bindings, settings links and update-dialog clipping.
+- Existing shared invite history, SQLite scans, separate account timing, confirmation flows and rate-limit stops are retained. App, assembly, file, installer and update artifacts are synchronized at 1.2.0.
+
 ## [1.1.42] - 2026-12-12
 
 - Each Bulk Inviter account independently picks a random 19–33-second interval between invitations. Additional pauses occur after independently selected counts: 21–33 successful invites add 30–50 seconds, 73–102 add 50–160 seconds, and 150–192 add 200–260 seconds. All ranges include both endpoints.

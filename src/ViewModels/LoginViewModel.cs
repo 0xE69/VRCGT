@@ -42,7 +42,15 @@ public partial class LoginViewModel : ObservableObject
     private bool _showPassword;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TwoFactorPrompt))]
     private string _selectedAuthType = "totp";
+
+    public string TwoFactorPrompt => TwoFactorMethods.Normalize(SelectedAuthType) switch
+    {
+        "emailotp" => "Enter the verification code VRChat emailed to your account.",
+        "otp" => "Enter an unused recovery code from your VRChat account.",
+        _ => "Enter the six-digit code from your authenticator app."
+    };
 
     [ObservableProperty]
     private List<string> _availableAuthTypes = new() { "totp" };
@@ -181,7 +189,7 @@ public partial class LoginViewModel : ObservableObject
             return;
         }
 
-        if (TwoFactorCode.Length != 6 || !TwoFactorCode.All(char.IsDigit))
+        if (TwoFactorMethods.Normalize(SelectedAuthType) != "otp" && (TwoFactorCode.Length != 6 || !TwoFactorCode.All(char.IsDigit)))
         {
             SetStatus("Code must be 6 digits", "Red");
             return;

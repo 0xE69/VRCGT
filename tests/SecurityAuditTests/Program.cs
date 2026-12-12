@@ -137,6 +137,8 @@ await Test("Group change during API fetch discards response without enforcement"
     using var db = f.Context(); Check(await db.SecurityActions.CountAsync() == 0, "Stale group response enforced");
 });
 
+foreach (var (name, test) in AuditFetchTests.All(root)) await Test(name, test);
+
 Console.WriteLine($"{passed} passed; {failures} failed. Isolated fixtures: {root}");
 return failures == 0 ? 0 : 1;
 
@@ -166,7 +168,7 @@ public sealed class Fixture
     }
     private T Proxy<T>() where T : class { var p = DispatchProxy.Create<T, Stub>(); ((Stub)(object)p).State = this; return p; }
     public SecurityMonitorService Monitor() => new(Proxy<ICacheService>(), Proxy<ISettingsService>(), Proxy<IVRChatApiService>(), Proxy<IDiscordWebhookService>(), Context);
-    public AuditLogService Audit() => new(Proxy<IVRChatApiService>(), Proxy<ICacheService>(), Proxy<IDiscordWebhookService>(), Proxy<ISettingsService>(), Monitor());
+    public AuditLogService Audit(IVRChatApiService? api = null) => new(api ?? Proxy<IVRChatApiService>(), Proxy<ICacheService>(), Proxy<IDiscordWebhookService>(), Proxy<ISettingsService>(), Monitor());
 }
 
 public class Stub : DispatchProxy

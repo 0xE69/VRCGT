@@ -96,10 +96,10 @@ public class AuditLogService : IAuditLogService, IDisposable
 
         // Do an initial poll
         Console.WriteLine("[AUDIT-SVC] Starting initial poll...");
+        StatusChanged?.Invoke(this, $"▶ Polling active - auto-checking every {_settingsService.Settings.AuditLogPollingIntervalSeconds}s | Total: {_totalLogCount} logs");
         await PollForNewLogsAsync();
         
         Console.WriteLine($"[AUDIT-SVC] Polling timer started ({_settingsService.Settings.AuditLogPollingIntervalSeconds} second interval)");
-        StatusChanged?.Invoke(this, $"▶ Polling active - auto-checking every {_settingsService.Settings.AuditLogPollingIntervalSeconds}s | Total: {_totalLogCount} logs");
     }
 
     public void StopPolling()
@@ -200,7 +200,7 @@ public class AuditLogService : IAuditLogService, IDisposable
             }
             else
             {
-                Console.WriteLine("[AUDIT-SVC] API returned 0 logs (may be rate limited or no new logs)");
+                Console.WriteLine("[AUDIT-SVC] Audit check succeeded with an empty results array");
                 StatusChanged?.Invoke(this, $"✓ No new logs from API | Total: {_totalLogCount} logs");
             }
         }
@@ -208,7 +208,9 @@ public class AuditLogService : IAuditLogService, IDisposable
         {
             Console.WriteLine($"[AUDIT-SVC] ERROR polling: {ex.Message}");
             Console.WriteLine($"[AUDIT-SVC] Stack trace: {ex.StackTrace}");
-            StatusChanged?.Invoke(this, $"✗ Polling error: {ex.Message}");
+            if (groupId == _currentGroupId)
+                StatusChanged?.Invoke(this, $"✗ Audit check failed: {ex.Message} Cached logs retained ({_totalLogCount})."
+                    + (_isPolling ? " Will check again on a scheduled poll." : ""));
         }
         finally
         {
@@ -246,7 +248,22 @@ public class AuditLogService : IAuditLogService, IDisposable
                 TotalLogsFetched = allNewLogs.Count 
             });
             
-            var logs = await FetchLogsFromApiAsync(groupId, pageSize, page * pageSize);
+            List<AuditLogEntry> logs;
+            try
+            {
+                logs = await FetchLogsFromApiAsync(groupId, pageSize, page * pageSize);
+            }
+            catch (Exception ex)
+            {
+                if (groupId == _currentGroupId)
+                {
+                    _totalLogCount = await _cacheService.GetAuditLogCountAsync(groupId);
+                    NewLogsReceived?.Invoke(this, await _cacheService.LoadAuditLogsAsync(groupId));
+                    StatusChanged?.Invoke(this, $"✗ History fetch interrupted: {ex.Message} Saved pages retained; total {_totalLogCount} logs.");
+                }
+                throw;
+            }
+            if (groupId != _currentGroupId) return allNewLogs;
             Console.WriteLine($"[AUDIT-SVC] Page {page + 1} returned {logs.Count} entries");
             
             if (logs.Count == 0)
@@ -296,37 +313,20 @@ public class AuditLogService : IAuditLogService, IDisposable
     private async Task<List<AuditLogEntry>> FetchLogsFromApiAsync(string groupId, int count = 100, int offset = 0)
     {
         var logs = new List<AuditLogEntry>();
-        
-        try
-        {
-            Console.WriteLine($"[AUDIT-SVC] API Request: GetGroupAuditLogsAsync(group={groupId}, count={count}, offset={offset})");
-            var response = await _apiService.GetGroupAuditLogsAsync(groupId, count, offset);
-            
-            if (groupId != _currentGroupId) return logs;
-            if (response.HasValue && response.Value.TryGetProperty("results", out var results))
-            {
-                var resultCount = 0;
-                foreach (var entry in results.EnumerateArray())
-                {
-                    var log = ParseAuditLogEntry(entry, groupId);
-                    if (log != null)
-                    {
-                        logs.Add(log);
-                        resultCount++;
-                    }
-                }
-                Console.WriteLine($"[AUDIT-SVC] API Response: Parsed {resultCount} log entries");
-            }
-            else
-            {
-                Console.WriteLine($"[AUDIT-SVC] API Response: No 'results' property or empty response");
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[AUDIT-SVC] API ERROR: {ex.Message}");
-        }
+        Console.WriteLine($"[AUDIT-SVC] API Request: GetGroupAuditLogsAsync(group={groupId}, count={count}, offset={offset})");
+        var response = await _apiService.GetGroupAuditLogsAsync(groupId, count, offset);
+        if (groupId != _currentGroupId) return logs;
+        if (!response.HasValue || response.Value.ValueKind != JsonValueKind.Object
+            || !response.Value.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
+            throw new AuditLogFetchException("No valid audit response was received from VRChat.");
 
+        foreach (var entry in results.EnumerateArray())
+        {
+            var log = ParseAuditLogEntry(entry, groupId);
+            if (log == null) throw new AuditLogFetchException("VRChat returned an invalid audit entry; this page was not saved.");
+            logs.Add(log);
+        }
+        Console.WriteLine($"[AUDIT-SVC] API Response: Parsed {logs.Count} log entries");
         return logs;
     }
 

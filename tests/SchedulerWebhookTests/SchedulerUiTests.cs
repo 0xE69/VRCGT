@@ -13,8 +13,7 @@ static class SchedulerUiTests
      ISettingsService settings, OpenInstanceAnnouncementService service, string group)
  {
     var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-    app.Resources.MergedDictionaries.Add(new MaterialDesignThemes.Wpf.BundledTheme { BaseTheme = MaterialDesignThemes.Wpf.BaseTheme.Dark, PrimaryColor = MaterialDesignColors.PrimaryColor.DeepPurple, SecondaryColor = MaterialDesignColors.SecondaryColor.Teal });
-    app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign3.Defaults.xaml") });
+    app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/VRCGroupTools;component/Themes/ApplicationResources.xaml") });
     app.Resources["BooleanToVisibilityConverter"] = new VRCGroupTools.Converters.BoolToVisibilityConverter();
     app.Resources["StringMatchToVisibility"] = new VRCGroupTools.Converters.StringMatchToVisibilityConverter();
     app.Resources["InverseBooleanConverter"] = new VRCGroupTools.Converters.InverseBooleanConverter();

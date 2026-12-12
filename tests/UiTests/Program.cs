@@ -1,0 +1,247 @@
+using System.Collections;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using System.Xml.Linq;
+using VRCGroupTools;
+using VRCGroupTools.Services;
+using VRCGroupTools.ViewModels;
+using VRCGroupTools.Views;
+
+internal static class Program
+{
+    private static readonly List<string> RenderedPaths = new();
+    [STAThread]
+    static int Main(string[] args)
+    {
+        var output = Path.GetFullPath(args.FirstOrDefault() ?? "installer/Output/ui-review"); Directory.CreateDirectory(output);
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/VRCGroupTools;component/Themes/ApplicationResources.xaml") });
+        using var services = new PreviewServices(); typeof(App).GetProperty("Services")!.SetValue(null, services);
+        var errors = new BindingErrors(); PresentationTraceSources.DataBindingSource.Listeners.Add(errors);
+        PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
+        var results = new List<object>(); var failed = 0;
+        try { VerifyContracts(); Console.WriteLine("PASS retained command, event and named-control contracts"); }
+        catch (Exception ex) { failed++; Console.WriteLine("FAIL " + ex.Message); }
+        var assembly = typeof(App).Assembly;
+        var main = (MainViewModel)services.GetService(typeof(MainViewModel))!; main.Initialize();
+        foreach (var type in assembly.GetTypes().Where(t => t.Namespace == "VRCGroupTools.Views" && typeof(UserControl).IsAssignableFrom(t)).OrderBy(t => t.Name))
+        {
+            try
+            {
+                var view = (UserControl)Activator.CreateInstance(type)!;
+                var modelName = type.Name switch { "MembersListView" => "MembersListViewModel", "ModerationDialogView" => "ModerationDialogViewModel", _ => type.Name + "Model" };
+                var modelType = assembly.GetType("VRCGroupTools.ViewModels." + modelName);
+                if (modelType != null) view.DataContext = services.GetService(modelType);
+                FixtureData.Populate(view.DataContext);
+                foreach (var (width, height, label) in new[] { (1160, 810, "wide"), (850, 660, "compact"), (1160, 810, "light") })
+                {
+                    errors.Messages.Clear(); WorkspaceTheme.Apply(label == "light" ? "Light" : "Dark");
+                    var host = new UserControl { DataContext = main.InviterHubVM, Content = view };
+                    var frame = new Border { Padding = new Thickness(22), Background = (Brush)app.FindResource("VrcCanvas"), Child = host };
+                    Render(frame, width, height, Path.Combine(output, type.Name + "-" + label + ".png"));
+                    results.Add(new { view = type.Name, size = label, bindingErrors = errors.Messages.Distinct().ToArray() });
+                    if (errors.Messages.Count > 0) { failed++; Console.WriteLine("FAIL bindings " + type.Name + ": " + string.Join("\n", errors.Messages)); }
+                    frame.Child = null; host.Content = null;
+                }
+                VerifyInteractiveStates(view);
+                view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+                Console.WriteLine("RENDER " + type.Name);
+            }
+            catch (Exception ex) { failed++; Console.WriteLine("FAIL " + type.Name + ": " + ex); }
+        }
+        try
+        {
+            var shell = new MainWindow(); var panel = (FrameworkElement)shell.Content;
+            Pump(); FixtureData.Populate(main.GroupInfoVM);
+            foreach (var theme in new[] { "Dark", "Light" })
+            {
+                WorkspaceTheme.Apply(theme); main.CurrentModule = "GroupInfo";
+                Render(panel, 1480, 920, Path.Combine(output, "MainWindow-" + theme + ".png"));
+            }
+            WorkspaceTheme.Apply("Dark"); main.AppSettingsVM.UiZoom = 1.25;
+            Render(panel, 1100, 740, Path.Combine(output, "MainWindow-compact-125.png"));
+            main.AppSettingsVM.UiZoom = 1;
+            foreach (var module in new[] { "GroupInfo", "GroupPosts", "GroupJoinRequests", "Members", "UserSearch", "Bans", "MemberBackup", "InviterHub", "BadgeScanner", "CalendarEvents", "InstanceCreator", "AuditLogs", "Discord", "Security", "AutoCloser", "KillSwitch", "AppSettings" })
+            {
+                errors.Messages.Clear(); main.SelectModuleCommand.Execute(module); Pump();
+                Render(panel, 1480, 920, Path.Combine(output, "Workspace-" + module + ".png"));
+                if (main.CurrentModule != module || errors.Messages.Count > 0) throw new Exception("Navigation/binding failure: " + module + " " + string.Join("\n", errors.Messages));
+            }
+            main.CurrentModule = "InviterHub";
+            foreach (var mode in new[] { "GroupInviter", "InstanceInviter", "FriendInviter", "GameLog", "BulkInviter" })
+            {
+                main.InviterHubVM!.SelectModeCommand.Execute(mode); Pump();
+                Render(panel, 1480, 920, Path.Combine(output, "Hub-" + mode + ".png"));
+            }
+            Console.WriteLine("PASS five Inviter Hub modes");
+            var bulkView = Descendants(panel).OfType<BulkInviterView>().Single();
+            Descendants(bulkView).OfType<Expander>().Single().IsExpanded = true;
+            Descendants(bulkView).OfType<TabControl>().Single().SelectedIndex = 1;
+            Render(panel, 1100, 740, Path.Combine(output, "Hub-SQLite-expanded-compact.png"));
+            var start = Descendants(bulkView).OfType<Button>().Single(b => b.Command == main.InviterHubVM!.BulkInviterVM!.StartSqliteCommand);
+            start.BringIntoView(); Pump();
+            Render(panel, 1100, 740, Path.Combine(output, "Hub-SQLite-start-visible.png"));
+            var startBounds = start.TransformToAncestor(panel).TransformBounds(new Rect(start.RenderSize));
+            if (startBounds.Bottom > 740 || startBounds.Top < 0 || startBounds.Right > 1100 || startBounds.Width < 100)
+                throw new Exception("Expanded SQLite start control is not reachable in the compact workspace");
+            Console.WriteLine("PASS expanded SQLite start remains reachable in compact workspace");
+            Console.WriteLine("PASS 17 workspace navigation routes and compact 125% zoom render");
+            shell.Close(); Console.WriteLine("RENDER MainWindow");
+        }
+        catch (Exception ex) { failed++; Console.WriteLine("FAIL MainWindow: " + ex); }
+        WorkspaceTheme.Apply("Dark");
+        var dialogs = new (string, Func<Window>)[]
+        {
+            ("LoginWindow", () => new LoginWindow(false)),
+            ("LoginWindow-email", () => { var window = new LoginWindow(false); var vm = (LoginViewModel)window.DataContext; vm.AvailableAuthTypes = ["emailotp", "totp", "otp"]; vm.SelectedAuthType = "emailotp"; vm.ShowTwoFactor = true; return window; }),
+            ("BulkAccountLoginWindow", () => new BulkAccountLoginWindow((IVRChatApiService)services.GetService(typeof(IVRChatApiService))!)),
+            ("UpdatePromptWindow", () => new UpdatePromptWindow { CurrentVersion = "1.1.42", LatestVersion = "1.2.0" }),
+            ("UpdateProgressWindow", () => { var window = new UpdateProgressWindow(new CancellationTokenSource()); window.Report(new UpdateProgress("Downloading update", 40 * 1048576L, 70 * 1048576L)); return window; }),
+            ("UserProfileWindow", () => new UserProfileWindow(new UserProfileViewModel(new UserDetails { UserId = "usr_22222222-2222-2222-2222-000000000001", DisplayName = "Morgan", Bio = "World explorer. Community host. Always up for an adventure.", IsAgeVerified = true }))),
+            ("PublicationApprovalWindow", () => new PublicationApprovalWindow("Account: Alex\nGroup: Aurora Collective\nAction: Publish one group post\nAudience: Group members\nNotification: Off\n\nFriday world discovery\nJoin us for a community meetup and discover a new favorite world together.")),
+            ("HistoryInviteConfirmation", () => { var window = new HistoryInviteConfirmation(); ((TextBox)window.FindName("ReviewText")).Text = "Send 4 group invitations?\n\nGroup: Aurora Collective\nActing account: Alex\n\nMorgan\nSkyler\nNova\nRowan\n\nPreviously invited users will be skipped."; ((Button)window.FindName("ConfirmButton")).Content = "Send 4 invitations"; return window; }),
+            ("ModerationDialogView", () => new ModerationDialogView { DataContext = new ModerationDialogViewModel((IModerationService)services.GetService(typeof(IModerationService))!, services.Groups[0].GroupId, "warning", "usr_22222222-2222-2222-2222-000000000001", "Morgan", "preview-actor", "Alex") })
+        };
+        foreach (var (name, create) in dialogs)
+        {
+            try
+            {
+                errors.Messages.Clear(); var window = create(); Pump(); var content = (FrameworkElement)window.Content;
+                // Detaching a Window's content removes inherited DataContext. Preserve it
+                // so the preview exercises the same bindings as the displayed dialog.
+                content.DataContext = window.DataContext;
+                window.Content = null;
+                var frame = new Border { Background = (Brush)app.FindResource("VrcCanvas"), Child = content };
+                TextElement.SetForeground(frame, (Brush)app.FindResource("VrcText"));
+                var width = (int)(double.IsNaN(window.Width) ? 600 : window.Width);
+                frame.Measure(new Size(width, double.PositiveInfinity));
+                var height = (int)(double.IsNaN(window.Height) ? Math.Ceiling(frame.DesiredSize.Height) : window.Height);
+                Render(frame, width, height, Path.Combine(output, name + ".png"));
+                results.Add(new { view = name, size = "dialog", bindingErrors = errors.Messages.Distinct().ToArray() });
+                if (errors.Messages.Count > 0) { failed++; Console.WriteLine("FAIL bindings " + name + ": " + string.Join("\n", errors.Messages)); }
+                frame.Child = null; window.Close(); Console.WriteLine("RENDER " + name);
+            }
+            catch (Exception ex) { failed++; Console.WriteLine("FAIL " + name + ": " + ex); }
+        }
+        File.WriteAllText(Path.Combine(output, "review.json"), JsonSerializer.Serialize(results, new JsonSerializerOptions { WriteIndented = true }));
+        var files = RenderedPaths.Select(Path.GetFileName).Order().ToArray();
+        File.WriteAllText(Path.Combine(output, "index.html"), "<!doctype html><meta charset='utf-8'><title>VRCGT interface review</title><style>body{background:#10141e;color:#f1f5fc;font:14px Segoe UI;margin:32px}section{margin-bottom:36px}img{max-width:100%;border:1px solid #344157;border-radius:12px}h1{font-size:30px}a{color:#b6aeff}</style><h1>VRCGT · Interface review</h1><p>Actual WPF renders with isolated synthetic data. No live requests.</p>" + string.Join("", files.Select(f => $"<section><h2>{f}</h2><a href='{f}'><img loading='lazy' src='{f}'></a></section>")));
+        Console.WriteLine($"Render pass: {files.Length} images; {failed} construction/render failures. Output: {output}");
+        app.Shutdown(); Dispatcher.CurrentDispatcher.InvokeShutdown(); return failed == 0 ? 0 : 1;
+    }
+    public static void Pump()
+    {
+        var frame = new DispatcherFrame(); Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => frame.Continue = false)); Dispatcher.PushFrame(frame);
+    }
+    private static void VerifyContracts()
+    {
+        var root = new DirectoryInfo(Environment.CurrentDirectory);
+        while (root != null && !Directory.Exists(Path.Combine(root.FullName, "src", "Views"))) root = root.Parent;
+        if (root == null) throw new Exception("Run UI checks from the repository root.");
+        var baseline = JsonSerializer.Deserialize<Dictionary<string, string[][]>>(File.ReadAllText(Path.Combine(root.FullName, "tests", "UiTests", "view-contracts.json")))!;
+        foreach (var (file, contracts) in baseline)
+        {
+            var document = XDocument.Load(Path.Combine(root.FullName, "src", "Views", file));
+            var actual = document.Descendants().SelectMany(e => e.Attributes().Select(a => new[] { e.Name.LocalName, a.Name.LocalName, a.Value })).ToList();
+            foreach (var contract in contracts)
+            {
+                var index = actual.FindIndex(a => a.SequenceEqual(contract));
+                if (index < 0) throw new Exception($"Missing UI contract in {file}: {string.Join(" / ", contract)}");
+                actual.RemoveAt(index);
+            }
+        }
+    }
+    public static void Render(FrameworkElement view, int width, int height, string path)
+    {
+        view.Measure(new Size(width, height)); view.Arrange(new Rect(0, 0, width, height)); view.UpdateLayout(); Pump();
+        // 144 DPI verifies vector output and produces reviewable high-resolution images.
+        var bindingFailures = new List<string>(); VerifyBindings(view, bindingFailures);
+        if (bindingFailures.Count > 0) throw new Exception(string.Join("; ", bindingFailures.Distinct()));
+        var bitmap = new RenderTargetBitmap(width * 3 / 2, height * 3 / 2, 144, 144, PixelFormats.Pbgra32); bitmap.Render(view);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap)); using var stream = File.Create(path); encoder.Save(stream);
+        RenderedPaths.Add(path);
+    }
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i); yield return child;
+            foreach (var nested in Descendants(child)) yield return nested;
+        }
+    }
+    private static void VerifyInteractiveStates(UserControl view)
+    {
+        var buttons = Descendants(view).OfType<Button>().ToArray();
+        if (view.DataContext is GroupJoinRequestsViewModel requests)
+        {
+            var approve = buttons.Single(b => b.Command == requests.ApproveSelectedCommand);
+            var reject = buttons.Single(b => b.Command == requests.RejectSelectedCommand);
+            requests.SelectedCount = 0; Pump();
+            if (approve.IsEnabled || reject.IsEnabled) throw new Exception("Join-request actions enabled with no selection");
+            requests.SelectedCount = 1; Pump();
+            if (!approve.IsEnabled || !reject.IsEnabled) throw new Exception("Selected join-request actions disabled");
+            requests.SelectedCount = 0;
+            Console.WriteLine("PASS join-request actions follow selection");
+        }
+        if (view.DataContext is MemberBackupViewModel backup)
+        {
+            var create = buttons.Single(b => b.Command == backup.CreateBackupCommand);
+            backup.IsCreatingBackup = true; Pump();
+            if (create.IsEnabled) throw new Exception("Backup action enabled while creating a backup");
+            backup.IsCreatingBackup = false; Pump();
+            if (!create.IsEnabled) throw new Exception("Backup action disabled after completion");
+            Console.WriteLine("PASS backup action follows busy state");
+        }
+        if (view.DataContext is AutoCloserViewModel closer)
+        {
+            var list = Descendants(view).OfType<ItemsControl>().Single(c => BindingOperations.GetBindingExpression(c, ItemsControl.ItemsSourceProperty)?.ParentBinding.Path.Path == "ActiveInstances");
+            closer.IsLoadingInstances = true; Pump();
+            if (list.Visibility != Visibility.Collapsed) throw new Exception("Instances list visible during loading");
+            closer.IsLoadingInstances = false; Pump();
+            if (list.Visibility != Visibility.Visible) throw new Exception("Instances list hidden after loading");
+            Console.WriteLine("PASS Auto Closer loading visibility");
+        }
+    }
+    private static void VerifyBindings(DependencyObject element, List<string> failures)
+    {
+        var local = element.GetLocalValueEnumerator();
+        while (local.MoveNext())
+        {
+            var expression = BindingOperations.GetBindingExpressionBase(element, local.Current.Property);
+            if (expression?.Status is BindingStatus.PathError or BindingStatus.UpdateSourceError or BindingStatus.UpdateTargetError && !HasNullIntermediate(expression, element))
+                failures.Add($"{element.GetType().Name}.{local.Current.Property.Name} ({(expression as BindingExpression)?.ParentBinding.Path?.Path}) on {(element as FrameworkElement)?.DataContext?.GetType().Name}: {expression.Status}");
+        }
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++) VerifyBindings(VisualTreeHelper.GetChild(element, i), failures);
+    }
+    // Hidden detail panels legitimately have no selection. Ignore only a verified
+    // null intermediate; missing properties and converter failures still fail.
+    private static bool HasNullIntermediate(BindingExpressionBase expression, DependencyObject element)
+    {
+        if (expression.Status != BindingStatus.PathError || expression is not BindingExpression binding || binding.ParentBinding.RelativeSource != null) return false;
+        object? value = (element as FrameworkElement)?.DataContext;
+        var parts = binding.ParentBinding.Path?.Path?.Split('.') ?? Array.Empty<string>();
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (value == null) return i > 0;
+            var property = value.GetType().GetProperty(parts[i]);
+            if (property == null) return false;
+            value = property.GetValue(value);
+        }
+        return false;
+    }
+    private sealed class BindingErrors : TraceListener
+    {
+        public List<string> Messages = new();
+        public override void Write(string? message) { if (!string.IsNullOrEmpty(message)) Messages.Add(message); }
+        public override void WriteLine(string? message) => Write(message);
+    }
+}

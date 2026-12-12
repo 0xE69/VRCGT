@@ -15,9 +15,9 @@ public sealed class UpdateProgressWindow : Window
     {
         Title = "Updating VRC Group Tools"; Width = 520; SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = new SolidColorBrush(Color.FromRgb(30, 30, 30)); Foreground = Brushes.White;
+        SetResourceReference(BackgroundProperty, "VrcCanvas"); SetResourceReference(ForegroundProperty, "VrcText");
         var panel = new StackPanel { Margin = new(24) };
-        panel.Children.Add(new TextBlock { Text = "Downloading VRC Group Tools", FontSize = 20, FontWeight = FontWeights.SemiBold });
+        panel.Children.Add(new TextBlock { Text = "Downloading VRC Group Tools", FontSize = 24, FontWeight = FontWeights.SemiBold });
         panel.Children.Add(_status); panel.Children.Add(_bar); panel.Children.Add(_cancel); Content = panel;
         void Cancel() { cancellation.Cancel(); _cancel.IsEnabled = false; _status.Text = "Cancelling update…"; }
         _cancel.Click += (_, _) => Cancel();

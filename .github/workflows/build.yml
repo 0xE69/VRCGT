@@ -77,6 +77,14 @@ jobs:
       - name: Run offline regression suites against the packaged build
         run: python installer/verify-history-release.py release-tests
 
+      - name: Retain the rendered interface review
+        uses: actions/upload-artifact@v4
+        with:
+          name: VRCGT-interface-review-v${{ steps.version.outputs.version }}
+          path: installer/Output/ui-review/
+          if-no-files-found: error
+          retention-days: 30
+
       - uses: actions/upload-artifact@v4
         with:
           name: VRCGroupTools-v${{ steps.version.outputs.version }}-win-x64

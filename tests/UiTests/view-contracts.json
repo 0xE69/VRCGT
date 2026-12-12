@@ -1,0 +1,1367 @@
+{
+  "AppSettingsView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding SaveCommand}"
+    ]
+  ],
+  "AuditLogView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding ClearFiltersCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding ExportLogsCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding FetchHistoryCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding FetchHistoryCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding RefreshCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding TogglePollingCommand}"
+    ]
+  ],
+  "AutoCloserView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.CloseInstanceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding RefreshInstancesCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SaveSettingsCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding ToggleMonitoringCommand}"
+    ]
+  ],
+  "BadgeScannerView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding CopyFilteredToClipboardCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding CopyUnverifiedToClipboardCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding ExportToCSVCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding KickAllUnverifiedCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding KickSelectedCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding LoadFromCacheCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectAllUnverifiedCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding StartScanCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding StopScanCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding UnselectAllCommand}"
+    ]
+  ],
+  "BansListView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding BanSelectedUserCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding ClearSearchCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.SelectSearchResultCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.UnbanCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding LoadFromCacheCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding RefreshCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SearchUsersCommand}"
+    ],
+    [
+      "KeyBinding",
+      "Command",
+      "{Binding SearchUsersCommand}"
+    ]
+  ],
+  "BulkInviterView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding AddAccountCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding ClearAccountSelectionCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.RemoveAccountCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding LoadAccountsCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding LoadFromFileCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding RunBulkCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectDatabaseCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectReadyAccountsCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding StartSqliteCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding StopCommand}"
+    ],
+    [
+      "Expander",
+      "Expanded",
+      "Accounts_Expanded"
+    ]
+  ],
+  "CalendarEventView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding AddAutomationRuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding AddSpecificDateCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding BrowseEventThumbnailCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding BrowseNewsImageCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding BrowseTemplateThumbnailCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding ClearNewsImageCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.CreateFromTemplateCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.DeleteEventCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.DeleteTemplateCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.DuplicateEventCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.EditEventCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.RemoveLanguageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.RemoveSpecificDateCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.RemoveTemplateLanguageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.ReviewScheduledPostCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DeleteAutomationRuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding NewNewsDraftCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding PauseDraftChecksCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding PrepareDuePostsCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding PublishEventCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding PublishNewsCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding RefreshCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding RefreshPublicationHistoryCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SaveAutomationRuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SaveEventCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SaveNewsDraftCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SaveTemplateCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding StartDraftChecksCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SyncFromVrChatCommand}"
+    ],
+    [
+      "KeyBinding",
+      "Command",
+      "{Binding AddFirstLanguageMatchCommand}"
+    ],
+    [
+      "KeyBinding",
+      "Command",
+      "{Binding AddFirstTemplateLanguageMatchCommand}"
+    ],
+    [
+      "MouseBinding",
+      "Command",
+      "{Binding DataContext.AddLanguageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "MouseBinding",
+      "Command",
+      "{Binding DataContext.AddTemplateLanguageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ]
+  ],
+  "DiscordSettingsView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding DeselectAllCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SaveSettingsCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectAllCommand}"
+    ]
+  ],
+  "FriendInviterView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding DeselectAllCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding InviteToCurrentInstanceCancelCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding InviteToCurrentInstanceCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding InviteToGroupCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding RefreshCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectAllCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SyncMembersCommand}"
+    ]
+  ],
+  "GameLogView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding BanLogUserCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding CheckVisibleMembershipCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding CloseUserActionsCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.InviteToGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.OpenLogFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.OpenUserActionsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.SelectModeCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}, AncestorLevel=2}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DeselectAllCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding InviteToGroupCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding RefreshProfileDetailsCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding ScanGameLogCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectAllCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SyncMembersCommand}"
+    ]
+  ],
+  "GroupInfoView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding LoadFromCacheCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding RefreshCommand}"
+    ],
+    [
+      "Hyperlink",
+      "RequestNavigate",
+      "Hyperlink_RequestNavigate"
+    ]
+  ],
+  "GroupJoinRequestsView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding ApproveSelectedCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DeselectAllCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding RefreshCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding RejectSelectedCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectAllCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding ToggleMonitoringCommand}"
+    ],
+    [
+      "Hyperlink",
+      "Command",
+      "{Binding DataContext.OpenUserProfileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "MouseBinding",
+      "Command",
+      "{Binding DataContext.OpenUserProfileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ]
+  ],
+  "GroupPostsView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding CancelEditCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding CreatePostCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.DeletePostAsyncCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.EditPostCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding LoadFromCacheCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding LoadMoreCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding LoadPostsCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding ToggleCreatePanelCommand}"
+    ]
+  ],
+  "HistoryInviteConfirmation.xaml": [
+    [
+      "Button",
+      "Click",
+      "Confirm_Click"
+    ],
+    [
+      "Button",
+      "Name",
+      "ConfirmButton"
+    ],
+    [
+      "TextBox",
+      "Name",
+      "ReviewText"
+    ]
+  ],
+  "InstanceCreatorView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.CopyInstanceIdCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.CopyLaunchUrlCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.InviteSelfCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.LaunchCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.UseWorldCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding FetchWorldCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding GenerateInstanceCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SearchWorldsCommand}"
+    ]
+  ],
+  "InstanceInviterView.xaml": [
+    [
+      "Border",
+      "Name",
+      "AllPeoplePanel"
+    ],
+    [
+      "Border",
+      "Name",
+      "Header"
+    ],
+    [
+      "Border",
+      "Name",
+      "InstancesPanel"
+    ],
+    [
+      "Border",
+      "Name",
+      "ModeBorder"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding ClearHistoryCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.InviteInstanceGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.SelectInstanceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DeselectAllInstanceUsersCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding InviteInstanceUsersCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding RefreshCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectAllInstanceUsersCommand}"
+    ],
+    [
+      "Button",
+      "Name",
+      "ClearHistoryButton"
+    ],
+    [
+      "Button",
+      "Name",
+      "InviteRoomButton"
+    ],
+    [
+      "Button",
+      "Name",
+      "SelectAllHistoryButton"
+    ],
+    [
+      "CheckBox",
+      "Name",
+      "AutoInviteCheckBox"
+    ],
+    [
+      "CheckBox",
+      "Name",
+      "CurrentInstanceOnlyCheckBox"
+    ],
+    [
+      "ItemsControl",
+      "Name",
+      "InstanceGroupsList"
+    ],
+    [
+      "ListBox",
+      "Name",
+      "AutoInviteActivity"
+    ],
+    [
+      "TextBlock",
+      "Name",
+      "Arrow"
+    ],
+    [
+      "TextBlock",
+      "Name",
+      "AutoInviteStatus"
+    ],
+    [
+      "TextBlock",
+      "Name",
+      "InstanceDetectionStatus"
+    ],
+    [
+      "TextBlock",
+      "Name",
+      "ModeLabel"
+    ],
+    [
+      "TextBox",
+      "Name",
+      "MinInstanceTimeInput"
+    ],
+    [
+      "TextBox",
+      "TextChanged",
+      "OnFilterTextChanged"
+    ],
+    [
+      "TextBox",
+      "TextChanged",
+      "OnFilterTextChanged"
+    ],
+    [
+      "ToggleButton",
+      "Name",
+      "BrowseInstancesButton"
+    ]
+  ],
+  "InviterHubView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModeCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModeCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModeCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModeCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModeCommand}"
+    ]
+  ],
+  "InviteToGroupView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding CloseUserPanelCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.UseUserCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SearchCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SendInviteCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SendInviteToSelectedUserCommand}"
+    ],
+    [
+      "KeyBinding",
+      "Command",
+      "{Binding SearchCommand}"
+    ],
+    [
+      "MouseBinding",
+      "Command",
+      "{Binding DataContext.ViewUserProfileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ]
+  ],
+  "KillSwitchView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding CancelConfirmCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding CloseRestorePanelCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.DeleteSnapshotCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.OpenRestorePanelCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DeselectAllMembersCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DeselectAllRolesCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding ExecuteKillSwitchCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding LoadMembersWithRolesCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding LoadSnapshotsCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding RestoreRolesCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectAllMembersCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectAllRolesCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding ShowConfirmCommand}"
+    ]
+  ],
+  "LoginWindow.xaml": [
+    [
+      "Button",
+      "Click",
+      "CloseButton_Click"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding BackToLoginCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding LoginCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding ToggleShowPasswordCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding Verify2FACommand}"
+    ],
+    [
+      "Hyperlink",
+      "RequestNavigate",
+      "Hyperlink_RequestNavigate"
+    ],
+    [
+      "Hyperlink",
+      "RequestNavigate",
+      "Hyperlink_RequestNavigate"
+    ],
+    [
+      "PasswordBox",
+      "Name",
+      "PasswordBox"
+    ],
+    [
+      "PasswordBox",
+      "PasswordChanged",
+      "PasswordBox_PasswordChanged"
+    ]
+  ],
+  "MainWindow.xaml": [
+    [
+      "Button",
+      "Click",
+      "CloseButton_Click"
+    ],
+    [
+      "Button",
+      "Click",
+      "MaximizeButton_Click"
+    ],
+    [
+      "Button",
+      "Click",
+      "MinimizeButton_Click"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding AddNewGroupCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding CancelAddGroupCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DiscoverMyGroupsCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding LogoutCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding RemoveSelectedGroupCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SelectModuleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding ShowAddGroupDialogCommand}"
+    ],
+    [
+      "Hyperlink",
+      "RequestNavigate",
+      "Hyperlink_RequestNavigate"
+    ],
+    [
+      "Hyperlink",
+      "RequestNavigate",
+      "Hyperlink_RequestNavigate"
+    ]
+  ],
+  "MemberBackupView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding CompareWithCurrentCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding CreateBackupCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.DeleteBackupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding RestoreBackupCommand}"
+    ]
+  ],
+  "MembersListView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding AssignRoleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding BanMemberCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding CloseMemberPanelCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.RemoveRoleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding KickMemberCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding LoadFromCacheCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding LookupUuidCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding RefreshCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding ViewFullProfileCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding WarnMemberCommand}"
+    ],
+    [
+      "MouseBinding",
+      "Command",
+      "{Binding DataContext.SelectMemberCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ]
+  ],
+  "ModerationDialogView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding CancelCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding ConfirmCommand}"
+    ]
+  ],
+  "OpenInstanceAnnouncementsView.xaml": [
+    [
+      "Button",
+      "Click",
+      "SaveClicked"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DisableCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding PauseCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding RefreshStatusCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding ReviewReadyCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding StartCommand}"
+    ],
+    [
+      "PasswordBox",
+      "Name",
+      "WebhookSecret"
+    ]
+  ],
+  "PublicationApprovalWindow.xaml": [
+    [
+      "Button",
+      "Click",
+      "Approve_Click"
+    ],
+    [
+      "Button",
+      "Name",
+      "Approve"
+    ],
+    [
+      "CheckBox",
+      "Name",
+      "Reviewed"
+    ],
+    [
+      "Image",
+      "Name",
+      "Artwork"
+    ],
+    [
+      "TextBox",
+      "Name",
+      "ExactPreview"
+    ]
+  ],
+  "SecuritySettingsView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding LoadRecentIncidentsCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SaveSettingsCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SetCurrentUserAsOwnerCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding TestWebhookCommand}"
+    ]
+  ],
+  "UpdatePromptWindow.xaml": [
+    [
+      "Button",
+      "Click",
+      "LaterButton_Click"
+    ],
+    [
+      "Button",
+      "Click",
+      "UpdateButton_Click"
+    ]
+  ],
+  "UserProfileWindow.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding OpenWebProfileCommand}"
+    ]
+  ],
+  "UserSearchView.xaml": [
+    [
+      "Button",
+      "Click",
+      "SearchButton_Click"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding AssignRoleCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding BanUserCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding BanUserCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding CloseUserPanelCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding DataContext.RemoveRoleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding InviteUserCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding KickUserCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding SearchCommand}"
+    ],
+    [
+      "Button",
+      "Command",
+      "{Binding WarnUserCommand}"
+    ],
+    [
+      "KeyBinding",
+      "Command",
+      "{Binding SearchCommand}"
+    ]
+  ]
+}

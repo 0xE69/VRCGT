@@ -19,16 +19,7 @@ static class UiTests
             {
                 // Plain Application only: constructing App schedules its real startup on the Dispatcher.
                 var app = new Application();
-                app.Resources.MergedDictionaries.Add(new MaterialDesignThemes.Wpf.BundledTheme
-                {
-                    BaseTheme = MaterialDesignThemes.Wpf.BaseTheme.Dark,
-                    PrimaryColor = MaterialDesignColors.PrimaryColor.DeepPurple,
-                    SecondaryColor = MaterialDesignColors.SecondaryColor.Teal
-                });
-                app.Resources.MergedDictionaries.Add(new ResourceDictionary
-                {
-                    Source = new Uri("pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign3.Defaults.xaml")
-                });
+                app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/VRCGroupTools;component/Themes/ApplicationResources.xaml") });
                 app.Resources["BooleanToVisibilityConverter"] = new BooleanToVisibilityConverter();
                 var services = new ServiceCollection();
                 typeof(App).GetMethod("ConfigureServices", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, new object[] { services });

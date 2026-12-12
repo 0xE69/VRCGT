@@ -37,8 +37,7 @@ static class UiTests
                 var settings = new AppSettings { GroupId=group, InstanceInviterOnly18Plus=false };
                 var settingsProxy=Proxy.Make<ISettingsService>((m,_)=>m.Name switch { "get_Settings"=>settings,"get_CurrentGroupId"=>group,_=>null });
                 var app=new Application();
-                app.Resources.MergedDictionaries.Add(new MaterialDesignThemes.Wpf.BundledTheme { BaseTheme=MaterialDesignThemes.Wpf.BaseTheme.Dark, PrimaryColor=MaterialDesignColors.PrimaryColor.DeepPurple,SecondaryColor=MaterialDesignColors.SecondaryColor.Teal });
-                app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source=new Uri("pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign3.Defaults.xaml") });
+                app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/VRCGroupTools;component/Themes/ApplicationResources.xaml") });
                 app.Resources["ZeroToVisibilityConverter"]=new VRCGroupTools.Converters.ZeroToVisibilityConverter();
                 app.Resources["BooleanToVisibilityConverter"]=new BooleanToVisibilityConverter();
                 var services=new ServiceCollection();

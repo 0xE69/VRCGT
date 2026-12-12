@@ -47,12 +47,26 @@ static class EmailTwoFactorTests
         {
             var handler=new AuthHandler("emailOtp");using var http=new HttpClient(handler){BaseAddress=new("https://offline.invalid/")};using var api=new VRChatApiService(http);
             var cache=DispatchProxy.Create<ICacheService,AccountCache>();var vm=new LoginViewModel(api,cache){Username="fixture-user",Password="fixture-password"};
-            await vm.LoginCommand.ExecuteAsync(null);Check(vm.ShowTwoFactor&&vm.SelectedAuthType=="emailotp"&&handler.Posts==0,"Main login selected wrong verification method");
+            await vm.LoginCommand.ExecuteAsync(null);Check(vm.ShowTwoFactor&&vm.SelectedAuthType=="emailotp"&&handler.Posts==0&&vm.TwoFactorPrompt.Contains("emailed"),"Main login selected wrong verification method");
+        });
+        yield return ("Main login accepts a recovery code and retains six-digit email validation", async () =>
+        {
+            var handler = new AuthHandler("otp") { ExpectedCode = "ABCD-EFGH-1234" };
+            using var http = new HttpClient(handler) { BaseAddress = new("https://offline.invalid/") };
+            using var api = new VRChatApiService(http);
+            var vm = new LoginViewModel(api, DispatchProxy.Create<ICacheService,AccountCache>()) { Username = "fixture-user", Password = "fixture-password" };
+            await vm.LoginCommand.ExecuteAsync(null);
+            Check(vm.TwoFactorPrompt.Contains("recovery"), "Recovery instructions missing");
+            vm.SelectedAuthType = "emailotp"; vm.TwoFactorCode = handler.ExpectedCode;
+            await vm.Verify2FACommand.ExecuteAsync(null); Check(handler.Posts == 0, "Invalid email code was submitted");
+            vm.SelectedAuthType = "otp"; var accepted = 0; vm.LoginSuccessful += () => accepted++;
+            await vm.Verify2FACommand.ExecuteAsync(null);
+            Check(handler.LastVerification == "/auth/twofactorauth/otp/verify" && accepted == 1, "Recovery code was rejected or misrouted");
         });
     }
     private sealed class AuthHandler(string? challenge) : HttpMessageHandler
     {
-        public int Calls,Posts;private int _gets;public string? LastVerification;public bool AcceptCode=true;
+        public int Calls,Posts;private int _gets;public string? LastVerification;public bool AcceptCode=true; public string ExpectedCode="123456";
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
         {
             if(request.RequestUri!.Host!="offline.invalid")throw new Exception("Unexpected live request");Calls++;
@@ -65,7 +79,7 @@ static class EmailTwoFactorTests
             if(request.Method==HttpMethod.Post&&path.StartsWith("/auth/twofactorauth/",StringComparison.Ordinal))
             {
                 Posts++;LastVerification=path;var body=JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
-                Check(body.RootElement.GetProperty("code").GetString()=="123456","Verification code payload changed");
+                Check(body.RootElement.GetProperty("code").GetString()==ExpectedCode,"Verification code payload changed");
                 return Response(AcceptCode?HttpStatusCode.OK:HttpStatusCode.Unauthorized,AcceptCode?"{\"verified\":true}":"{\"error\":{\"message\":\"Invalid code\"}}");
             }
             throw new Exception("Unexpected authentication endpoint");

@@ -1,14 +1,4 @@
-<UserControl x:Class="VRCGroupTools.Views.InstanceInviterView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
-             xmlns:viewmodels="clr-namespace:VRCGroupTools.ViewModels"
-             d:DataContext="{d:DesignInstance Type=viewmodels:InstanceInviterViewModel}"
-             mc:Ignorable="d"
-             Background="Transparent"
-             d:DesignHeight="600" d:DesignWidth="800">
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:d="http://schemas.microsoft.com/expression/blend/2008" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" xmlns:viewmodels="clr-namespace:VRCGroupTools.ViewModels" x:Class="VRCGroupTools.Views.InstanceInviterView" d:DataContext="{d:DesignInstance Type=viewmodels:InstanceInviterViewModel}" mc:Ignorable="d" Background="Transparent" d:DesignHeight="600" d:DesignWidth="800">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -19,21 +9,13 @@
         </Grid.RowDefinitions>
 
         <DockPanel Grid.Row="0" Margin="0,0,0,8">
-            <Button DockPanel.Dock="Right" Content="Refresh logs" Command="{Binding RefreshCommand}"
-                    Style="{StaticResource MaterialDesignRaisedButton}" Background="#7C4DFF"/>
-            <Button x:Name="ClearHistoryButton" DockPanel.Dock="Right" Content="Clear history" Margin="0,0,10,0"
-                    Style="{StaticResource MaterialDesignOutlinedButton}" Foreground="#FFB5AD"
-                    Command="{Binding ClearHistoryCommand}" IsEnabled="{Binding CanClearHistory}"
-                    ToolTipService.ShowOnDisabled="True"
-                    ToolTip="Clear all local encounters and keep sent-invite records. Stop invitations first."/>
-            <TextBlock Text="Game History Inviter" FontSize="20" FontWeight="SemiBold"
-                       Foreground="White" VerticalAlignment="Center"/>
+            <Button DockPanel.Dock="Right" Content="Refresh logs" Command="{Binding RefreshCommand}" Style="{StaticResource VrcPrimaryButton}" Background="{DynamicResource VrcAccentFill}" Foreground="{DynamicResource VrcOnAccent}"/>
+            <Button x:Name="ClearHistoryButton" DockPanel.Dock="Right" Content="Clear history" Margin="0,0,10,0" Style="{StaticResource VrcSecondaryButton}" Foreground="{DynamicResource VrcDanger}" Command="{Binding ClearHistoryCommand}" IsEnabled="{Binding CanClearHistory}" ToolTipService.ShowOnDisabled="True" ToolTip="Clear all local encounters and keep sent-invite records. Stop invitations first." AutomationProperties.Name="Clear all local encounters and keep sent-invite records. Stop invitations first."/>
+            <TextBlock Text="Game history inviter" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" VerticalAlignment="Center" Style="{StaticResource VrcPageTitle}"/>
         </DockPanel>
-        <TextBlock Grid.Row="1" x:Name="InstanceDetectionStatus" Text="{Binding CurrentInstanceDisplay}"
-                   TextWrapping="Wrap" ToolTip="{Binding CurrentInstanceDisplay}"
-                   Foreground="#BBB" Margin="0,0,0,8"/>
+        <TextBlock Grid.Row="1" x:Name="InstanceDetectionStatus" Text="{Binding CurrentInstanceDisplay}" TextWrapping="Wrap" ToolTip="{Binding CurrentInstanceDisplay}" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,8"/>
 
-        <Border Grid.Row="2" Background="#2D2D30" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+        <Border Grid.Row="2" Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="12" Margin="0,0,0,8" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
             <StackPanel>
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -43,59 +25,26 @@
 
                     <!-- Filter Checkboxes -->
                     <WrapPanel Grid.Column="0" Orientation="Horizontal">
-                        <CheckBox x:Name="CurrentInstanceOnlyCheckBox" Content="Current instance only"
-                                  IsChecked="{Binding CurrentInstanceOnly, Mode=TwoWay}" IsEnabled="{Binding CanChangeScope}"
-                                  ToolTip="Only invite people seen since you joined this instance, including those who have left. Leaving or rejoining stops invitations."
-                                  Foreground="White" Margin="0,0,20,10"/>
-                        <CheckBox Content="18+ Only" 
-                                 IsChecked="{Binding Only18Plus}"
-                                 Foreground="White"
-                                 Margin="0,0,20,10"/>
-                        <CheckBox Content="Skip Visitors" 
-                                 IsChecked="{Binding SkipVisitors}"
-                                 Foreground="White"
-                                 Margin="0,0,20,10"/>
-                        <CheckBox Content="Skip New Users" 
-                                 IsChecked="{Binding SkipNewUsers}"
-                                 Foreground="White"
-                                 Margin="0,0,20,10"/>
-                        <CheckBox Content="Skip Users" 
-                                 IsChecked="{Binding SkipUsers}"
-                                 Foreground="White"
-                                 Margin="0,0,20,10"/>
-                        <CheckBox Content="Skip Known" 
-                                 IsChecked="{Binding SkipKnown}"
-                                 Foreground="White"
-                                 Margin="0,0,20,10"/>
+                        <CheckBox x:Name="CurrentInstanceOnlyCheckBox" Content="Current instance only" IsChecked="{Binding CurrentInstanceOnly, Mode=TwoWay}" IsEnabled="{Binding CanChangeScope}" ToolTip="Only invite people seen since you joined this instance, including those who have left. Leaving or rejoining stops invitations." Foreground="{DynamicResource VrcText}" Margin="0,0,20,10"/>
+                        <CheckBox Content="18+ Only" IsChecked="{Binding Only18Plus}" Foreground="{DynamicResource VrcText}" Margin="0,0,20,10"/>
+                        <CheckBox Content="Skip Visitors" IsChecked="{Binding SkipVisitors}" Foreground="{DynamicResource VrcText}" Margin="0,0,20,10"/>
+                        <CheckBox Content="Skip New Users" IsChecked="{Binding SkipNewUsers}" Foreground="{DynamicResource VrcText}" Margin="0,0,20,10"/>
+                        <CheckBox Content="Skip Users" IsChecked="{Binding SkipUsers}" Foreground="{DynamicResource VrcText}" Margin="0,0,20,10"/>
+                        <CheckBox Content="Skip Known" IsChecked="{Binding SkipKnown}" Foreground="{DynamicResource VrcText}" Margin="0,0,20,10"/>
                         <StackPanel Orientation="Horizontal" Margin="0,0,20,10">
-                            <CheckBox Content="Min time since encounter:"
-                                     IsChecked="{Binding SkipJustJoined}"
-                                     ToolTip="Skip people whose latest encounter was too recent"
-                                     Foreground="White"
-                                     VerticalAlignment="Center"/>
-                            <TextBox x:Name="MinInstanceTimeInput" TextChanged="OnFilterTextChanged" Text="{Binding MinInstanceTimeSeconds, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True}"
-                                    IsEnabled="{Binding SkipJustJoined}"
-                                    Style="{StaticResource MaterialDesignTextBox}"
-                                    Width="40"
-                                    Margin="5,0,0,0"
-                                    Foreground="White"
-                                    VerticalAlignment="Center"
-                                    HorizontalContentAlignment="Center"/>
-                            <TextBlock Text="sec" 
-                                      Foreground="#AAA" 
-                                      VerticalAlignment="Center" 
-                                      Margin="5,0,0,0"/>
+                            <CheckBox Content="Min time since encounter:" IsChecked="{Binding SkipJustJoined}" ToolTip="Skip people whose latest encounter was too recent" Foreground="{DynamicResource VrcText}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="MinInstanceTimeInput" TextChanged="OnFilterTextChanged" Text="{Binding MinInstanceTimeSeconds, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True}" IsEnabled="{Binding SkipJustJoined}" Style="{StaticResource VrcTextBox}" Width="40" Margin="5,0,0,0" Foreground="{DynamicResource VrcText}" VerticalAlignment="Center" HorizontalContentAlignment="Center"/>
+                            <TextBlock Text="sec" Foreground="{DynamicResource VrcMuted}" VerticalAlignment="Center" Margin="5,0,0,0"/>
                         </StackPanel>
                     </WrapPanel>
 
-                    <CheckBox x:Name="AutoInviteCheckBox" Grid.Column="1" Content="Auto GROUP invitations" IsChecked="{Binding AutoInviteEnabled, Mode=TwoWay}" Foreground="White" VerticalAlignment="Center" ToolTip="Review the account, group and recipients before sending. Current instance only stops when this visit ends. Auto Invite starts off after every restart."/>
+                    <CheckBox x:Name="AutoInviteCheckBox" Grid.Column="1" Content="Auto GROUP invitations" IsChecked="{Binding AutoInviteEnabled, Mode=TwoWay}" Foreground="{DynamicResource VrcText}" VerticalAlignment="Center" ToolTip="Review the account, group and recipients before sending. Current instance only stops when this visit ends. Auto Invite starts off after every restart."/>
                 </Grid>
-                <TextBox TextChanged="OnFilterTextChanged" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Filter by name or exact ID (edits stop Auto Invite)" Foreground="White" Margin="0,8,0,4"/>
-                <TextBlock Text="{Binding AutoInviteInstructions}" Foreground="#BBB" TextWrapping="Wrap" Margin="0,5,0,0"/>
-                <CheckBox Content="Include new local encounters when Auto Invite starts with no selection" IsChecked="{Binding IncludeFutureHistory}"
-                          Visibility="{Binding CanIncludeFuture, Converter={StaticResource BooleanToVisibilityConverter}}" Foreground="#BBB" Margin="0,5,0,0"/>
-                <TextBlock x:Name="AutoInviteStatus" Text="{Binding StatusMessage}" Foreground="#BBB" TextWrapping="Wrap" Margin="0,5,0,0"/>
-                <Expander Header="Auto Invite activity — persistent outcomes in Game Log / shared local history" Foreground="#BBB" Margin="0,5,0,0">
+                <TextBox TextChanged="OnFilterTextChanged" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Filter by name or exact ID (edits stop Auto Invite)" Foreground="{DynamicResource VrcText}" Margin="0,8,0,4"/>
+                <TextBlock Text="{Binding AutoInviteInstructions}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                <CheckBox Content="Include new local encounters when Auto Invite starts with no selection" IsChecked="{Binding IncludeFutureHistory}" Visibility="{Binding CanIncludeFuture, Converter={StaticResource BooleanToVisibilityConverter}}" Foreground="{DynamicResource VrcMuted}" Margin="0,5,0,0"/>
+                <TextBlock x:Name="AutoInviteStatus" Text="{Binding StatusMessage}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                <Expander Header="Auto Invite activity — persistent outcomes in Game Log / shared local history" Foreground="{DynamicResource VrcMuted}" Margin="0,5,0,0">
                     <Expander.Style>
                         <Style TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}">
                             <Style.Triggers>
@@ -109,13 +58,13 @@
                             </Style.Triggers>
                         </Style>
                     </Expander.Style>
-                    <ListBox x:Name="AutoInviteActivity" ItemsSource="{Binding AutoInviteLog}" MaxHeight="100" Foreground="#BBB" Background="Transparent"/>
+                    <ListBox x:Name="AutoInviteActivity" ItemsSource="{Binding AutoInviteLog}" MaxHeight="100" Foreground="{DynamicResource VrcMuted}" Background="Transparent"/>
                 </Expander>
             </StackPanel>
         </Border>
 
         <!-- Instance Users List -->
-        <Border x:Name="AllPeoplePanel" Grid.Row="3" Background="#2D2D30" CornerRadius="8" Padding="10">
+        <Border x:Name="AllPeoplePanel" Grid.Row="3" Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="10" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
             <Border.Style>
                 <Style TargetType="Border">
                     <Style.Triggers>
@@ -138,61 +87,26 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    
-                    <TextBlock Grid.Column="0" 
-                              Text="👥" 
-                              FontSize="18" 
-                              VerticalAlignment="Center" 
-                              Margin="0,0,10,0"/>
-                    <TextBlock Grid.Column="1" 
-                              Text="{Binding EncounterHeading}"
-                              FontSize="18" 
-                              FontWeight="SemiBold" 
-                              Foreground="White" 
-                              VerticalAlignment="Center"/>
-                    <Border Grid.Column="2" 
-                           Background="#7C4DFF" 
-                           CornerRadius="12" 
-                           Padding="8,4"
-                           Visibility="{Binding FilteredInstanceUsers.Count, Converter={StaticResource ZeroToVisibilityConverter}, ConverterParameter=Inverse}">
-                        <TextBlock Text="{Binding FilteredInstanceUsers.Count}" 
-                                  Foreground="White" 
-                                  FontWeight="Bold" 
-                                  FontSize="12"/>
+
+                    <materialDesign:PackIcon Kind="AccountMultipleOutline" Foreground="{DynamicResource VrcSubtle}" Width="18" Height="18" Margin="0,0,10,0" VerticalAlignment="Center" Grid.Column="0"/>
+                    <TextBlock Grid.Column="1" Text="{Binding EncounterHeading}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" VerticalAlignment="Center"/>
+                    <Border Grid.Column="2" Background="{DynamicResource VrcAccentFill}" CornerRadius="12" Padding="8,4" Visibility="{Binding FilteredInstanceUsers.Count, Converter={StaticResource ZeroToVisibilityConverter}, ConverterParameter=Inverse}">
+                        <TextBlock Text="{Binding FilteredInstanceUsers.Count}" Foreground="{DynamicResource VrcOnAccent}" FontWeight="Bold" FontSize="12"/>
                     </Border>
                 </Grid>
 
                 <!-- Empty State -->
-                <StackPanel Grid.Row="1" 
-                           VerticalAlignment="Center" 
-                           HorizontalAlignment="Center"
-                           Visibility="{Binding FilteredInstanceUsers.Count, Converter={StaticResource ZeroToVisibilityConverter}}">
-                    <TextBlock Text="⚠️" FontSize="48" HorizontalAlignment="Center" Margin="0,0,0,15"/>
-                    <TextBlock Text="No matching encounters"
-                              FontSize="16" 
-                              FontWeight="SemiBold" 
-                              Foreground="White" 
-                              HorizontalAlignment="Center"
-                              Margin="0,0,0,10"/>
-                    <TextBlock Text="Refresh logs or adjust your filters. The Game Log tab lists the files scanned."
-                              FontSize="13" 
-                              Foreground="#888" 
-                              HorizontalAlignment="Center"/>
+                <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding FilteredInstanceUsers.Count, Converter={StaticResource ZeroToVisibilityConverter}}">
+                    <materialDesign:PackIcon Kind="AlertOutline" Foreground="{DynamicResource VrcSubtle}" Width="48" Height="48" Margin="0,0,0,15" HorizontalAlignment="Center"/>
+                    <TextBlock Text="No matching encounters" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                    <TextBlock Text="Refresh logs or adjust your filters. The Game Log tab lists the files scanned." FontSize="13" Foreground="{DynamicResource VrcSubtle}" HorizontalAlignment="Center"/>
                 </StackPanel>
 
                 <!-- Users List -->
-                <ListBox Grid.Row="1" ItemsSource="{Binding FilteredInstanceUsers}" Padding="5"
-                         Background="Transparent" BorderThickness="0"
-                         HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                         ScrollViewer.CanContentScroll="True"
-                         Visibility="{Binding FilteredInstanceUsers.Count, Converter={StaticResource ZeroToVisibilityConverter}, ConverterParameter=Inverse}">
+                <ListBox Grid.Row="1" ItemsSource="{Binding FilteredInstanceUsers}" Padding="5" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True" Visibility="{Binding FilteredInstanceUsers.Count, Converter={StaticResource ZeroToVisibilityConverter}, ConverterParameter=Inverse}">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="#1E1E1E" 
-                                       CornerRadius="8" 
-                                       Padding="15" 
-                                       Margin="0,0,0,10">
+                                <Border Background="{DynamicResource VrcCanvas}" CornerRadius="8" Padding="15" Margin="0,0,0,10">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto"/>
@@ -202,57 +116,28 @@
                                         </Grid.ColumnDefinitions>
 
                                         <!-- Selection Checkbox -->
-                                        <CheckBox Grid.Column="0" 
-                                                 IsChecked="{Binding IsSelected}"
-                                                 IsEnabled="{Binding CanInvite}"
-                                                 VerticalAlignment="Center"
-                                                 Margin="0,0,15,0"/>
+                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanInvite}" VerticalAlignment="Center" Margin="0,0,15,0"/>
 
                                         <!-- Avatar -->
-                                        <Border Grid.Column="1" 
-                                               Width="50" Height="50" 
-                                               CornerRadius="25" 
-                                               Background="#2D2D30" 
-                                               ClipToBounds="True" 
-                                               VerticalAlignment="Center"
-                                               Margin="0,0,15,0">
-                                            <Image Source="{Binding User.ProfilePicUrl}" 
-                                                  Stretch="UniformToFill"/>
+                                        <Border Grid.Column="1" Width="50" Height="50" CornerRadius="25" Background="{DynamicResource VrcSurface}" ClipToBounds="True" VerticalAlignment="Center" Margin="0,0,15,0" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
+                                            <Image Source="{Binding User.ProfilePicUrl}" Stretch="UniformToFill"/>
                                         </Border>
 
                                         <!-- User Info -->
                                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding User.DisplayName}" 
-                                                      Foreground="White" 
-                                                      FontWeight="SemiBold" 
-                                                      FontSize="15"/>
-                                            <TextBlock Text="{Binding GroupInviteResult}" Foreground="#BBB" FontSize="11" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding User.DisplayName}" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold" FontSize="15"/>
+                                            <TextBlock Text="{Binding GroupInviteResult}" Foreground="{DynamicResource VrcMuted}" FontSize="12" TextWrapping="Wrap"/>
                                             <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                                <TextBlock Text="{Binding TrustLevel}" 
-                                                          Foreground="{Binding TrustLevelBrush}"
-                                                          FontSize="11"
-                                                          Margin="0,0,10,0"/>
-                                                <TextBlock Text="🔞" 
-                                                          FontSize="11"
-                                                          Visibility="{Binding User.IsAgeVerified, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                                                <TextBlock Text="{Binding TrustLevel}" Foreground="{Binding TrustLevelBrush}" FontSize="12" Margin="0,0,10,0"/>
+                                                <TextBlock Text="🔞" FontSize="12" Visibility="{Binding User.IsAgeVerified, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                                             </StackPanel>
-                                            <TextBlock Text="{Binding User.UserId}" 
-                                                      Foreground="#666" 
-                                                      FontSize="10" 
-                                                      Margin="0,3,0,0"/>
+                                            <TextBlock Text="{Binding User.UserId}" Foreground="{DynamicResource VrcSubtle}" FontSize="12" Margin="0,3,0,0"/>
                                         </StackPanel>
 
                                         <!-- Time Tracker -->
                                         <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="10,0,0,0">
-                                            <TextBlock Text="⏱️ Since encounter"
-                                                      Foreground="#888" 
-                                                      FontSize="10"
-                                                      HorizontalAlignment="Right"/>
-                                            <TextBlock Text="{Binding TimeInInstance}" 
-                                                      Foreground="White" 
-                                                      FontSize="13"
-                                                      FontWeight="SemiBold"
-                                                      HorizontalAlignment="Right"/>
+                                            <TextBlock Text="⏱ Since encounter" Foreground="{DynamicResource VrcSubtle}" FontSize="12" HorizontalAlignment="Right"/>
+                                            <TextBlock Text="{Binding TimeInInstance}" Foreground="{DynamicResource VrcText}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Right"/>
                                         </StackPanel>
                                     </Grid>
                                 </Border>
@@ -262,32 +147,26 @@
             </Grid>
         </Border>
 
-        <Border x:Name="InstancesPanel" Grid.Row="3" Background="#2D2D30" CornerRadius="8" Padding="8"
-                Visibility="{Binding BrowseInstances, Converter={StaticResource BooleanToVisibilityConverter}}">
+        <Border x:Name="InstancesPanel" Grid.Row="3" Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="8" Visibility="{Binding BrowseInstances, Converter={StaticResource BooleanToVisibilityConverter}}" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
                 <DockPanel Margin="8,0,8,7">
-                    <TextBlock Text="{Binding InstanceGroups.Count, StringFormat='Instances ({0})'}" Foreground="White" FontWeight="SemiBold" FontSize="15"/>
-                    <TextBlock Text="Most recent first" HorizontalAlignment="Right" Foreground="#BABAC4" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding InstanceGroups.Count, StringFormat='Instances ({0})'}" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold" FontSize="15"/>
+                    <TextBlock Text="Most recent first" HorizontalAlignment="Right" Foreground="{DynamicResource VrcMuted}" VerticalAlignment="Center"/>
                 </DockPanel>
-                <TextBlock Grid.Row="1" Text="No matching instance IDs. Refresh logs or adjust your filters." Foreground="#BBB" HorizontalAlignment="Center"
-                           VerticalAlignment="Center" Visibility="{Binding InstanceGroups.Count, Converter={StaticResource ZeroToVisibilityConverter}}"/>
+                <TextBlock Grid.Row="1" Text="No matching instance IDs. Refresh logs or adjust your filters." Foreground="{DynamicResource VrcMuted}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding InstanceGroups.Count, Converter={StaticResource ZeroToVisibilityConverter}}"/>
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsEnabled="{Binding CanChangeScope}">
                     <ItemsControl x:Name="InstanceGroupsList" ItemsSource="{Binding InstanceGroups}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="#212125" CornerRadius="6" Margin="0,0,0,5" Padding="8,6">
+                                <Border Background="{DynamicResource VrcSurface}" CornerRadius="12" Margin="0,0,0,5" Padding="8,6" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
                                   <StackPanel>
                                     <DockPanel LastChildFill="True">
-                                        <Button x:Name="InviteRoomButton" DockPanel.Dock="Right" Content="Invite from this instance"
-                                                Background="#7041DB" Foreground="White" Margin="12,0,0,0" Padding="14,0"
-                                                Command="{Binding DataContext.InviteInstanceGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}" ToolTip="Review group invitations for eligible people in this instance only."/>
-                                        <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay}" Width="Auto" Height="Auto"
-                                                      HorizontalAlignment="Stretch" ToolTip="Show or hide people seen in this instance">
+                                        <Button x:Name="InviteRoomButton" DockPanel.Dock="Right" Content="Invite from this instance" Background="{DynamicResource VrcAccentFill}" Foreground="{DynamicResource VrcOnAccent}" Margin="12,0,0,0" Padding="14,0" Command="{Binding DataContext.InviteInstanceGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" ToolTip="Review group invitations for eligible people in this instance only." AutomationProperties.Name="Review group invitations for eligible people in this instance only."/>
+                                        <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay}" Width="Auto" Height="Auto" HorizontalAlignment="Stretch" ToolTip="Show or hide people seen in this instance">
                                             <ToggleButton.Template>
                                                 <ControlTemplate TargetType="ToggleButton">
                                                     <Border x:Name="Header" Background="Transparent" CornerRadius="4" Padding="5,1">
@@ -299,11 +178,11 @@
                                                                 <ColumnDefinition Width="*"/>
                                                                 <ColumnDefinition Width="Auto"/>
                                                             </Grid.ColumnDefinitions>
-                                                            <TextBlock x:Name="Arrow" Text="▶" Foreground="#B59AFF" VerticalAlignment="Center" FontSize="11"/>
-                                                            <TextBlock Grid.Column="1" Text="{Binding InstanceId, StringFormat='Instance #{0}'}" FontWeight="SemiBold" FontSize="14" Foreground="White" VerticalAlignment="Center"/>
-                                                            <TextBlock Grid.Column="2" Text="{Binding Members.Count, StringFormat='{}{0} seen'}" Foreground="#C9B7FF" Margin="16,0" VerticalAlignment="Center"/>
-                                                            <TextBlock Grid.Column="3" Text="{Binding WorldId}" Foreground="#AAAAB4" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                                            <TextBlock Grid.Column="4" Text="{Binding When}" Foreground="#C0C0C6" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                                                            <TextBlock x:Name="Arrow" Text="▶" Foreground="{DynamicResource VrcSubtle}" FontSize="12" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding InstanceId, StringFormat='Instance #{0}'}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource VrcText}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding Members.Count, StringFormat='{}{0} seen'}" Foreground="{DynamicResource VrcAccent}" Margin="16,0" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="3" Text="{Binding WorldId}" Foreground="{DynamicResource VrcMuted}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="4" Text="{Binding When}" Foreground="{DynamicResource VrcMuted}" Margin="12,0,0,0" VerticalAlignment="Center"/>
                                                         </Grid>
                                                     </Border>
                                                     <ControlTemplate.Triggers>
@@ -311,7 +190,7 @@
                                                             <Setter TargetName="Arrow" Property="Text" Value="▼"/>
                                                         </Trigger>
                                                         <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="Header" Property="Background" Value="#373342"/>
+                                                            <Setter TargetName="Header" Property="Background" Value="{DynamicResource VrcSurfaceRaised}"/>
                                                         </Trigger>
                                                     </ControlTemplate.Triggers>
                                                 </ControlTemplate>
@@ -320,9 +199,7 @@
                                     </DockPanel>
                                     <StackPanel Margin="12,2,12,8" Visibility="{Binding IsExpanded, Converter={StaticResource BooleanToVisibilityConverter}}">
                                         <DockPanel Margin="0,2,0,6" LastChildFill="False">
-                                            <Button Content="Select this instance" Foreground="#CAB7FF" Style="{StaticResource MaterialDesignFlatButton}"
-                                                    Command="{Binding DataContext.SelectInstanceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                    CommandParameter="{Binding}" ToolTip="Add eligible people to the selection across instances."/>
+                                            <Button Content="Select this instance" Foreground="{DynamicResource VrcAccent}" Style="{StaticResource VrcQuietButton}" Command="{Binding DataContext.SelectInstanceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" ToolTip="Add eligible people to the selection across instances." AutomationProperties.Name="Add eligible people to the selection across instances."/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding Members}">
                                             <ItemsControl.ItemTemplate>
@@ -332,12 +209,10 @@
                                                             <ColumnDefinition Width="2*"/>
                                                             <ColumnDefinition Width="3*"/>
                                                         </Grid.ColumnDefinitions>
-                                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding CanInvite}"
-                                                                  Foreground="White" ToolTip="{Binding User.UserId}">
+                                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding CanInvite}" Foreground="{DynamicResource VrcText}" ToolTip="{Binding User.UserId}">
                                                             <TextBlock Text="{Binding User.DisplayName}" TextTrimming="CharacterEllipsis"/>
                                                         </CheckBox>
-                                                        <TextBlock Grid.Column="1" Text="{Binding GroupInviteResult}" Foreground="#BBB"
-                                                                   FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding GroupInviteResult}" Foreground="{DynamicResource VrcMuted}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
                                                     </Grid>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
@@ -353,10 +228,7 @@
         </Border>
 
         <!-- Action Bar -->
-        <Border Grid.Row="4" 
-               Background="#252526" 
-               Padding="10,5"
-               Visibility="{Binding FilteredInstanceUsers.Count, Converter={StaticResource ZeroToVisibilityConverter}, ConverterParameter=Inverse}">
+        <Border Grid.Row="4" Background="{DynamicResource VrcSurface}" Padding="10,5" Visibility="{Binding FilteredInstanceUsers.Count, Converter={StaticResource ZeroToVisibilityConverter}, ConverterParameter=Inverse}" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -366,33 +238,27 @@
 
                 <!-- Selection Controls -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal">
-                    <ToggleButton x:Name="BrowseInstancesButton" Width="Auto" MinWidth="130" IsChecked="{Binding BrowseInstances, Mode=TwoWay}"
-                                  ToolTip="Switch between all people and the list of instances" Margin="0,0,8,0">
+                    <ToggleButton x:Name="BrowseInstancesButton" Width="Auto" MinWidth="130" IsChecked="{Binding BrowseInstances, Mode=TwoWay}" ToolTip="Switch between all people and the list of instances" Margin="0,0,8,0">
                         <ToggleButton.Template>
                             <ControlTemplate TargetType="ToggleButton">
-                                <Border x:Name="ModeBorder" CornerRadius="5" Padding="12,8" Background="#403456">
-                                    <TextBlock x:Name="ModeLabel" Foreground="White" FontWeight="SemiBold" HorizontalAlignment="Center"
-                                               Text="{Binding InstanceGroups.Count, StringFormat='Instances ({0})'}"/>
+                                <Border x:Name="ModeBorder" CornerRadius="5" Padding="12,8" Background="{DynamicResource VrcAccentSurface}">
+                                    <TextBlock x:Name="ModeLabel" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold" HorizontalAlignment="Center" Text="{Binding InstanceGroups.Count, StringFormat='Instances ({0})'}"/>
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsChecked" Value="True">
-                                        <Setter TargetName="ModeBorder" Property="Background" Value="#7041DB"/>
+                                        <Setter TargetName="ModeBorder" Property="Background" Value="{DynamicResource VrcAccentFill}"/>
                                         <Setter TargetName="ModeLabel" Property="Text" Value="All people"/>
                                     </Trigger>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="ModeBorder" Property="Background" Value="#5F439B"/>
+                                        <Setter TargetName="ModeBorder" Property="Background" Value="{DynamicResource VrcAccentFill}"/>
                                     </Trigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>
                         </ToggleButton.Template>
                     </ToggleButton>
-                    <Button Content="Select All" 
-                           x:Name="SelectAllHistoryButton"
-                           Command="{Binding SelectAllInstanceUsersCommand}"
-                           Foreground="#7C4DFF"
-                           Margin="0,0,10,0">
+                    <Button Content="Select All" x:Name="SelectAllHistoryButton" Command="{Binding SelectAllInstanceUsersCommand}" Foreground="{DynamicResource VrcAccent}" Margin="0,0,10,0">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignFlatButton}">
+                            <Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding BrowseInstances}" Value="True">
                                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -401,29 +267,14 @@
                             </Style>
                         </Button.Style>
                     </Button>
-                    <Button Content="Deselect All" 
-                           Command="{Binding DeselectAllInstanceUsersCommand}"
-                           Style="{StaticResource MaterialDesignFlatButton}"
-                           Foreground="#7C4DFF"/>
+                    <Button Content="Deselect All" Command="{Binding DeselectAllInstanceUsersCommand}" Style="{StaticResource VrcQuietButton}" Foreground="{DynamicResource VrcAccent}"/>
                 </StackPanel>
 
                 <!-- Selected Count -->
-                <TextBlock Grid.Column="1" 
-                          Text="{Binding InstanceUserSelectedCount, StringFormat='{}{0} selected'}"
-                          Foreground="#888"
-                          VerticalAlignment="Center"
-                          HorizontalAlignment="Center"
-                          FontSize="14"/>
+                <TextBlock Grid.Column="1" Text="{Binding InstanceUserSelectedCount, StringFormat='{}{0} selected'}" Foreground="{DynamicResource VrcSubtle}" VerticalAlignment="Center" HorizontalAlignment="Center" FontSize="14"/>
 
                 <!-- Invite Button -->
-                <Button Grid.Column="2" 
-                       Content="📨 Invite Selected to Group" 
-                       Command="{Binding InviteInstanceUsersCommand}"
-                       Style="{StaticResource MaterialDesignRaisedButton}"
-                       Background="#4CAF50"
-                       Height="40"
-                       Padding="20,0"
-                       IsEnabled="{Binding HasSelectedInstanceUsers}"/>
+                <Button Grid.Column="2" Content="Invite Selected to Group" Command="{Binding InviteInstanceUsersCommand}" Style="{StaticResource VrcPrimaryButton}" Background="{DynamicResource VrcSuccessFill}" Height="40" Padding="20,0" IsEnabled="{Binding HasSelectedInstanceUsers}" Foreground="{DynamicResource VrcOnAccent}"/>
             </Grid>
         </Border>
     </Grid>

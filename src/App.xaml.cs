@@ -25,7 +25,7 @@ public partial class App : Application
     private static extern bool FreeConsole();
 
     public static IServiceProvider Services { get; private set; } = null!;
-    public static string Version => "1.1.42";
+    public static string Version => "1.2.0";
     public static string GitHubRepo => "0xE69/VRCGT";
     public static string BindingLogPath { get; private set; } = string.Empty;
 
@@ -53,7 +53,7 @@ public partial class App : Application
 
             // Apply saved theme early
             var settingsService = Services.GetRequiredService<ISettingsService>();
-            ApplyTheme(settingsService.Settings.Theme);
+            WorkspaceTheme.Apply(settingsService.Settings.Theme, settingsService.Settings.PrimaryColor, settingsService.Settings.SecondaryColor);
             
             // Allocate console if debug mode is enabled
             if (settingsService.Settings.ShowConsoleWindow)
@@ -217,19 +217,6 @@ public partial class App : Application
         LoggingService.Info("APP", "Application exiting");
         LoggingService.Shutdown();
         base.OnExit(e);
-    }
-
-    private static void ApplyTheme(string themeName)
-    {
-        var theme = Current.Resources.MergedDictionaries
-            .OfType<BundledTheme>()
-            .FirstOrDefault();
-
-        if (theme == null) return;
-
-        theme.BaseTheme = themeName.Equals("Light", StringComparison.OrdinalIgnoreCase)
-            ? BaseTheme.Light
-            : BaseTheme.Dark;
     }
 
     private static void ConfigureServices(IServiceCollection services)

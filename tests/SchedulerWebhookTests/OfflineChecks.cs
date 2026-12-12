@@ -15,7 +15,7 @@ public static class OfflineChecks
 {
  public static async Task RunAsync()
  {
- var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "hermes", "cache", "scratch", "vrcgt-scheduler-tests-" + Guid.NewGuid());
+ var root = Path.Combine(Environment.GetEnvironmentVariable("TMPDIR") ?? Path.GetTempPath(), "vrcgt-scheduler-tests-" + Guid.NewGuid());
  Directory.CreateDirectory(root);
  int count = 0; var failures = new List<string>();
  void Check(bool ok, string message) { if (!ok) throw new Exception(message); }

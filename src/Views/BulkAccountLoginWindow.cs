@@ -15,9 +15,9 @@ public sealed class BulkAccountLoginWindow : Window
         var vm = new BulkAccountLoginViewModel(api);
         Title = "Add Bulk Inviter account"; Width = 510; SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; ResizeMode = ResizeMode.NoResize;
-        Background = new SolidColorBrush(Color.FromRgb(30,30,30)); Foreground = Brushes.White;
+        SetResourceReference(BackgroundProperty, "VrcCanvas"); SetResourceReference(ForegroundProperty, "VrcText");
         var panel = new StackPanel { Margin = new(24) }; Content = panel;
-        panel.Children.Add(new TextBlock { Text = "Add VRChat account", FontSize = 22, FontWeight = FontWeights.SemiBold });
+        panel.Children.Add(new TextBlock { Text = "Add VRChat account", FontSize = 26, FontWeight = FontWeights.SemiBold });
         panel.Children.Add(new TextBlock { Text = "This account is used only by Bulk Inviter. Your main login stays active.", TextWrapping = TextWrapping.Wrap, Margin = new(0,8,0,16) });
         var login = new StackPanel(); panel.Children.Add(login);
         login.Children.Add(new TextBlock { Text = "Username" }); var username = new TextBox { Margin = new(0,4,0,10) }; login.Children.Add(username);

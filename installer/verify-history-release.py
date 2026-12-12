@@ -5,9 +5,10 @@ from xml.etree import ElementTree
 ROOT=Path(__file__).resolve().parent.parent
 os.chdir(ROOT)
 SDK='dotnet'
+if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 VERSION=ElementTree.parse(ROOT/'src/VRCGroupTools.csproj').findtext('.//Version')
 OUT=ROOT/'installer/Output'/f'{VERSION}-verification'; OUT.mkdir(parents=True,exist_ok=True)
-SUITES=['GroupInviteTests','InstanceInviteTests','GroupMetadataRegression','PublicationTests','SchedulerWebhookTests','AutoInviteTests','UpdateTests','SecurityAuditTests','BulkSqliteTests']
+SUITES=['GroupInviteTests','InstanceInviteTests','GroupMetadataRegression','PublicationTests','SchedulerWebhookTests','AutoInviteTests','UpdateTests','SecurityAuditTests','BulkSqliteTests','UiTests']
 mode=sys.argv[1] if len(sys.argv)>1 else 'build-tests'
 records=[]
 env=os.environ.copy()

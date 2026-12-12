@@ -16,6 +16,7 @@ static class ProgressWindowTests
             try
             {
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/VRCGroupTools;component/Themes/ApplicationResources.xaml") });
                 using var cancellation = new CancellationTokenSource();
                 var window = new UpdateProgressWindow(cancellation);
                 window.Report(new("Downloading update", 40 * 1048576L, 70 * 1048576L));

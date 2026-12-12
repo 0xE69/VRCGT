@@ -1,320 +1,117 @@
-<Window x:Class="VRCGroupTools.Views.MainWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
-        xmlns:vm="clr-namespace:VRCGroupTools.ViewModels"
-        xmlns:views="clr-namespace:VRCGroupTools.Views"
-        Title="VRC Group Tools" 
-        Height="800" Width="1400"
-        MinHeight="700" MinWidth="1100"
-        WindowStartupLocation="CenterScreen"
-        Background="#1E1E1E"
-        ResizeMode="CanResize">
-    
-    <!-- DataContext is set in code-behind to use DI singleton -->
-    
-    <Border Background="#1E1E1E">
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="40"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
-            
-            <!-- Title Bar -->
-            <Border Grid.Row="0" Background="#252526" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
-                <Grid>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="15,0,0,0">
-                        <TextBlock Text="🎮 VRC Group Tools" 
-                                   Foreground="#CCCCCC"
-                                   FontWeight="SemiBold"
-                                   VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding AppVersion}" 
-                                   Foreground="#666"
-                                   Margin="10,0,0,0"
-                                   VerticalAlignment="Center"/>
-                    </StackPanel>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,5,0">
-                        <Button Content="⚙️" Width="45" Height="40"
-                            Command="{Binding SelectModuleCommand}"
-                            CommandParameter="AppSettings"
-                            Style="{StaticResource MaterialDesignFlatButton}" Foreground="White"
-                            FontSize="18"
-                            Padding="0"
-                            ToolTip="Application settings"/>
-                        <Button Content="─" Width="45" Height="40" Click="MinimizeButton_Click"
-                                Style="{StaticResource MaterialDesignFlatButton}" Foreground="White"
-                                FontSize="16"
-                                Padding="0"/>
-                        <Button Content="□" Width="45" Height="40" Click="MaximizeButton_Click"
-                                Style="{StaticResource MaterialDesignFlatButton}" Foreground="White"
-                                FontSize="16"
-                                Padding="0"/>
-                        <Button Content="✕" Width="45" Height="40" Click="CloseButton_Click"
-                                Style="{StaticResource MaterialDesignFlatButton}" Foreground="White"
-                                FontSize="16"
-                                Padding="0"/>
-                    </StackPanel>
-                </Grid>
-            </Border>
-            
-            <!-- Main Content -->
-            <Grid Grid.Row="1">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="250"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                
-                <!-- Sidebar -->
-                <Border Grid.Column="0" Background="#252526" Padding="15">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        
-                        <!-- User Info -->
-                        <StackPanel Grid.Row="0" Margin="0,0,0,20">
-                            <Border Width="60" Height="60" HorizontalAlignment="Center" CornerRadius="30" ClipToBounds="True">
-                                <Border.Background>
-                                    <ImageBrush ImageSource="{Binding UserProfilePicUrl}" Stretch="UniformToFill"/>
-                                </Border.Background>
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding UserProfilePicUrl}" Value="{x:Null}">
-                                                <Setter Property="Background" Value="#7C4DFF"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                            </Border>
-                            <TextBlock Text="{Binding WelcomeMessage}" 
-                                       Foreground="White"
-                                       FontWeight="SemiBold"
-                                       HorizontalAlignment="Center"
-                                       Margin="0,10,0,0"
-                                       TextWrapping="Wrap"
-                                       TextAlignment="Center"/>
-                        </StackPanel>
-                        
-                        <!-- Group Selection -->
-                        <Border Grid.Row="1" Background="#2D2D30" CornerRadius="8" Padding="12" Margin="0,0,0,20">
-                            <StackPanel>
-                                <TextBlock Text="Managed Groups" Foreground="#AAA" FontSize="12" Margin="0,0,0,8"/>
-                                <ComboBox ItemsSource="{Binding ManagedGroups}"
-                                          SelectedItem="{Binding SelectedGroup}"
-                                          DisplayMemberPath="DisplayName"
-                                          FontSize="11"
-                                          Foreground="White"
-                                          Style="{StaticResource MaterialDesignOutlinedComboBox}">
-                                    <ComboBox.ItemContainerStyle>
-                                        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource MaterialDesignComboBoxItemStyle}">
-                                            <Setter Property="Foreground" Value="White"/>
-                                        </Style>
-                                    </ComboBox.ItemContainerStyle>
-                                </ComboBox>
-                                
-                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                    <Button Content="+ Add Group"
-                                            Command="{Binding ShowAddGroupDialogCommand}"
-                                            Height="32"
-                                            FontSize="11"
-                                            Margin="0,0,5,0"
-                                            Style="{StaticResource MaterialDesignRaisedButton}"/>
-                                    <Button Content="− Remove"
-                                            Command="{Binding RemoveSelectedGroupCommand}"
-                                            Height="32"
-                                            FontSize="11"
-                                            Margin="0,0,5,0"
-                                            Style="{StaticResource MaterialDesignOutlinedButton}"/>
-                                </StackPanel>
-                                
-                                <Button Command="{Binding DiscoverMyGroupsCommand}"
-                                        Height="36"
-                                        FontSize="11"
-                                        Margin="0,10,0,0">
-                                    <Button.Style>
-                                        <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
-                                            <Setter Property="Content" Value="🔍 Discover My Groups"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsDiscoveringGroups}" Value="True">
-                                                    <Setter Property="Content" Value="⏳ Discovering..."/>
-                                                    <Setter Property="IsEnabled" Value="False"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Button.Style>
-                                </Button>
-                            </StackPanel>
-                        </Border>
-                        
-                        <!-- Navigation -->
-                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
-                            <StackPanel>
-                                <TextBlock Text="MODULES" Foreground="#666" FontSize="11" Margin="0,0,0,10"/>
-                                    <Button Content="ℹ️  Group Info"
-                                        Command="{Binding SelectModuleCommand}"
-                                        CommandParameter="GroupInfo"
-                                        HorizontalContentAlignment="Left"
-                                        Height="40"
-                                        Margin="0,0,0,5"
-                                        Style="{StaticResource MaterialDesignFlatButton}"
-                                        Foreground="White"/>
-                                    <Button Content="📮  Group Posts"
-                                        Command="{Binding SelectModuleCommand}"
-                                        CommandParameter="GroupPosts"
-                                        HorizontalContentAlignment="Left"
-                                        Height="40"
-                                        Margin="0,0,0,5"
-                                        Style="{StaticResource MaterialDesignFlatButton}"
-                                        Foreground="White"/>                                    <Button Content="📥  Join Requests"
-                                        Command="{Binding SelectModuleCommand}"
-                                        CommandParameter="GroupJoinRequests"
-                                        HorizontalContentAlignment="Left"
-                                        Height="40"
-                                        Margin="0,0,0,5"
-                                        Style="{StaticResource MaterialDesignFlatButton}"
-                                        Foreground="White"/>                                    <Button Content="�  Inviter Hub"
-                                        Command="{Binding SelectModuleCommand}"
-                                        CommandParameter="InviterHub"
-                                        HorizontalContentAlignment="Left"
-                                        Height="40"
-                                        Margin="0,0,0,5"
-                                        Style="{StaticResource MaterialDesignFlatButton}"
-                                        Foreground="#7C4DFF"
-                                        FontWeight="SemiBold"/>
-                                    <Button Content="🔍  18+ Badge Scanner"
-                                        Command="{Binding SelectModuleCommand}"
-                                        CommandParameter="BadgeScanner"
-                                        HorizontalContentAlignment="Left"
-                                        Height="40"
-                                        Margin="0,0,0,5"
-                                        Style="{StaticResource MaterialDesignFlatButton}"
-                                        Foreground="White"/>
-                                <Button Content="👥  User Search"
-                                        Command="{Binding SelectModuleCommand}"
-                                        CommandParameter="UserSearch"
-                                        HorizontalContentAlignment="Left"
-                                        Height="40"
-                                        Margin="0,0,0,5"
-                                        Style="{StaticResource MaterialDesignFlatButton}"
-                                        Foreground="White"/>
-                                    <Button Content="📑  Members"
-                                        Command="{Binding SelectModuleCommand}"
-                                        CommandParameter="Members"
-                                        HorizontalContentAlignment="Left"
-                                        Height="40"
-                                        Margin="0,0,0,5"
-                                        Style="{StaticResource MaterialDesignFlatButton}"
-                                        Foreground="White"/>
-                                    <Button Content="⛔  Bans"
-                                        Command="{Binding SelectModuleCommand}"
-                                        CommandParameter="Bans"
-                                        HorizontalContentAlignment="Left"
-                                        Height="40"
-                                        Margin="0,0,0,5"
-                                        Style="{StaticResource MaterialDesignFlatButton}"
-                                        Foreground="White"/>
-                                <Button Content="💾  Member Backup"
-                                        Command="{Binding SelectModuleCommand}"
-                                        CommandParameter="MemberBackup"
-                                        HorizontalContentAlignment="Left"
-                                        Height="40"
-                                        Margin="0,0,0,5"
-                                        Style="{StaticResource MaterialDesignFlatButton}"
-                                        Foreground="#29B6F6"
-                                        FontWeight="SemiBold"/>
-                                <Button Content="📋  Audit Logs"
-                                        Command="{Binding SelectModuleCommand}"
-                                        CommandParameter="AuditLogs"
-                                        HorizontalContentAlignment="Left"
-                                        Height="40"
-                                        Margin="0,0,0,5"
-                                        Style="{StaticResource MaterialDesignFlatButton}"
-                                        Foreground="White"/>
-                                    <Button Content="🗓️  Calendar Events"
-                                        Command="{Binding SelectModuleCommand}"
-                                        CommandParameter="CalendarEvents"
-                                        HorizontalContentAlignment="Left"
-                                        Height="40"
-                                        Margin="0,0,0,5"
-                                        Style="{StaticResource MaterialDesignFlatButton}"
-                                        Foreground="White"/>
-                                    <Button Content="🚀  Instance Creator"
-                                        Command="{Binding SelectModuleCommand}"
-                                        CommandParameter="InstanceCreator"
-                                        HorizontalContentAlignment="Left"
-                                        Height="40"
-                                        Margin="0,0,0,5"
-                                        Style="{StaticResource MaterialDesignFlatButton}"
-                                        Foreground="White"/>
-                                <Button Content="🔔  Discord"
-                                        Command="{Binding SelectModuleCommand}"
-                                        CommandParameter="Discord"
-                                        HorizontalContentAlignment="Left"
-                                        Height="40"
-                                        Margin="0,0,0,5"
-                                        Style="{StaticResource MaterialDesignFlatButton}"
-                                        Foreground="White"/>
-                                <Button Content="🛡️  Security"
-                                        Command="{Binding SelectModuleCommand}"
-                                        CommandParameter="Security"
-                                        HorizontalContentAlignment="Left"
-                                        Height="40"
-                                        Margin="0,0,0,5"
-                                        Style="{StaticResource MaterialDesignFlatButton}"
-                                        Foreground="#FFC107"
-                                        FontWeight="SemiBold"/>
-                                <Button Content="�  Auto Closer"
-                                        Command="{Binding SelectModuleCommand}"
-                                        CommandParameter="AutoCloser"
-                                        HorizontalContentAlignment="Left"
-                                        Height="40"
-                                        Margin="0,0,0,5"
-                                        Style="{StaticResource MaterialDesignFlatButton}"
-                                        Foreground="#FF9800"
-                                        FontWeight="SemiBold"/>
-                                <Button Content="�🚨  Kill Switch"
-                                        Command="{Binding SelectModuleCommand}"
-                                        CommandParameter="KillSwitch"
-                                        HorizontalContentAlignment="Left"
-                                        Height="40"
-                                        Margin="0,0,0,5"
-                                        Style="{StaticResource MaterialDesignFlatButton}"
-                                        Foreground="#F44336"
-                                        FontWeight="SemiBold"/>
-                            </StackPanel>
-                        </ScrollViewer>
-                        
-                        <!-- Logout -->
-                        <Button Grid.Row="4" 
-                                Content="🚪  Logout"
-                                Command="{Binding LogoutCommand}"
-                                HorizontalContentAlignment="Left"
-                                Height="40"
-                                Margin="0,0,0,30"
-                                Style="{StaticResource MaterialDesignFlatButton}"
-                                Foreground="#F44336"/>
-                        
-                        <!-- Footer Credits -->
-                        <Border Grid.Row="4" VerticalAlignment="Bottom" Margin="0,0,0,5">
-                            <TextBlock HorizontalAlignment="Center" FontSize="10">
-                                <Run Text="VRCGT By " Foreground="#555"/><Hyperlink NavigateUri="https://vrchat.com/home/user/usr_a0a7676a-e6d2-4660-9a48-65074e872a29" 
-                                           RequestNavigate="Hyperlink_RequestNavigate"
-                                           Foreground="#7C4DFF">Pĩxęlㄔღ</Hyperlink><Run Text=" - " Foreground="#555"/><Hyperlink NavigateUri="https://github.com/0xE69/VRCGT" 
-                                           RequestNavigate="Hyperlink_RequestNavigate"
-                                           Foreground="#7C4DFF">GitHub</Hyperlink>
-                            </TextBlock>
-                        </Border>
-                    </Grid>
-                </Border>
-                
-                <!-- Content Area -->
-                <Border Grid.Column="1" Padding="20">
-                    <ContentControl Content="{Binding}">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" xmlns:views="clr-namespace:VRCGroupTools.Views" xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework" x:Class="VRCGroupTools.Views.MainWindow" Title="VRC Group Tools" Width="1480" Height="960" MinWidth="1100" MinHeight="740" WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize" Background="{DynamicResource VrcCanvas}">
+ <shell:WindowChrome.WindowChrome><shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="6" CornerRadius="0" GlassFrameThickness="0"/></shell:WindowChrome.WindowChrome>
+ <Border Background="{DynamicResource VrcCanvas}" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
+ <Grid><Grid.RowDefinitions><RowDefinition Height="54"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <Border Grid.Row="0" Background="{DynamicResource VrcSidebar}" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="0,0,0,1" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+   <Grid Margin="18,0,8,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+     <Border Width="29" Height="29" Background="{DynamicResource VrcAccentFill}" CornerRadius="8" Margin="0,0,10,0"><TextBlock Text="V" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource VrcOnAccent}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+     <TextBlock Text="VRCGT" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource VrcText}" VerticalAlignment="Center"/>
+     <TextBlock Text="GROUP WORKSPACE" FontSize="10" Foreground="{DynamicResource VrcSubtle}" Margin="16,0,0,0" VerticalAlignment="Center"/>
+    </StackPanel>
+    <WrapPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+     <TextBlock Text="{Binding AppVersion}" Foreground="{DynamicResource VrcMuted}" FontSize="11" Margin="0,0,16,0" VerticalAlignment="Center"/>
+     <Button Content="Settings" Command="{Binding SelectModuleCommand}" CommandParameter="AppSettings" Style="{StaticResource VrcQuietButton}" Margin="0,0,12,6" ToolTip="Application settings" AutomationProperties.Name="Application settings"/>
+     <Button Content="&#x2212;" Width="36" Height="32" Click="MinimizeButton_Click" Style="{StaticResource VrcIconButton}" ToolTip="Minimize" AutomationProperties.Name="Minimize"/>
+     <Button Content="&#x25A1;" Width="36" Height="32" Click="MaximizeButton_Click" Style="{StaticResource VrcIconButton}" ToolTip="Maximize or restore" AutomationProperties.Name="Maximize or restore"/>
+     <Button Content="&#xD7;" Width="36" Height="32" Click="CloseButton_Click" Style="{StaticResource VrcIconButton}" ToolTip="Close application" AutomationProperties.Name="Close application"/>
+    </WrapPanel>
+   </Grid>
+  </Border>
+  <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="232"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+   <Border Background="{DynamicResource VrcSidebar}" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="0,0,1,0" Padding="12,16,12,12">
+    <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <StackPanel>
+      <Grid Margin="6,0,6,16"><Grid.ColumnDefinitions><ColumnDefinition Width="38"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+       <Border Width="32" Height="32" CornerRadius="10" Background="{DynamicResource VrcAccentSurface}"><Image Source="{Binding UserProfilePicUrl}" Stretch="UniformToFill"/></Border>
+       <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="YOUR ACCOUNT" FontSize="9" Foreground="{DynamicResource VrcSubtle}"/><TextBlock Text="{Binding WelcomeMessage}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding WelcomeMessage}"/></StackPanel>
+      </Grid>
+      <TextBlock Text="ACTIVE GROUP" Style="{StaticResource VrcEyebrow}" Foreground="{DynamicResource VrcSubtle}" Margin="6,0,0,6"/>
+      <ComboBox ItemsSource="{Binding ManagedGroups}" SelectedItem="{Binding SelectedGroup}" DisplayMemberPath="DisplayName" Style="{StaticResource VrcComboBox}" AutomationProperties.Name="Active managed group" FontSize="12"/>
+      <Expander Header="Manage groups" FontSize="11" Margin="0,6,0,8" Background="Transparent">
+       <StackPanel Margin="4,0,4,6"><WrapPanel><Button Content="Add group" Command="{Binding ShowAddGroupDialogCommand}" Style="{StaticResource VrcSecondaryButton}" Padding="9,4" FontSize="12" Margin="0,0,5,0"/><Button Content="Remove" Command="{Binding RemoveSelectedGroupCommand}" Style="{StaticResource VrcQuietButton}" Padding="9,4" FontSize="12"/></WrapPanel>
+       <Button Command="{Binding DiscoverMyGroupsCommand}" Margin="0,6,0,0" FontSize="12"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcSecondaryButton}"><Setter Property="Content" Value="Discover my groups"/><Style.Triggers><DataTrigger Binding="{Binding IsDiscoveringGroups}" Value="True"><Setter Property="Content" Value="Discovering groups&#x2026;"/><Setter Property="IsEnabled" Value="False"/></DataTrigger></Style.Triggers></Style></Button.Style></Button></StackPanel>
+      </Expander>
+     </StackPanel>
+     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel><TextBlock Text="COMMUNITY" Style="{StaticResource VrcEyebrow}" Foreground="{DynamicResource VrcSubtle}" Margin="12,18,0,7"/>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="GroupInfo" HorizontalContentAlignment="Stretch" Height="36" Margin="0,1" Padding="12,0" ToolTip="Group info" AutomationProperties.Name="Group info">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="GroupInfo"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="01" FontSize="10" Opacity="0.7" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Group info" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="GroupPosts" HorizontalContentAlignment="Stretch" Height="36" Margin="0,1" Padding="12,0" ToolTip="Group posts" AutomationProperties.Name="Group posts">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="GroupPosts"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="02" FontSize="10" Opacity="0.7" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Group posts" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="GroupJoinRequests" HorizontalContentAlignment="Stretch" Height="36" Margin="0,1" Padding="12,0" ToolTip="Join requests" AutomationProperties.Name="Join requests">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="GroupJoinRequests"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="03" FontSize="10" Opacity="0.7" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Join requests" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="Members" HorizontalContentAlignment="Stretch" Height="36" Margin="0,1" Padding="12,0" ToolTip="Members" AutomationProperties.Name="Members">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="Members"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="04" FontSize="10" Opacity="0.7" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Members" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="UserSearch" HorizontalContentAlignment="Stretch" Height="36" Margin="0,1" Padding="12,0" ToolTip="User search" AutomationProperties.Name="User search">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="UserSearch"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="05" FontSize="10" Opacity="0.7" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="User search" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="Bans" HorizontalContentAlignment="Stretch" Height="36" Margin="0,1" Padding="12,0" ToolTip="Bans" AutomationProperties.Name="Bans">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="Bans"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="06" FontSize="10" Opacity="0.7" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Bans" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="MemberBackup" HorizontalContentAlignment="Stretch" Height="36" Margin="0,1" Padding="12,0" ToolTip="Member backup" AutomationProperties.Name="Member backup">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="MemberBackup"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="07" FontSize="10" Opacity="0.7" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Member backup" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
+<TextBlock Text="INVITATIONS" Style="{StaticResource VrcEyebrow}" Foreground="{DynamicResource VrcSubtle}" Margin="12,18,0,7"/>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="InviterHub" HorizontalContentAlignment="Stretch" Height="36" Margin="0,1" Padding="12,0" ToolTip="Inviter hub" AutomationProperties.Name="Inviter hub">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="InviterHub"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="08" FontSize="10" Opacity="0.7" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Inviter hub" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="BadgeScanner" HorizontalContentAlignment="Stretch" Height="36" Margin="0,1" Padding="12,0" ToolTip="Badge scanner" AutomationProperties.Name="Badge scanner">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="BadgeScanner"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="09" FontSize="10" Opacity="0.7" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Badge scanner" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
+<TextBlock Text="OPERATIONS" Style="{StaticResource VrcEyebrow}" Foreground="{DynamicResource VrcSubtle}" Margin="12,18,0,7"/>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="CalendarEvents" HorizontalContentAlignment="Stretch" Height="36" Margin="0,1" Padding="12,0" ToolTip="Calendar events" AutomationProperties.Name="Calendar events">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="CalendarEvents"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="10" FontSize="10" Opacity="0.7" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Calendar events" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="InstanceCreator" HorizontalContentAlignment="Stretch" Height="36" Margin="0,1" Padding="12,0" ToolTip="Instance creator" AutomationProperties.Name="Instance creator">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="InstanceCreator"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="11" FontSize="10" Opacity="0.7" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Instance creator" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="AuditLogs" HorizontalContentAlignment="Stretch" Height="36" Margin="0,1" Padding="12,0" ToolTip="Audit logs" AutomationProperties.Name="Audit logs">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="AuditLogs"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="12" FontSize="10" Opacity="0.7" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Audit logs" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
+<TextBlock Text="WORKSPACE" Style="{StaticResource VrcEyebrow}" Foreground="{DynamicResource VrcSubtle}" Margin="12,18,0,7"/>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="Discord" HorizontalContentAlignment="Stretch" Height="36" Margin="0,1" Padding="12,0" ToolTip="Discord" AutomationProperties.Name="Discord">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="Discord"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="13" FontSize="10" Opacity="0.7" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Discord" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="Security" HorizontalContentAlignment="Stretch" Height="36" Margin="0,1" Padding="12,0" ToolTip="Security" AutomationProperties.Name="Security">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="Security"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="14" FontSize="10" Opacity="0.7" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Security" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="AutoCloser" HorizontalContentAlignment="Stretch" Height="36" Margin="0,1" Padding="12,0" ToolTip="Auto closer" AutomationProperties.Name="Auto closer">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="AutoCloser"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="15" FontSize="10" Opacity="0.7" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Auto closer" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="KillSwitch" HorizontalContentAlignment="Stretch" Height="36" Margin="0,1" Padding="12,0" ToolTip="Kill switch" AutomationProperties.Name="Kill switch">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="KillSwitch"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="16" FontSize="10" Opacity="0.7" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Kill switch" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
+</StackPanel></ScrollViewer>
+     <StackPanel Grid.Row="2" Margin="0,12,0,0">
+      <Button Content="Sign out" Command="{Binding LogoutCommand}" Style="{StaticResource VrcQuietButton}" HorizontalContentAlignment="Left"/>
+      <TextBlock Margin="12,8,0,0" FontSize="10" Foreground="{DynamicResource VrcSubtle}"><Run Text=" By "/><Hyperlink NavigateUri="https://vrchat.com/home/user/usr_a0a7676a-e6d2-4660-9a48-65074e872a29" RequestNavigate="Hyperlink_RequestNavigate" Foreground="{DynamicResource VrcMuted}">Pĩxęlㄔღ</Hyperlink><Run Text=" &#xB7; "/><Hyperlink NavigateUri="https://github.com/0xE69/VRCGT" RequestNavigate="Hyperlink_RequestNavigate" Foreground="{DynamicResource VrcMuted}">GitHub</Hyperlink></TextBlock>
+     </StackPanel>
+    </Grid>
+   </Border>
+   <Grid Grid.Column="1" Margin="26,18,26,22"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <TextBlock Foreground="{DynamicResource VrcSubtle}" FontSize="11" Margin="0,0,0,18"><Run Text=" WORKSPACE "/><Run Text=" / "/><Run Text="{Binding SelectedGroup.DisplayName, Mode=OneWay, TargetNullValue=Choose a group}"/></TextBlock>
+    <Border Grid.Row="1"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"><ContentControl Content="{Binding}" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource ViewportSizeConverter}, ConverterParameter=680}" Width="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource ViewportSizeConverter}, ConverterParameter=800}">
+ <ContentControl.LayoutTransform><ScaleTransform ScaleX="{Binding AppSettingsVM.UiZoom}" ScaleY="{Binding AppSettingsVM.UiZoom}"/></ContentControl.LayoutTransform>
                         <ContentControl.Resources>
                             <DataTemplate x:Key="GroupInfo">
                                 <views:GroupInfoView DataContext="{Binding GroupInfoVM}"/>
@@ -427,63 +224,28 @@
                                 </Style.Triggers>
                             </Style>
                         </ContentControl.Style>
-                    </ContentControl>
-                </Border>
-            </Grid>
-            
-            <!-- Add Group Dialog Overlay -->
-            <Border Grid.RowSpan="2" 
-                    Background="#CC000000" 
-                    Visibility="{Binding IsAddingNewGroup, Converter={StaticResource BooleanToVisibilityConverter}}"
-                    MouseLeftButtonDown="Overlay_MouseLeftButtonDown">
-                <Border Background="#2D2D30" 
-                        Width="450" 
-                        Height="380" 
-                        CornerRadius="8" 
-                        Padding="30"
-                        VerticalAlignment="Center"
-                        HorizontalAlignment="Center">
+                    </ContentControl></ScrollViewer></Border>
+   </Grid>
+  </Grid>
+ <!-- Add Group Dialog Overlay -->
+            <Border Grid.RowSpan="2" Background="#CC000000" Visibility="{Binding IsAddingNewGroup, Converter={StaticResource BooleanToVisibilityConverter}}" MouseLeftButtonDown="Overlay_MouseLeftButtonDown">
+                <Border Background="{DynamicResource VrcSurface}" Width="450" Height="380" CornerRadius="12" Padding="30" VerticalAlignment="Center" HorizontalAlignment="Center" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
                     <StackPanel>
-                        <TextBlock Text="Add New Group" 
-                                   FontSize="18" 
-                                   FontWeight="SemiBold" 
-                                   Foreground="White" 
-                                   Margin="0,0,0,20"/>
-                        
-                        <TextBlock Text="Group ID" Foreground="#AAA" FontSize="12" Margin="0,0,0,5"/>
-                        <TextBox Text="{Binding NewGroupId, UpdateSourceTrigger=PropertyChanged}"
-                                 materialDesign:HintAssist.Hint="grp_xxxxxxxx-xxxx-xxxx-xxxx"
-                                 FontSize="13"
-                                 Foreground="White"
-                                 CaretBrush="White"
-                                 Margin="0,0,0,15"
-                                 Style="{StaticResource MaterialDesignOutlinedTextBox}"/>
-                        
-                        <TextBlock Text="Group Name (Optional)" Foreground="#AAA" FontSize="12" Margin="0,0,0,5"/>
-                        <TextBox Text="{Binding NewGroupName, UpdateSourceTrigger=PropertyChanged}"
-                                 materialDesign:HintAssist.Hint="My Group"
-                                 FontSize="13"
-                                 Foreground="White"
-                                 CaretBrush="White"
-                                 Margin="0,0,0,30"
-                                 Style="{StaticResource MaterialDesignOutlinedTextBox}"/>
-                        
+                        <TextBlock Text="Add New Group" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" Margin="0,0,0,20"/>
+
+                        <TextBlock Text="Group ID" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,0,0,5"/>
+                        <TextBox Text="{Binding NewGroupId, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="grp_xxxxxxxx-xxxx-xxxx-xxxx" FontSize="13" Foreground="{DynamicResource VrcText}" CaretBrush="{DynamicResource VrcText}" Margin="0,0,0,15" Style="{StaticResource VrcTextBox}"/>
+
+                        <TextBlock Text="Group Name (Optional)" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,0,0,5"/>
+                        <TextBox Text="{Binding NewGroupName, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="My Group" FontSize="13" Foreground="{DynamicResource VrcText}" CaretBrush="{DynamicResource VrcText}" Margin="0,0,0,30" Style="{StaticResource VrcTextBox}"/>
+
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="Cancel"
-                                    Command="{Binding CancelAddGroupCommand}"
-                                    Width="100"
-                                    Height="36"
-                                    Margin="0,0,10,0"
-                                    Style="{StaticResource MaterialDesignOutlinedButton}"/>
-                            <Button Content="Add Group"
-                                    Command="{Binding AddNewGroupCommand}"
-                                    Width="120"
-                                    Height="36"
-                                    Style="{StaticResource MaterialDesignRaisedButton}"/>
+                            <Button Content="Cancel" Command="{Binding CancelAddGroupCommand}" Width="100" Height="36" Margin="0,0,10,0" Style="{StaticResource VrcSecondaryButton}"/>
+                            <Button Content="Add Group" Command="{Binding AddNewGroupCommand}" Width="120" Height="36" Style="{StaticResource VrcPrimaryButton}"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>
             </Border>
-        </Grid>
-    </Border>
+
+ </Grid></Border>
 </Window>

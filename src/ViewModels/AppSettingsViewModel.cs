@@ -50,8 +50,8 @@ public partial class AppSettingsViewModel : ObservableObject
     
     // App Info (Read-only)
     public string AppVersion { get; }
-    public string RepositoryUrl { get; } = "https://github.com/yourusername/VRCGroupTools";
-    public string SupportUrl { get; } = "https://discord.gg/yourdiscord";
+    public string RepositoryUrl { get; } = "https://github.com/0xE69/VRCGT";
+    public string SupportUrl { get; } = "https://github.com/0xE69/VRCGT/issues";
     public string LegalNotice { get; } = 
         "VRCGT is an assistant tool for VRChat that provides information and manages groups. " +
         "This application makes use of the unofficial VRChat API and is not endorsed by VRChat Inc. " +
@@ -131,28 +131,7 @@ public partial class AppSettingsViewModel : ObservableObject
 
     private static void ApplyTheme(string themeName, string primary, string secondary)
     {
-        var theme = Application.Current.Resources.MergedDictionaries
-            .OfType<BundledTheme>()
-            .FirstOrDefault();
-
-        if (theme == null) return;
-
-        theme.BaseTheme = themeName.Equals("Light", StringComparison.OrdinalIgnoreCase)
-            ? BaseTheme.Light
-            : BaseTheme.Dark;
-
-        // Note: PrimaryColor and SecondaryColor enums seem detailed in this version/environment. 
-        // Commenting out dynamic setting to fix build for now.
-        /*
-        if (Enum.TryParse(primary, true, out PrimaryColor pColor))
-        {
-            theme.PrimaryColor = pColor;
-        }
-        if (Enum.TryParse(secondary, true, out SecondaryColor sColor))
-        {
-            theme.SecondaryColor = sColor;
-        }
-        */
+        WorkspaceTheme.Apply(themeName, primary, secondary);
     }
 
     private static void SetStartupWithWindows(bool enable)

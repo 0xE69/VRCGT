@@ -321,7 +321,6 @@ public partial class AuditLogViewModel : ObservableObject
             // Subscribe to progress updates
             _auditLogService.FetchProgressChanged += OnFetchProgressChanged;
             await _auditLogService.FetchHistoricalLogsAsync(100); // Up to 100 pages
-            _auditLogService.FetchProgressChanged -= OnFetchProgressChanged;
             
             Console.WriteLine($"[AUDIT-VM] Historical fetch complete. Total logs: {TotalLogCount}");
             FetchProgressText = "";
@@ -334,6 +333,8 @@ public partial class AuditLogViewModel : ObservableObject
         }
         finally
         {
+            _auditLogService.FetchProgressChanged -= OnFetchProgressChanged;
+            FetchProgressText = "";
             IsFetchingHistory = false;
         }
     }

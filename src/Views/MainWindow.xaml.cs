@@ -24,6 +24,13 @@ public partial class MainWindow : Window
         Console.WriteLine("[DEBUG] DataContext set");
         
         InitializeComponent();
+        // WPF sizes are device-independent: a scaled display can have less
+        // usable space than its pixel resolution suggests.
+        var workArea = SystemParameters.WorkArea;
+        MinWidth = Math.Min(MinWidth, workArea.Width);
+        MinHeight = Math.Min(MinHeight, workArea.Height);
+        Width = Math.Min(Width, workArea.Width);
+        Height = Math.Min(Height, workArea.Height);
         Console.WriteLine("[DEBUG] MainWindow InitializeComponent done");
         
         _viewModel.LogoutRequested += OnLogoutRequested;
