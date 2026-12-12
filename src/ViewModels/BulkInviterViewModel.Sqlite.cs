@@ -23,7 +23,7 @@ public partial class BulkInviterViewModel
     public ObservableCollection<SqliteInviteTable> Tables { get; } = new();
     public ObservableCollection<string> Columns { get; } = new();
     public string PacingDescription => BulkInvitePacer.Description;
-    public bool CanEditSource => !IsRunning && !IsLoadingSource;
+    public bool CanEditSource => !IsRunning && !IsLoadingSource && !IsManagingAccounts;
     private bool CanChangeSource() => CanEditSource;
     private bool CanStartSqlite() => CanEditSource && !string.IsNullOrEmpty(DatabasePath)
         && SelectedTable != null && Columns.Contains(SelectedColumn ?? "");
@@ -67,6 +67,7 @@ public partial class BulkInviterViewModel
     partial void OnDatabasePathChanged(string value) { Stop(); StartSqliteCommand.NotifyCanExecuteChanged(); }
     partial void OnIsLoadingSourceChanged(bool value)
     {
+        NotifyAccountCommands();
         OnPropertyChanged(nameof(CanEditSource)); StartSqliteCommand.NotifyCanExecuteChanged();
         RunBulkCommand.NotifyCanExecuteChanged(); SelectDatabaseCommand.NotifyCanExecuteChanged();
         LoadFromFileCommand.NotifyCanExecuteChanged();
@@ -82,15 +83,19 @@ public partial class BulkInviterViewModel
         return _apiService.IsLoggedIn && ApprovalPublisher.Id(group, "grp") && ApprovalPublisher.Id(account, "usr")
             ? new(group!, account!, _apiService.InvitationSession, Only18Plus, SkipNewUsers, SkipUsers, SkipKnown) : null;
     }
-    private bool ContextValid(BulkInviteContext context) => IsRunning && _runCancel?.IsCancellationRequested == false && ReadContext() == context;
-    private void BeginRun()
+    private bool ContextValid(BulkInviteContext context) => IsRunning && _runCancel?.IsCancellationRequested == false && ReadContext() == context
+        && _activeWorkers.All(w => w.Account.IsSelected && w.Account.Api.IsLoggedIn && w.Account.Api.CurrentUserId == w.AccountId && w.Account.Api.InvitationSession == w.LoginSession);
+    private void BeginRun(BulkInviteWorker[] workers)
     {
+        _activeWorkers = workers;
         _runCancel?.Dispose(); _runCancel = new(); IsRunning = true; Results.Clear();
         InvitedCount = SkippedCount = FailedCount = TotalCount = 0; SummaryText = "";
+        foreach (var account in Accounts) { account.Sent = 0; if (account.IsSelected) account.Status = "Ready"; }
     }
     private void EndRun()
     {
         IsRunning = false;
+        _activeWorkers = Array.Empty<BulkInviteWorker>();
         SummaryText = $"Sent {InvitedCount} · Skipped {SkippedCount} · Unsuccessful {FailedCount}";
     }
     [RelayCommand(CanExecute = nameof(CanStartSqlite))]
@@ -98,21 +103,27 @@ public partial class BulkInviterViewModel
     {
         var context = ReadContext();
         if (context == null) { StatusText = "Log in and select a group first."; return; }
+        var workers = SelectedWorkers(); if (workers.Length == 0) return;
         var path = DatabasePath; var table = SelectedTable!.Name; var column = SelectedColumn!;
-        if (!ConfirmSqlite($"Group: {context.GroupId}\nAccount: {context.AccountId}\nDatabase: {path}\nSource: {table}.{column}\n\nScan every 60 seconds and queue existing and future user IDs. Already invited users are skipped using the same history as the rest of Invite Hub.\n18+ only: {Only18Plus}; skip New: {SkipNewUsers}, User: {SkipUsers}, Known: {SkipKnown}.\n\n{PacingDescription}\n\nMonitoring continues while VRCGT is open. Stop cancels the queue; in-flight requests may still complete.")) return;
+        if (!ConfirmSqlite($"Group: {context.GroupId}\nAccounts:\n{DescribeWorkers(workers)}\nDatabase: {path}\nSource: {table}.{column}\n\nScan every 60 seconds and queue existing and future user IDs. Each selected account takes different users from the shared queue and uses its own timer and milestone pauses. Already invited users are skipped using shared Invite Hub history.\n18+ only: {Only18Plus}; skip New: {SkipNewUsers}, User: {SkipUsers}, Known: {SkipKnown}.\n\n{PacingDescription}\n\nMonitoring continues while VRCGT is open. Stop cancels all account queues; in-flight requests may still complete.")) return;
         if (ReadContext() != context || DatabasePath != path || SelectedTable?.Name != table || SelectedColumn != column) return;
-        BeginRun(); StatusText = "Monitoring SQLite; waiting for eligible users.";
-        _sqliteSession = new(token => _source.ReadAsync(path, table, column, token),
-            () => ContextValid(context) && DatabasePath == path && SelectedTable?.Name == table && SelectedColumn == column,
-            (id, token) => ProcessRecipientAsync(id, context, true, token),
-            message => { ScanStatus = message; TotalCount = _sqliteSession?.DiscoveredCount ?? 0; });
-        try { await _sqliteSession.RunAsync(); }
+        BeginRun(workers); StatusText = "Monitoring SQLite; waiting for eligible users.";
+        try
+        {
+            if (!await CheckWorkersAsync(context, workers)) return;
+            _sqliteSession = new(token => _source.ReadAsync(path, table, column, token),
+                () => workers.All(worker => ContextValid(context, worker)) && DatabasePath == path && SelectedTable?.Name == table && SelectedColumn == column,
+                workers.Select(worker => (Func<string, CancellationToken, Task>)((id, token) => ProcessRecipientAsync(id, context, worker, true, token))).ToArray(),
+                message => { ScanStatus = message; TotalCount = _sqliteSession?.DiscoveredCount ?? 0; });
+            await _sqliteSession.RunAsync();
+        }
         finally { _sqliteSession = null; EndRun(); }
     }
     [RelayCommand]
     private void Stop()
     {
-        if (!IsRunning) return;
+        _accountLoadCancel?.Cancel();
+        if (!IsRunning || _runCancel?.IsCancellationRequested == true) return;
         _runCancel?.Cancel(); _sqliteSession?.Stop();
         StatusText = "Stopped. An in-flight invite may still complete; its outcome is recorded in shared history.";
     }
@@ -123,12 +134,14 @@ public partial class BulkInviterViewModel
         while (Results.Count > 500) Results.RemoveAt(0);
         SummaryText = $"Sent {InvitedCount} · Skipped {SkippedCount} · Unsuccessful {FailedCount}";
     }
-    private async Task ProcessRecipientAsync(string id, BulkInviteContext context, bool automatic, CancellationToken token)
+    private async Task ProcessRecipientAsync(string id, BulkInviteContext context, BulkInviteWorker worker, bool automatic, CancellationToken token)
     {
-        if (!ContextValid(context)) { Stop(); return; }
-        var row = new BulkInviteResult { UserId = id };
+        bool Valid() => !StopForAccountThrottle() && ContextValid(context, worker);
+        var api = worker.Account.Api; var pacer = worker.Account.Pacer;
+        if (!Valid()) { Stop(); return; }
+        var row = new BulkInviteResult { UserId = id, Sender = worker.Account.DisplayName };
         void Skip(string reason) { MarkSkipped(row, reason); AddResult(row); }
-        if (!ApprovalPublisher.Id(id, "usr") || id == context.AccountId) { Skip("Invalid user ID or your own account."); return; }
+        if (!ApprovalPublisher.Id(id, "usr") || id == worker.AccountId) { Skip("Invalid user ID or your own account."); return; }
         var prior = await _ledger.GetStateAsync(context.GroupId, id);
         if (prior is GroupInviteState.Sent or GroupInviteState.InFlight or GroupInviteState.Unknown || automatic && prior == GroupInviteState.Failed)
         { Skip($"Shared Invite Hub history: {prior}. No duplicate invite sent."); return; }
@@ -136,44 +149,47 @@ public partial class BulkInviterViewModel
         var attempted = false;
         try
         {
-            var profile = await _apiService.GetExactUserIdentityAsync(id);
-            if (!ContextValid(context)) { Stop(); return; }
+            var profile = await api.GetExactUserIdentityAsync(id);
+            if (!Valid()) { Stop(); return; }
             if (profile?.UserId != id) { Skip("Exact user profile unavailable; not invited."); return; }
             row.DisplayName = profile.DisplayName; row.ProfilePicUrl = profile.ProfilePicUrl;
             row.TrustLevel = GetTrustLevel(profile.Tags); row.IsAgeVerified = profile.IsAgeVerified;
             if (context.Only18Plus && !profile.IsAgeVerified || context.SkipNewUsers && row.TrustLevel == "New User"
                 || context.SkipUsers && row.TrustLevel == "User" || context.SkipKnown && row.TrustLevel == "Known User")
             { Skip("Excluded by selected age/trust filters."); return; }
-            var membership = await _apiService.CheckAutomaticMembershipAsync(context.GroupId, id, token);
-            if (!ContextValid(context)) { Stop(); return; }
+            var membership = await api.CheckAutomaticMembershipAsync(context.GroupId, id, token);
+            if (!Valid()) { Stop(); return; }
             if (membership != GroupMembershipState.CachedNonMember) { Skip($"Membership: {membership}; not invited."); return; }
             // Skipped users do not wait on or reset invite pacing. Any cooldown from the
             // last actual invite remains due before the next eligible recipient is sent.
-            await _pacer.WaitAsync(token);
-            if (!ContextValid(context)) { Stop(); return; }
+            await pacer.WaitAsync(token);
+            if (!Valid()) { Stop(); return; }
             StatusText = $"Inviting {row.DisplayName}…";
+            worker.Account.Status = $"Inviting {row.DisplayName}…";
             attempted = true;
             var sent = automatic
-                ? await _apiService.SendAutomaticGroupInviteAsync(context.GroupId, id, () => ContextValid(context) && !token.IsCancellationRequested, token)
-                : await _apiService.SendGroupInviteGuardedAsync(context.GroupId, id, () => ContextValid(context) && !token.IsCancellationRequested);
-            var wait = _pacer.RecordAttempt(sent);
+                ? await api.SendAutomaticGroupInviteAsync(context.GroupId, id, () => Valid() && !token.IsCancellationRequested, token)
+                : await api.SendGroupInviteGuardedAsync(context.GroupId, id, () => Valid() && !token.IsCancellationRequested);
+            var wait = pacer.RecordAttempt(sent);
             row.InviteSuccessful = sent; row.Outcome = sent ? "Sent" : "Failed";
             row.Detail = sent ? "Recorded in shared Invite Hub history." : "Rejected; no automatic retry.";
-            if (sent) InvitedCount++; else FailedCount++;
-            StatusText = ContextValid(context) ? $"{row.Outcome}: {row.DisplayName} · Next invite in at least {wait}s"
+            if (sent) { InvitedCount++; worker.Account.Sent++; } else FailedCount++;
+            worker.Account.Status = Valid() ? $"{row.Outcome} · Next invite in at least {wait}s" : $"Stopped · {row.Outcome}";
+            StatusText = Valid() ? $"{row.Outcome}: {row.DisplayName} · {worker.Account.DisplayName}: next invite in at least {wait}s"
                 : $"Stopped · final request: {row.Outcome} for {row.DisplayName}";
             AddResult(row);
         }
         catch (GroupInviteSuppressedException ex)
         {
             row.Outcome = ex.State.ToString(); row.Detail = ex.Message; SkippedCount++; AddResult(row);
+            worker.Account.Status = ex.RateLimited ? "Rate limited — all senders stopped" : ex.State.ToString();
             if (ex.RateLimited || ex.AccessDenied || ex.State is GroupInviteState.Unknown or GroupInviteState.InFlight)
             { Stop(); StatusText = ex.RateLimited ? "Paused by VRChat rate limit. Start again after the server cooldown." : "Stopped: check shared invite history and account permissions."; }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
-            if (attempted) _pacer.RecordAttempt(false);
+            if (attempted) pacer.RecordAttempt(false);
             row.Outcome = attempted ? "Unknown" : "Failed";
             row.Detail = ex.Message; FailedCount++; AddResult(row); Stop();
         }

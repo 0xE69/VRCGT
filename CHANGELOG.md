@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.40] - 2026-12-12
+
+- Bulk Inviter has a Sending accounts section with Add VRChat account, login/2FA, remember, select-all, clear-selection and remove controls. There is no fixed account-count limit. Additional accounts use independent sessions without replacing the main app login; remembered session cookies use Windows DPAPI storage and passwords are not saved by this feature.
+- Selected accounts send concurrently to different recipients from one shared text/SQLite queue. Each account keeps its own 28–39-second timer and 23/50/94-invite pause counters. Skipped users add no random delay, and all accounts use the existing shared Invite Hub journal to prevent duplicate invitations.
+- Per-account send counts/status and a Sender result column identify the sending account. SQLite continues checking every 60 seconds while any account is paused. Restored accounts require selection before use, and each additional/parallel sender's group invite permission is checked before a run.
+- Stop, account/group/filter changes, uncertain outcomes, access failures and observed rate limits stop the batch. Added offline coverage for 50 concurrent workers, separate timers, persistent sessions, duplicate accounts, 2FA, account changes and rendered account controls. Release versions are synchronized at 1.1.40.
+
 ## [1.1.39] - 2026-12-11
 
 - Bulk Inviter checks shared history, identity, filters and membership before applying invite pacing. Skipped users do not add a random delay or increment successful-invite milestones, for both text lists and SQLite monitoring.

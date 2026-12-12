@@ -48,11 +48,14 @@ public partial class BulkInviterViewModel : ObservableObject
     public ObservableCollection<BulkInviteResult> Results { get; } = new();
 
     public BulkInviterViewModel() : this(App.Services.GetRequiredService<IVRChatApiService>(),
-        () => App.Services.GetRequiredService<MainViewModel>().GroupId, new GroupInviteLedger()) { }
+        () => App.Services.GetRequiredService<MainViewModel>().GroupId, new GroupInviteLedger(), cache: App.Services.GetRequiredService<ICacheService>()) { }
 
     public BulkInviterViewModel(IVRChatApiService api, Func<string?> group, GroupInviteLedger ledger,
-        BulkInvitePacer? pacer = null)
-    { _apiService = api; _group = group; _ledger = ledger; _pacer = pacer ?? new(); }
+        BulkInvitePacer? pacer = null, ICacheService? cache = null, Func<IVRChatApiService>? accountFactory = null)
+    {
+        _apiService = api; _group = group; _ledger = ledger; _pacer = pacer ?? new();
+        _accountStore = cache == null ? null : new(cache); _accountFactory = accountFactory ?? (() => new VRChatApiService(_ledger));
+    }
 
     /// <summary>Open a text file of VRChat user IDs (one per line, or CSV) and load it into the list.</summary>
     [RelayCommand(CanExecute = nameof(CanChangeSource))]
@@ -81,7 +84,7 @@ public partial class BulkInviterViewModel : ObservableObject
     /// <summary>Live count of distinct IDs parsed from the text box.</summary>
     public int ParsedIdCount => ParseUserIds().Count;
 
-    private bool CanRun() => !IsRunning && !IsLoadingSource && !string.IsNullOrWhiteSpace(UserIdsText);
+    private bool CanRun() => CanEditSource && !string.IsNullOrWhiteSpace(UserIdsText);
 
     [RelayCommand(CanExecute = nameof(CanRun))]
     private async Task RunBulkAsync()
@@ -90,16 +93,25 @@ public partial class BulkInviterViewModel : ObservableObject
         var ids = ParseUserIds();
         if (context == null) { StatusText = "Log in and select a group first."; return; }
         if (ids.Count == 0) { StatusText = "Enter at least one user ID."; return; }
-        if (!ConfirmBatch(context.GroupId, ids)) { StatusText = "Cancelled."; return; }
+        var workers = SelectedWorkers(); if (workers.Length == 0) return;
+        var confirmed = workers.Length == 1 && workers[0].Account.IsMain ? ConfirmBatch(context.GroupId, ids)
+            : ConfirmAccounts($"Group: {context.GroupId}\nAccounts:\n{DescribeWorkers(workers)}\n\n{ids.Count} recipients shared across these accounts. Each account uses its own timing and milestone pauses.\n{PacingDescription}");
+        if (!confirmed) { StatusText = "Cancelled."; return; }
         if (ReadContext() != context) { StatusText = "Account/group changed."; return; }
-        BeginRun(); TotalCount = ids.Count;
+        BeginRun(workers); TotalCount = ids.Count;
         try
         {
-            foreach (var id in ids)
+            if (!await CheckWorkersAsync(context, workers)) return;
+            var queue = new System.Collections.Concurrent.ConcurrentQueue<string>(ids);
+            await Task.WhenAll(workers.Select(async worker =>
             {
-                if (!ContextValid(context)) break;
-                await ProcessRecipientAsync(id, context, false, _runCancel!.Token);
-            }
+                try
+                {
+                    while (ContextValid(context, worker) && queue.TryDequeue(out var id))
+                        await ProcessRecipientAsync(id, context, worker, workers.Length > 1 || !worker.Account.IsMain, _runCancel!.Token);
+                }
+                catch { Stop(); throw; }
+            }));
         }
         catch (OperationCanceledException) { StatusText = "Stopped."; }
         catch (Exception ex) { StatusText = $"Bulk invite stopped: {ex.Message}"; }
@@ -152,6 +164,7 @@ public partial class BulkInviterViewModel : ObservableObject
 
     partial void OnIsRunningChanged(bool value)
     {
+        NotifyAccountCommands();
         OnPropertyChanged(nameof(CanEditSource));
         RunBulkCommand.NotifyCanExecuteChanged(); StartSqliteCommand.NotifyCanExecuteChanged();
         LoadFromFileCommand.NotifyCanExecuteChanged(); SelectDatabaseCommand.NotifyCanExecuteChanged();
@@ -163,6 +176,7 @@ public partial class BulkInviterViewModel : ObservableObject
 /// <summary>Per-user outcome row for the bulk invite results grid.</summary>
 public class BulkInviteResult
 {
+    public string Sender { get; set; } = string.Empty;
     public string UserId { get; set; } = string.Empty;
     public string DisplayName { get; set; } = string.Empty;
     public string? ProfilePicUrl { get; set; }

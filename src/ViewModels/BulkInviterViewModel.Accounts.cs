@@ -1,0 +1,188 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using VRCGroupTools.Services;
+
+namespace VRCGroupTools.ViewModels;
+
+public partial class BulkInviterViewModel
+{
+    private readonly BulkInviteAccountStore? _accountStore;
+    private readonly Func<IVRChatApiService> _accountFactory;
+    private readonly List<SavedBulkInviteAccount> _savedAccounts = new();
+    private bool _accountsLoaded;
+    private BulkInviteWorker[] _activeWorkers = Array.Empty<BulkInviteWorker>();
+    private readonly Dictionary<string, BulkInvitePacer> _accountPacers = new(StringComparer.Ordinal);
+    private bool _mainPacerAssigned;
+    private CancellationTokenSource? _accountLoadCancel;
+    public bool CanStop => IsRunning || IsManagingAccounts;
+    [ObservableProperty] private bool _isManagingAccounts;
+    [ObservableProperty] private string _accountStatus = "Use your current account, or add more accounts to send concurrently.";
+    public ObservableCollection<BulkInviteAccount> Accounts { get; } = new();
+    public Func<string, bool> ConfirmAccounts { get; set; } = text =>
+        Views.HistoryInviteConfirmation.Ask("Start multi-account invitations?", text, "Start invitations");
+    private void EnsureMainAccount()
+    {
+        var current = Accounts.FirstOrDefault(a => a.IsMain);
+        if (current?.AccountId == _apiService.CurrentUserId) return;
+        if (current != null) { _accountPacers[current.AccountId] = current.Pacer; Accounts.Remove(current); }
+        var id = _apiService.CurrentUserId ?? "";
+        var duplicate = Accounts.FirstOrDefault(a => a.AccountId == id);
+        var pacer = duplicate?.Pacer ?? (_accountPacers.TryGetValue(id, out var retained) ? retained : _mainPacerAssigned ? new BulkInvitePacer() : _pacer);
+        _mainPacerAssigned = true; _accountPacers[id] = pacer;
+        if (duplicate != null) { Accounts.Remove(duplicate); (duplicate.Api as IDisposable)?.Dispose(); }
+        var row = new BulkInviteAccount(_apiService, true, pacer);
+        AttachAccount(row); Accounts.Insert(0, row);
+    }
+    private void AttachAccount(BulkInviteAccount row) => row.PropertyChanged += (_, e) =>
+    { if (e.PropertyName == nameof(BulkInviteAccount.IsSelected)) Stop(); };
+    partial void OnIsManagingAccountsChanged(bool value) => NotifyAccountCommands();
+    private void NotifyAccountCommands()
+    {
+        OnPropertyChanged(nameof(CanEditSource));
+        OnPropertyChanged(nameof(CanStop));
+        AddAccountCommand.NotifyCanExecuteChanged(); LoadAccountsCommand.NotifyCanExecuteChanged(); RemoveAccountCommand.NotifyCanExecuteChanged();
+        SelectReadyAccountsCommand.NotifyCanExecuteChanged(); ClearAccountSelectionCommand.NotifyCanExecuteChanged();
+        RunBulkCommand.NotifyCanExecuteChanged(); StartSqliteCommand.NotifyCanExecuteChanged(); SelectDatabaseCommand.NotifyCanExecuteChanged(); LoadFromFileCommand.NotifyCanExecuteChanged();
+    }
+    [RelayCommand(CanExecute = nameof(CanChangeSource))]
+    private async Task LoadAccountsAsync()
+    {
+        if (_accountsLoaded) { EnsureMainAccount(); return; }
+        using var cancellation = new CancellationTokenSource(); _accountLoadCancel = cancellation;
+        IsManagingAccounts = true;
+        try
+        {
+            EnsureMainAccount();
+            if (_accountStore != null)
+            {
+                var saved = await _accountStore.LoadAsync();
+                _savedAccounts.Clear(); _savedAccounts.AddRange(saved.Where(a => ApprovalPublisher.Id(a.UserId, "usr")).DistinctBy(a => a.UserId));
+                foreach (var item in _savedAccounts)
+                {
+                    cancellation.Token.ThrowIfCancellationRequested();
+                    if (Accounts.Any(a => a.AccountId == item.UserId)) continue;
+                    AccountStatus = $"Restoring {item.DisplayName}…";
+                    var api = _accountFactory();
+                    LoginResult result;
+                    try { result = await api.RestoreSessionAsync(item.AuthCookie, item.TwoFactorCookie).WaitAsync(cancellation.Token); }
+                    catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+                    { api.Logout(); (api as IDisposable)?.Dispose(); throw; }
+                    catch { result = new LoginResult(); }
+                    var valid = result.Success && api.IsLoggedIn && api.CurrentUserId == item.UserId;
+                    if (!valid) api.Logout();
+                    var row = new BulkInviteAccount(api, false, accountId: item.UserId, displayName: item.DisplayName)
+                        { IsSelected = false, Status = valid ? "Ready — select to use" : "Sign-in required — add this account again" };
+                    AttachAccount(row); Accounts.Add(row);
+                }
+            }
+            _accountsLoaded = true;
+            AccountStatus = "Each selected account uses its own timer. All accounts share one queue and invite history.";
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { AccountStatus = "Account loading cancelled. Load again to continue."; }
+        catch (Exception ex) { AccountStatus = $"Could not load accounts: {ex.Message}"; }
+        finally { _accountLoadCancel = null; IsManagingAccounts = false; }
+    }
+    [RelayCommand(CanExecute = nameof(CanChangeSource))]
+    private async Task AddAccountAsync()
+    {
+        await LoadAccountsAsync();
+        if (!_accountsLoaded) return;
+        IsManagingAccounts = true;
+        var api = _accountFactory(); var accepted = false;
+        try
+        {
+            var dialog = new Views.BulkAccountLoginWindow(api);
+            var visible = System.Windows.Application.Current.Windows.OfType<System.Windows.Window>().Where(w => w.IsVisible).ToList();
+            var owner = visible.FirstOrDefault(w => w.IsActive) ?? visible.FirstOrDefault(w => w is Views.MainWindow);
+            if (owner != null) dialog.Owner = owner;
+            dialog.MaxHeight = System.Windows.SystemParameters.WorkArea.Height;
+            if (dialog.ShowDialog() == true) accepted = await AddAuthenticatedAccountAsync(api, dialog.RememberSession);
+        }
+        catch (Exception ex) { AccountStatus = $"Could not add account: {ex.Message}"; }
+        finally { if (!accepted && api is IDisposable disposable) disposable.Dispose(); IsManagingAccounts = false; }
+    }
+    public async Task<bool> AddAuthenticatedAccountAsync(IVRChatApiService api, bool remember, BulkInvitePacer? pacer = null)
+    {
+        if (IsRunning || !api.IsLoggedIn || !ApprovalPublisher.Id(api.CurrentUserId, "usr")) return false;
+        if (_accountStore != null && !_accountsLoaded) { await LoadAccountsAsync(); if (!_accountsLoaded) return false; }
+        EnsureMainAccount();
+        var existing = Accounts.FirstOrDefault(a => a.AccountId == api.CurrentUserId);
+        if (existing?.IsMain == true || existing?.Api.IsLoggedIn == true)
+        { AccountStatus = "That account is already in the list."; return false; }
+        var next = _savedAccounts.Where(a => a.UserId != api.CurrentUserId).ToList();
+        var cookie = remember ? api.GetAuthCookie() : null;
+        if (!string.IsNullOrEmpty(cookie)) next.Add(new(api.CurrentUserId!, api.CurrentUserDisplayName ?? api.CurrentUserId!, cookie, api.GetTwoFactorCookie()));
+        if (_accountStore != null) await _accountStore.SaveAsync(next);
+        _savedAccounts.Clear(); _savedAccounts.AddRange(next);
+        if (existing != null) { Accounts.Remove(existing); (existing.Api as IDisposable)?.Dispose(); }
+        var accountPacer = pacer ?? existing?.Pacer ?? (_accountPacers.TryGetValue(api.CurrentUserId!, out var retained) ? retained : new BulkInvitePacer());
+        _accountPacers[api.CurrentUserId!] = accountPacer;
+        var row = new BulkInviteAccount(api, false, accountPacer); AttachAccount(row); Accounts.Add(row);
+        AccountStatus = string.IsNullOrEmpty(cookie) ? "Account added for this app session." : "Account added. Its session is saved securely for this Windows login.";
+        return true;
+    }
+    [RelayCommand(CanExecute = nameof(CanChangeSource))]
+    private void SelectReadyAccounts()
+    {
+        EnsureMainAccount();
+        foreach (var account in Accounts) account.IsSelected = account.Api.IsLoggedIn && account.Api.CurrentUserId == account.AccountId;
+    }
+    [RelayCommand(CanExecute = nameof(CanChangeSource))]
+    private void ClearAccountSelection() { foreach (var account in Accounts) account.IsSelected = false; }
+    [RelayCommand(CanExecute = nameof(CanChangeSource))]
+    private async Task RemoveAccountAsync(BulkInviteAccount? account)
+    {
+        if (account == null || account.IsMain) return;
+        IsManagingAccounts = true;
+        try
+        {
+            var next = _savedAccounts.Where(a => a.UserId != account.AccountId).ToList();
+            if (_accountStore != null) await _accountStore.SaveAsync(next);
+            _savedAccounts.Clear(); _savedAccounts.AddRange(next);
+            Accounts.Remove(account); account.Api.Logout(); (account.Api as IDisposable)?.Dispose();
+            AccountStatus = "Account removed from Bulk Inviter.";
+        }
+        catch (Exception ex) { AccountStatus = $"Could not remove account: {ex.Message}"; }
+        finally { IsManagingAccounts = false; }
+    }
+    private BulkInviteWorker[] SelectedWorkers()
+    {
+        EnsureMainAccount();
+        var selected = Accounts.Where(a => a.IsSelected).ToArray();
+        if (selected.Length == 0 || selected.Any(a => !a.Api.IsLoggedIn || a.Api.CurrentUserId != a.AccountId))
+        { StatusText = "Select at least one signed-in account. Re-add accounts that need sign-in."; return Array.Empty<BulkInviteWorker>(); }
+        return selected.Select(a => new BulkInviteWorker(a, a.AccountId, a.Api.InvitationSession)).ToArray();
+    }
+    private bool ContextValid(BulkInviteContext context, BulkInviteWorker worker) => ContextValid(context)
+        && worker.Account.IsSelected && worker.Account.Api.IsLoggedIn && worker.Account.Api.CurrentUserId == worker.AccountId
+        && worker.Account.Api.InvitationSession == worker.LoginSession;
+    private bool StopForAccountThrottle()
+    {
+        var throttled = _activeWorkers.FirstOrDefault(w => w.Account.Api.GroupInviteRetryAfterUtc > DateTimeOffset.UtcNow);
+        if (throttled == null) return false;
+        Stop(); throttled.Account.Status = "Rate limited — all senders stopped";
+        StatusText = $"Stopped: {throttled.Account.DisplayName} received a VRChat rate limit. Wait for the server cooldown before starting again.";
+        return true;
+    }
+    private async Task<bool> CheckWorkersAsync(BulkInviteContext context, BulkInviteWorker[] workers)
+    {
+        if (StopForAccountThrottle()) return false;
+        if (workers.Length == 1 && workers[0].Account.IsMain) return ContextValid(context, workers[0]);
+        foreach (var worker in workers)
+        {
+            worker.Account.Status = "Checking group invite permission…";
+            if (!ContextValid(context, worker) || !await worker.Account.Api.CanSendGroupInvitesAsync(context.GroupId, _runCancel!.Token)
+                || !ContextValid(context, worker) || StopForAccountThrottle())
+            { Stop(); worker.Account.Status = "Invite permission could not be verified"; StatusText = $"Stopped: check {worker.Account.DisplayName}'s invite permission for this group."; return false; }
+            worker.Account.Status = "Ready";
+        }
+        return true;
+    }
+    private string DescribeWorkers(BulkInviteWorker[] workers) => string.Join("\n", workers.Select(w => $"{w.Account.DisplayName} ({w.AccountId})"));
+    public void ShutdownAccounts()
+    {
+        Stop();
+        foreach (var account in Accounts.Where(a => !a.IsMain)) (account.Api as IDisposable)?.Dispose();
+    }
+}

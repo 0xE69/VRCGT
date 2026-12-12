@@ -7,6 +7,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <StackPanel Margin="0,0,0,12">
@@ -14,7 +15,53 @@
             <TextBlock Text="Import user IDs or monitor a SQLite database. All Invite Hub tools share duplicate protection."
                 Foreground="#AAA" TextWrapping="Wrap" Margin="0,4,0,0"/>
         </StackPanel>
-        <Border Grid.Row="1" Background="#1E1E1E" CornerRadius="8" Padding="14" Margin="0,0,0,10">
+        <Expander Grid.Row="1" Header="Sending accounts" Foreground="White" Background="#1E1E1E" Margin="0,0,0,10" Padding="10" Expanded="Accounts_Expanded">
+            <StackPanel Margin="0,8,0,0">
+                <TextBlock Text="Each selected account sends different users from one queue, with its own timer." Foreground="#BBB" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <WrapPanel>
+                    <Button Content="Add VRChat account" Command="{Binding AddAccountCommand}" Margin="0,0,8,0"/>
+                    <Button Content="Load saved accounts" Command="{Binding LoadAccountsCommand}" Margin="0,0,8,0"/>
+                    <Button Content="Select all ready" Command="{Binding SelectReadyAccountsCommand}" Margin="0,0,8,0" Padding="10,3"/>
+                    <Button Content="Clear selection" Command="{Binding ClearAccountSelectionCommand}" Padding="10,3"/>
+                </WrapPanel>
+                <DataGrid ItemsSource="{Binding Accounts}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                    MaxHeight="120" RowHeight="30" ColumnHeaderHeight="28" HeadersVisibility="Column" Background="#161616" Foreground="#DDD" RowBackground="#1E1E1E" Margin="0,10,0,8">
+                    <DataGrid.CellStyle><Style TargetType="DataGridCell">
+                        <Setter Property="Padding" Value="4,0"/><Setter Property="BorderThickness" Value="0"/>
+                        <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="#DDD"/>
+                        <Setter Property="Background" Value="Transparent"/>
+                    </Style></DataGrid.CellStyle>
+                    <DataGrid.ColumnHeaderStyle><Style TargetType="DataGridColumnHeader">
+                        <Setter Property="Padding" Value="8,0"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+                        <Setter Property="Background" Value="#161616"/><Setter Property="Foreground" Value="#BBB"/>
+                        <Setter Property="BorderThickness" Value="0"/>
+                    </Style></DataGrid.ColumnHeaderStyle>
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Use" Width="60">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"
+                                    IsEnabled="{Binding DataContext.CanEditSource, RelativeSource={RelativeSource AncestorType=UserControl}}" HorizontalAlignment="Center"/>
+                            </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Account" Binding="{Binding Label}" IsReadOnly="True" Width="2*">
+                            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock">
+                                <Setter Property="ToolTip" Value="{Binding AccountId}"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                            </Style></DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Sent" Binding="{Binding Sent}" IsReadOnly="True" Width="65"/>
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" IsReadOnly="True" Width="3*"/>
+                        <DataGridTemplateColumn Width="105">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                <Button Content="Remove" IsEnabled="{Binding CanRemove}" Padding="8,0" Height="26" MinHeight="0"
+                                    Command="{Binding DataContext.RemoveAccountCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                            </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Text="{Binding AccountStatus}" Foreground="#AAA" TextWrapping="Wrap" FontSize="11"/>
+            </StackPanel>
+        </Expander>
+        <Border Grid.Row="2" Background="#1E1E1E" CornerRadius="8" Padding="14" Margin="0,0,0,10">
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -62,7 +109,7 @@
                         <CheckBox Content="Skip users" IsChecked="{Binding SkipUsers}" Foreground="#DDD" Margin="0,0,0,8"/>
                         <CheckBox Content="Skip known users" IsChecked="{Binding SkipKnown}" Foreground="#DDD" Margin="0,0,0,8"/>
                     </StackPanel>
-                    <Button Content="Stop" Command="{Binding StopCommand}" IsEnabled="{Binding IsRunning}" Margin="0,8,0,8"/>
+                    <Button Content="Stop" Command="{Binding StopCommand}" IsEnabled="{Binding CanStop}" Margin="0,8,0,8"/>
                     <TextBlock Text="{Binding StatusText}" Foreground="#CCC" TextWrapping="Wrap" FontSize="11"/>
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0">
@@ -71,11 +118,12 @@
                 </StackPanel>
             </Grid>
         </Border>
-        <TextBlock Grid.Row="2" Text="{Binding SummaryText}" Foreground="White" Margin="0,0,0,10"/>
-        <DataGrid Grid.Row="3" ItemsSource="{Binding Results}" AutoGenerateColumns="False" IsReadOnly="True"
+        <TextBlock Grid.Row="3" Text="{Binding SummaryText}" Foreground="White" Margin="0,0,0,10"/>
+        <DataGrid Grid.Row="4" ItemsSource="{Binding Results}" AutoGenerateColumns="False" IsReadOnly="True"
             CanUserAddRows="False" HeadersVisibility="Column" Background="#1E1E1E" Foreground="#DDD"
             RowBackground="#1E1E1E" AlternatingRowBackground="#161616" EnableRowVirtualization="True">
             <DataGrid.Columns>
+                <DataGridTextColumn Header="Sender" Binding="{Binding Sender}" Width="100"/>
                 <DataGridTextColumn Header="Name" Binding="{Binding DisplayName}" Width="*"/>
                 <DataGridTextColumn Header="User ID" Binding="{Binding UserId}" Width="190"/>
                 <DataGridTextColumn Header="Trust" Binding="{Binding TrustLevel}" Width="95"/>

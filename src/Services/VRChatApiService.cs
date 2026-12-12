@@ -20,6 +20,8 @@ public interface IVRChatApiService
     Task<LoginResult> LoginAsync(string username, string password);
     Task<LoginResult> Verify2FAAsync(string code, string authType);
     Task<LoginResult> RestoreSessionAsync(string authCookie, string? twoFactorCookie);
+    Task<bool> CanSendGroupInvitesAsync(string groupId, CancellationToken token) => Task.FromResult(false);
+    DateTimeOffset GroupInviteRetryAfterUtc => DateTimeOffset.MinValue;
     Task<List<GroupMember>> GetGroupMembersAsync(string groupId, Action<int, int>? progressCallback = null);
     Task<List<GroupBanEntry>> GetGroupBansAsync(string groupId, Action<int, int>? progressCallback = null);
     Task<GroupInfo?> GetGroupAsync(string groupId);
@@ -166,7 +168,7 @@ public class GroupPost
     public DateTime? UpdatedAt { get; set; }
 }
 
-public partial class VRChatApiService : IVRChatApiService
+public partial class VRChatApiService : IVRChatApiService, IDisposable
 {
     private const string BaseUrl = "https://api.vrchat.cloud/api/1";
     private const string ApiKey = "JlE5Jldo5Jibnk5O5hTx6XVqsJu4WJ26";
@@ -242,6 +244,11 @@ public partial class VRChatApiService : IVRChatApiService
     {
         _groupInviteLedger = ledger;
     }
+
+    public VRChatApiService(GroupInviteLedger ledger) : this() { _groupInviteLedger = ledger; }
+    public void Dispose() { Logout(); _httpClient.Dispose(); }
+    public Task<bool> CanSendGroupInvitesAsync(string groupId, CancellationToken token) =>
+        RetainsInvitePermissionAsync(groupId, CurrentUserId, InvitationSession, token);
 
     private async Task RateLimitAsync()
     {

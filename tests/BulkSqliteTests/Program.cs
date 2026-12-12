@@ -224,6 +224,8 @@ await Test("Bulk results distinguish sent, rejected, unknown and interrupted out
     }
 });
 
+foreach (var (name, run) in MultiAccountTests.All()) await Test(name, () => MultiAccountTests.OnUiContext(run));
+
 await Test("Compiled Bulk Inviter controls bind and render without network activity", async () =>
 {
     var ledger = new GroupInviteLedger(Path.Combine(root, Guid.NewGuid() + ".db"));
@@ -250,29 +252,50 @@ public class FakeApi : DispatchProxy
 {
     public GroupInviteLedger Ledger = null!;
     public string Actor = "";
+    public string? DisplayName;
     public int Sends, Lookups;
     public Action? AfterSend, OnLookup;
     public Func<string, UserDetails?>? Profile;
     public Func<string, GroupMembershipState>? Membership;
     public bool RateLimit;
+    public bool LoggedIn = true, PermissionAllowed = true;
+    public long Session = 1;
+    public DateTimeOffset Cooldown = DateTimeOffset.MinValue;
+    public int PermissionChecks;
+    public Func<Task>? BeforeSend;
+    public Func<string, string, Task<LoginResult>>? Login;
+    public Func<string, string, Task<LoginResult>>? Verify;
+    public Func<string, string?, Task<LoginResult>>? Restore;
     public GroupInviteState SendOutcome = GroupInviteState.Sent;
     protected override object? Invoke(MethodInfo? method, object?[]? args) => method!.Name switch
     {
-        "get_IsLoggedIn" => true,
+        "get_IsLoggedIn" => LoggedIn,
         "get_CurrentUserId" => Actor,
-        "get_InvitationSession" => 1L,
+        "get_CurrentUserDisplayName" => DisplayName ?? Actor,
+        "get_InvitationSession" => Session,
+        "get_GroupInviteRetryAfterUtc" => Cooldown,
+        "CanSendGroupInvitesAsync" => Permission(),
+        "LoginAsync" => Login!((string)args![0]!, (string)args[1]!),
+        "Verify2FAAsync" => Verify!((string)args![0]!, (string)args[1]!),
+        "RestoreSessionAsync" => Restore!((string)args![0]!, (string?)args[1]),
+        "GetAuthCookie" => "fixture-auth-" + Actor,
+        "GetTwoFactorCookie" => "fixture-2fa-" + Actor,
+        "Logout" => Logout(),
         "GetExactUserIdentityAsync" => Lookup((string)args![0]!),
         "CheckAutomaticMembershipAsync" => Task.FromResult(Membership?.Invoke((string)args![1]!) ?? GroupMembershipState.CachedNonMember),
         "SendAutomaticGroupInviteAsync" => Send((string)args![0]!, (string)args[1]!, (Func<bool>)args[2]!, true),
         "SendGroupInviteGuardedAsync" => Send((string)args![0]!, (string)args[1]!, (Func<bool>)args[2]!, false),
         _ => throw new Exception("Unexpected API call " + method.Name)
     };
+    private Task<bool> Permission() { PermissionChecks++; return Task.FromResult(PermissionAllowed); }
+    private object? Logout() { LoggedIn = false; Actor = ""; Session++; return null; }
     private Task<UserDetails?> Lookup(string id)
     {
         Lookups++; OnLookup?.Invoke(); return Task.FromResult(Profile != null ? Profile(id) : new UserDetails { UserId = id, DisplayName = "Offline", IsAgeVerified = true });
     }
     private async Task<bool> Send(string group, string id, Func<bool> guard, bool automatic)
     {
+        if (BeforeSend != null) await BeforeSend();
         if (!guard()) throw new Exception("Invalid context dispatched");
         Sends++;
         if (RateLimit) throw new GroupInviteSuppressedException(GroupInviteState.NotSent) { RateLimited = true };
