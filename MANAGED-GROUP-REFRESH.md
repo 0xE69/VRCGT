@@ -8,9 +8,9 @@ Select the group under **Active group**. The name, member graph and roster updat
 2. Scroll down past the profile and **Group details**. **Member history** fills the row below both columns.
 3. Check **Last scan** under the graph. Use **Data from VRC Search** to open the group's public listing, or **Refresh statistics** to request the latest available figures.
 
-![Public membership counts plotted over time under Member history](docs/images/member-history.png)
+![Member history with a fictional roster growing from 1,800 to 2,691 members](docs/images/member-history.png)
 
-The line joins observations from the public listing. It can span more than 90 days. Only **Average daily growth** uses a 90-day window, measured in members per day. A negative value means membership fell on average. The example shows 29 observations from 24 June 2025 to 11 December 2026. [Example group on VRC Search](https://search.vrcwwt.com/groups/grp_cefa3765-a0c9-4901-847f-8471b63dd9e4/)
+Each point represents a scan of the public listing. The graph covers the available history. **Average daily growth** uses the last 90 days and can be negative. In this fictional example, the group gained 891 members over 90 days, an average of 9.90 per day.
 
 ## Choose the right refresh
 

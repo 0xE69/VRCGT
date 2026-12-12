@@ -2,13 +2,13 @@
 
 ## Version 1.2.2
 
-The first Windows build for [pull request #38](https://github.com/0xE69/VRCGT/pull/38) passed packaging and all ten offline suites on 12 December 2026. The release job was skipped for the pull request. Check the release feed for availability. [Build results](https://github.com/0xE69/VRCGT/actions/runs/48999499673) · [Published releases](https://github.com/0xE69/VRCGT/releases)
+The Windows workflow verifies the installer, portable package and ten offline test suites. Pull requests run the checks before publication. The [build results](https://github.com/0xE69/VRCGT/actions/workflows/build.yml) record each run. The [release feed](https://github.com/0xE69/VRCGT/releases) lists downloadable versions.
 
 | Area | What the checks cover |
 | --- | --- |
 | Membership | SQLite role additions, role removals and row removals survive reopening the database. An interrupted member request reports an incomplete result to callers requiring a complete roster. |
-| Group info | The UI suite uses a simulated statistics provider. A separate local render loaded a public VRC Search response with 29 history samples and displayed the scan date and four figures. [Public example](images/member-history.png) |
-| Interface | The standard gallery contains 127 renders. The optional public snapshot produces a 128th image. The local snapshot run completed with zero construction or rendering failures. [Reproduce the interface review](INTERFACE-REDESIGN.md) |
+| Group info | The UI suite uses a simulated statistics provider. A second preview reads synthetic history points from a local JSON file and renders the chart, figures and scan date. [Sample chart](images/member-history.png) |
+| Interface | The standard gallery contains 127 renders. The optional sample chart adds a 128th image. [Reproduce the interface review](INTERFACE-REDESIGN.md) |
 | Updates | The candidate tests check discovery and staging with installed-version fixtures for 1.1.18, 1.1.34 through 1.1.42, 1.2.0 and 1.2.1. The original 1.1.18 updater also runs separately against the candidate. |
 
 These checks exercise offline transports, temporary data and disposable updater targets. Live VRChat operations, Discord delivery and replacement of a user's installed copy require separate verification.
@@ -46,11 +46,17 @@ To repeat the checks against the same binaries and packages, run `python install
 
 On GitHub, open a successful [Build and Release run](https://github.com/0xE69/VRCGT/actions/workflows/build.yml). Its artifacts include the Windows package and the separate `VRCGT-interface-review-v<version>` gallery. The public updater reads GitHub Releases.
 
-## Earlier reports
+## Verification history
 
-- [1.2.1 and 1.2.0 interface reviews](INTERFACE-REDESIGN.md)
-- [1.1.23 history invitations](releases/1.1.23-HISTORY-GROUP-INVITES.md)
-- [1.1.22 and 1.1.21 frozen package evidence](releases/1.1.22-VERIFICATION.md)
-- [1.1.20 verification](releases/1.1.20-VERIFICATION.md)
+Earlier releases added the following checks. The counts refer to the test groups in each recorded build. Coverage and suite sizes have since changed.
+
+| Version | Coverage |
+| --- | --- |
+| 1.2.1 | Expanded compact layouts, badge scanner states and update staging from 1.2.0. |
+| 1.2.0 | Added navigation, theme, scaling and binding checks alongside audit polling recovery. |
+| 1.1.23 | Extended invitation tests to retained encounters, exact identities, changed account and group scope, and shared invitation history. |
+| 1.1.22 | Verified both room-join marker formats, incomplete transitions and updater compatibility. The packaged run passed 225 checks across seven suites. |
+| 1.1.21 | Added checks for ambiguous log entries, session changes, invitation timing and legacy update staging. The final packaged run passed 199 checks across seven suites. |
+| 1.1.20 | Verified publication approvals, scheduling, webhook delivery logic, group metadata and invitations. The offline run passed 91 checks across five suites. |
 
 [README](../README.md) · [Changelog](../CHANGELOG.md)

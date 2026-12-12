@@ -30,7 +30,8 @@ Use Windows x64 with the .NET 8 SDK, Python 3 and Inno Setup 6. Run these comman
 ```powershell
 dotnet build src/VRCGroupTools.csproj -c Release -r win-x64 --self-contained true
 dotnet publish src/VRCGroupTools.csproj -c Release -r win-x64 --self-contained true --no-build --no-restore -o src/bin/Publish
-& 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' installer/setup.iss
+$compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+& $compiler installer/setup.iss
 python installer/package-update.py
 python installer/verify-package.py
 python installer/verify-history-release.py release-tests

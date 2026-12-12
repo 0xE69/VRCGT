@@ -70,6 +70,6 @@ Open **Game log → Invite history**. The local SQLite record is keyed by group 
 | `Failed` | The attempt failed. An automatic run skips it. |
 | `NotSent` | Dispatch stopped before sending. A later eligible run can reconsider the recipient. |
 
-A missing profile, unresolved membership or filter exclusion can also produce a skipped result. Check **Detail** in the results for the reason. Older version-specific behavior is recorded in the [history invitation notes](releases/1.1.23-HISTORY-GROUP-INVITES.md).
+A missing profile, unresolved membership or filter exclusion can also produce a skipped result. Check **Detail** in the results for the reason. See the [changelog](../CHANGELOG.md) for earlier versions.
 
 [Group data and caching](../MANAGED-GROUP-REFRESH.md) · [README](../README.md)

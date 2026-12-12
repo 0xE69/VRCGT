@@ -33,7 +33,7 @@ Treat webhook URLs as private. Focusing the field reveals the URL. Even when the
 
 ![Audit log example showing a green plus for a join and an amber minus for a leave, with the actor, target and time](images/audit-logs.png)
 
-In 1.2.2, the stripe and symbol give you a quick way to scan the list. Use the full event type under the description to distinguish similar events.
+This example uses fictional names and activity. In 1.2.2, the stripe and symbol give you a quick way to scan the list. Use the full event type under the description to distinguish similar events.
 
 | Marker | Meaning |
 | --- | --- |

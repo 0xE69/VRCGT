@@ -7,7 +7,7 @@ The entries describe changes by version. Check [GitHub Releases](https://github.
 - Added **Member history** below **Group details** in **Group info**. The graph uses public VRC Search observations. The card shows members, online members, public posts, average daily growth over 90 days and the source scan date. **Refresh statistics** requests newer figures independently of the profile. Saved figures are reused for 12 hours. [Graph and refresh controls](MANAGED-GROUP-REFRESH.md)
 - **Members** reuses the selected group's SQLite roster. Successful role edits, kicks and bans in this view update the saved copy. An interrupted refresh preserves the previous complete roster.
 - **Discord → Webhook setup** labels each category URL and explains how to obtain it. **Audit logs** adds distinct colours and marks for joins, leaves and moderation actions. [Setup and examples](docs/DISCORD-AND-AUDIT.md)
-- Updated the credit to **Pɪxᴇʟ** and added **Support** links to the sign-in window, workspace footer and Settings. [Discord support](http://discord.gg/conclavevr)
+- Added **Support** links to the sign-in window, workspace footer and Settings.
 - Extended offline checks for SQLite persistence, incomplete member downloads and staging the portable update from 1.2.1. [Verification](docs/RELEASE-VERIFICATION.md)
 
 ## [1.2.1] - 2026-12-12
@@ -138,79 +138,27 @@ The entries describe changes by version. Check [GitHub Releases](https://github.
 
 ## [1.1.23] - 2026-11-08
 
-### Fixed — GROUP invitations from Game History
-
-- Manual Game History and explicitly enabled Auto GROUP invitations support current and previously encountered users after room changes, instance closure and VRChat client exit. Group eligibility does not depend on current instance/session/world ownership, `JoinNotObserved`, API presence or visible location. Friend-to-instance live-destination/account-authentication guards and publication/privacy approvals remain unchanged.
-- Strict recipient identity validation requires the actual matching API response `id`, even with every optional profile filter off. Missing/malformed/mismatched IDs and HTTP/network errors never authorise a send, and failures are cached per account/authentication/group scope rather than retried every five seconds. The final post-pacing guard requires that strict evidence; broad legacy profile consumers keep their existing contract.
-- New bounded incremental read-only discovery consumes known-format Joined records from the default local VRChat logs without a completed join, live client or current instance. Left/disconnect/room ending do not remove encountered IDs. Explicit future-local-history consent never includes arbitrary raw imports; unsupported headers remain unsupported and are reported.
-- Retain up to 1,000 encounter records in the existing local database, with source warnings: logs and user-controlled history are untrusted discovery, not verified live presence or proof of encounter. Loading/refreshing/select-all never starts automatic sending.
-- Enabling Auto confirms exact selected group, acting account, visible current/past history IDs/count/filters and whether future exact-ID local tracking records are included. Raw-log imports/contacts do not silently expand scope. Checks run every five seconds without overlapping sends; sending remains paced at least thirteen seconds apart. Off, logout, account/auth/group/filter/history-scope changes and view/app close revoke consent. Always disabled after restart.
-- Shared durable exact-group/recipient ledger suppresses duplicates across entrypoints before HTTP, including Sent/InFlight/Unknown; Failed requires deliberate manual retry, never automatic retry. Membership uses known cached evidence or bounded, paced exact membership reads; only successful `200 null` proves nonmembership when unknown. API errors/unknown and blocked/invalid/self/unresolved identities are skipped, not assumed eligible. No blanket complete-cache activation requirement.
-- Manual Game History confirmation pins account/authentication and group before confirmation and rechecks after pacing at dispatch. Exact valid UUIDs/unique API identities replace display-name guessing.
-
-### Verification and limits
-
-- Offline tests use temporary databases, fake transports and plain WPF Application; no production startup, real login, invitations or user database access. Candidate ZIP/installer are local review artifacts until parent review/publication.
-- The published 1.1.22 log-header issue remains unconfirmed pending v2 diagnostic user data; this release does not change or claim to fix parser header formats. Existing source/marker diagnostics remain informational for group invitations.
-- See `docs/releases/1.1.23-HISTORY-GROUP-INVITES.md` for scope and evidence.
-
----
+- Extended group invitations to people in saved encounter history after leaving an instance or closing the client. The confirmation identifies the group, account, filters and scope of future encounters.
+- Added exact identity checks, explicit handling for unknown membership and shared invitation records that survive restarts. Uncertain and pending attempts remain blocked.
+- Separated historical group invitations from friend invitations that require a current instance. [Inviter hub](docs/AUTO-INVITE.md)
 
 ## [1.1.22] - 2026-11-08
 
-### Fixed
-
-- Current-instance detection accepts the reported `Entering Room:` → `Joining` → name-only `Joining or Creating Room:` → `Successfully joined room` sequence. The second stage preserves the valid pending address; completion requires that address in the current transition. Legacy `OnJoinedRoom` remains supported.
-- New room entries, new joins, leave/disconnect, process/log replacement and truncation invalidate earlier state. Latest incomplete or malformed transitions never fall back to a historical destination. Event prefixes are matched at the Behaviour payload start, not as substrings inside world names; logs remain untrusted hints, never authenticated API presence.
-- Separately fixes first-refresh baseline loss beyond the old five-megabyte tail using a bounded 64 MB initial scan and incremental appends. Scan-limit, freshness and session failures display privacy-safe diagnostic codes rather than declaring the user offline. Automatic API corroboration, pacing, opt-in and final-send guards are unchanged.
-
-### Verification and limits
-
-- The sanitized report established a fresh 1,930,060-byte log, six successful-join markers and zero `OnJoinedRoom` markers. This is a confirmed marker-compatibility defect, not a quiet-log or five-megabyte-tail diagnosis. Report-derived fixtures use only marker order/metadata and synthetic redacted payloads, not a captured private log.
-- Offline RED→GREEN proof covers both shipped 1.1.21 source and the candidate. Real client acceptance still requires the user to test the update. See `docs/releases/1.1.22-LOG-MARKERS.md` and `docs/RELEASE-VERIFICATION.md`.
-
----
+- Fixed room detection for both supported join sequences. A name-only intermediate event preserves the pending destination until the client confirms the join.
+- Added a bounded initial log scan and incremental reads. Starting a new transition, disconnecting or replacing the log invalidates the previous destination.
+- Added synthetic regression cases for supported markers and incomplete transitions. [Instance tests](tests/InstanceInviteTests/README.md)
 
 ## [1.1.21] - 2026-11-07
 
-### Fixed
-
-- Automatic occupant discovery treats every log record (including apparently genuine timestamps/envelopes) only as an untrusted hint. Before automatic eligibility, a paced read-only API lookup must return the exact recipient identity, `state=online` and exact current location. Missing/hidden/private/offline/non-friend/mismatched/expired presence never authorizes an invitation; not all occupants are supported.
-- Presence lookup pacing is enforced at actual outbound HTTP initiation with a per-service asynchronous gate and monotonic clock, so shared API waits and concurrent callers cannot compress the thirteen-second minimum. Cancellation and context revocation stop queued reads; response waits do not hold the dispatch gate.
-- Friend-to-current-instance batches now pin the acting account and authentication generation before confirmation, rechecking for each recipient and after API pacing immediately before HTTP. Same-account reauthentication also revokes the old batch.
-
-- Instance Inviter now has an actual, explicitly opted-in Auto Invite checkbox: confirm the exact group/account/current instance and filters once, then detect locally every five seconds. Group invitations only, paced at least thirteen seconds apart; no automatic load/restart/resume, instance invitations or posting.
-- Incremental process/session-pinned logs track discovery hints and departures without display-name guessing. Membership/history/filter checks precede one new-candidate presence lookup, paced at least thirteen seconds apart; positive evidence expires after twenty seconds including pacing/network time and is revalidated immediately before dispatch. Unchanged candidates (including failed/hidden/expired evidence) are never automatically re-fetched within the confirmed session. Metadata needed by enabled filters remains separately cached; manual review flows are unchanged.
-- All manual/automatic group invitations share atomic durable duplicate suppression. Sent/Unknown/InFlight stay blocked across restarts; automatic claims also block known Failed outcomes. Rejections and uncertain writes stop Auto Invite, never retry every five seconds. Off, logout/context/rejoin/filter/view/shutdown changes revoke dispatch after pacing and immediately before HTTP. Rate-limit Retry-After is respected centrally.
-- Updater now selects the newest usable stable release from **0xE69/VRCGT**, resets stale download state, requires the exact portable ZIP/root executable, bounds downloads/extraction, checks supplied SHA256s and uses a bounded Unicode-safe atomic replacement helper with backup, rollback on launch failure and persistent error logs.
-- A legacy-compatible portable ZIP is built alongside the installer. Version 1.1.18's actual updater source is exercised in an isolated fixture through discovery, download, staging, copy and dummy-executable relaunch; production App/installed executable is never started or replaced by tests.
-
-### Verification and limits
-
-- Offline AutoInviteTests and UpdateTests join every previous regression suite; compiled WPF/DI checks use a plain Application. Live VRChat invitation and installed GUI acceptance remain separate.
-- See `docs/AUTO-INVITE.md`, `docs/UPDATE-RELEASE.md` and `docs/RELEASE-VERIFICATION.md`. Public release upload/readback is a separate explicitly approved parent-agent operation, not implied by local packaging.
-
----
+- Added an opt-in group invitation workflow with confirmation and explicit session checks. This version used API presence checks to corroborate local discovery. Version 1.1.23 introduced the history-based workflow.
+- Rechecked the acting account, authentication session and current instance before sending friend invitations. Session changes stop the remaining batch.
+- Added stable release selection, package validation, backup and rollback to the updater. Added a portable ZIP and compatibility checks for the legacy updater. [Update guide](docs/UPDATE-RELEASE.md)
 
 ## [1.1.20] - 2026-11-07
 
-### Added
-
-- Persistent shared group-invite ledger and cache-aware member/history filters, exact UUID moderation lookup, and explicit Game Log ban confirmation.
-- Calendar rule editor, timezone-aware recurrence and ready news drafts. Local checks start explicitly and restart paused.
-- Integrated one-item approval windows for calendar creation and scheduled/manual news. Preview includes exact account/group/action, full payload, audience, notifications, UTC dates and actual PNG. Local saving never uploads or publishes.
-- Separate durable artwork/publication effects. Account/session/group changes, permission loss, edits and expiry stop dispatch. Partial-success handles are retained; uncertain effects cannot be retried by reopening the same draft.
-- Spec-based upload and exact-target readback, with independent news/calendar permission checks. Existing Group Posts create/update uses the same explicit approval boundary.
-- Disabled-by-default per-group public-instance Discord announcements with masked DPAPI configuration, privacy checks, durable dedup, backoff and message readback.
-
-### Verification and limits
-
-- Fake-transport publisher, scheduler/webhook, invitation/moderation/instance/metadata regressions and compiled WPF bindings under a plain Application (not production startup).
-- Self-contained win-x64 artifact and local installer. No installed app/Desktop replacement, commit, push or public release.
-- VRChat contracts are from the explicitly unofficial community specification. Secure setup and separately approved live actions/readback remain acceptance gates; notification delivery is not observable.
-- See `docs/SCHEDULER-WEBHOOK-AUDIT.md` and `docs/PUBLICATION-SETUP.md` for setup and uncertainty limitations.
-
----
+- Introduced local calendar and news drafts with separate approval for each publication. The preview shows the group, account, audience, schedule, content and artwork.
+- Added persistent records for artwork and publication outcomes, including partially completed and uncertain requests.
+- Added per-group Discord announcements for verified public instances with destination checks, message review and duplicate protection. [Scheduling and delivery](docs/SCHEDULER-WEBHOOK-AUDIT.md)
 
 ## [1.1.19] - 2026-10-31
 
@@ -235,42 +183,13 @@ The entries describe changes by version. Check [GitHub Releases](https://github.
 
 ## [1.1.17] - 2026-10-30
 
-### Fixed
-
-- **Auto Closer — `NotSupportedException` crash when refreshing the instance list from the background loop** (`AutoCloserViewModel.cs`)
-
-  After closing an instance, the auto-closer's `InstanceClosed` handler calls `RefreshInstancesAsync()`, which runs on a **background thread** (not the WPF Dispatcher). That method mutated the `ActiveInstances` `ObservableCollection` and UI-bound properties (`IsLoadingInstances`, `StatusMessage`) directly off-thread, so WPF threw `NotSupportedException: This type of CollectionView does not support changes to its SourceCollection from a thread different from the Dispatcher thread` on every refresh — the instance list would fail to update after each close.
-
-  *Fix:* all `ActiveInstances` / UI-property mutations are now marshalled to the WPF Dispatcher via a small `OnUi(...)` helper (same pattern as `FriendInviterViewModel`), so the list refreshes correctly whether the call originates from the UI button or the background monitoring loop.
-
-- **Auto Closer — repeated `403 "You're not allowed to close an already closed instance"`** (`AutoCloserService.cs`)
-
-  VRChat keeps a **soft-closed** instance in the group-instances list for a while after it's closed, and returns `403` on any re-close attempt. Because the refresh above was failing, the stale instance kept getting re-detected and re-closed every 15s poll, spamming `403` errors in the log.
-
-  *Fix:* added a per-instance **close cooldown** (10 min). Once an instance is closed successfully it's recorded in a `ConcurrentDictionary` and skipped by the monitoring loop until it expires (stale entries are pruned automatically). This stops the re-close hammering for instances we just closed; a genuinely new instance (different ID) is still closed normally.
-
-### Notes
-
-- Bump version to 1.1.17 across `App.xaml.cs`, `VRCGroupTools.csproj`, `setup.iss`.
-- Log lines showing `RE?LITY ␦` are a **console rendering artifact**, not a data bug: the group name contains emoji/special characters the log console font can't draw (the API data is correct UTF-8 — `ReadAsStringAsync` reads UTF-8, and the curly apostrophe U+2019 renders fine in the same log). The in-app UI displays the real name correctly.
-
----
+- Fixed a background refresh crash in Auto closer by updating the instance list on the WPF dispatcher.
+- Added a ten-minute cooldown for successfully closed instances that still appear in the API response.
+- Documented a console font limitation affecting some Unicode group names.
 
 ## [1.1.16] - 2026-10-30
 
-### Fixed
-
-- **Auto Closer — group instances never actually closed (404 on the delete call)** (`VRChatApiService.cs`, `AutoCloserService.cs`, `AutoCloserViewModel.cs`, `AutoCloserView.xaml`)
-
-  The close/delete HTTP call hit a VRChat route that doesn't exist: `DELETE /groups/{groupId}/instances/{instanceId}` returned `404 — The endpoint you're looking for is not implemented by our system`, so no group instance was ever actually closed (the parse + region/access/age-gate decision all worked; only the final delete failed). VRChat's real endpoint for closing a group instance is `DELETE /instances/{worldId}:{instanceId}` (worldId and instanceId joined by a colon).
-
-  *Fix:* the API method is now `CloseGroupInstanceAsync(worldId, instanceId)` and hits `instances/{worldId}:{instanceId}`. The `worldId` (already parsed from the instance `location` prefix, e.g. `wrld_f5f8b3dc-...`) is threaded from `GroupInstanceInfo.WorldId` through `AutoCloserService.CloseInstanceAsync` into the API call. The manual "Close" button now passes the whole instance row (not just the instance ID) so the `worldId` reaches the command.
-
-### Notes
-
-- Bump version to 1.1.16 across `App.xaml.cs`, `VRCGroupTools.csproj`, `setup.iss`.
-
----
+- Fixed manual and automatic instance closure by passing both the world and instance identifiers to the close operation.
 
 ## [1.1.15] - 2026-10-30
 
@@ -287,53 +206,14 @@ The entries describe changes by version. Check [GitHub Releases](https://github.
 
 ## [1.1.14] - 2026-10-30
 
-### Added
-
-- **Bulk text-file Inviter** (new `Bulk Inviter` tab in the Inviter Hub)
-
-  Import a list of VRChat user IDs from a text/CSV file on disk (or paste), dedupe against the built-in SQLite `InvitedUsers` DB (skip-already-invited on by default), apply the app's new/user/known/18+ and trust-level filters, and send group invites in one run. See `BULK_INVITER.md`.
-  - `📂 Load File` button opens a file dialog (`.txt` / `.csv`) and loads the IDs into the same pipeline as paste.
-  - `VRChatApiService`: added `FriendCount` + `CreatedUtc` to user details for richer per-user info.
-
-### Notes
-
-- Bump version to 1.1.14 across `App.xaml.cs`, `VRCGroupTools.csproj`, `setup.iss`.
-
----
+- Added text and CSV import to Bulk inviter with user ID deduplication and profile filters. [Bulk inviter guide](docs/AUTO-INVITE.md#bulk-inviter)
+- Added friend counts and account creation dates to user details.
 
 ## [1.1.13] - 2026-10-28
 
-### Fixed
-
-- **Group Posts / write requests sent without the API key** (`VRChatApiService.cs`)
-
-  `CreateGroupPostAsync`, `UpdateGroupPostAsync`, `SendGroupInviteAsync` and `CreateInstanceAsync` all POSTed/PUT to the VRChat API **without** the `?apiKey=*** query parameter. The working read methods (`GetGroupPostsAsync`, `DeleteGroupPostAsync`, `CreateGroupEventAsync`) append it, but these four write methods did not — so the request went out unauthenticated and VRChat rejected it. This is why "make a post" silently failed.
-
-  *Fix:* each write method now appends `?apiKey=*** to its request URL, matching the working methods. `CreateGroupPostAsync` no longer sends a `null` `roleIds` array when none are supplied (mirroring the existing `CreateInstanceAsync` guard).
-
-- **Group Posts UI reported success on failure** (`GroupPostsViewModel.cs`)
-
-  `CreatePostAsync` fired the create request without awaiting/inspecting the result, so the status bar always showed "Post created!" even when the API returned `null` (rejected). It now awaits the result and shows a clear "Post failed - see log" message when the API returns nothing.
-
-- **Post / invite / create-instance requests now logged to the file** (`VRChatApiService.cs`)
-
-  The post, invite and create-instance write methods now call `LogHttp` so the raw request URL and API response body are written to `%LOCALAPPDATA%\VRCGroupTools\Logs` — the same path the working methods already used. Makes it easy to diagnose any future write failure.
-
-- **Auto Closer: public (and other) instances never closed — access type parsed as "unknown"** (`VRChatApiService.cs`)
-
-  The group-instances endpoint does **not** surface the group access type as a top-level field — it only carries it inside the `location` string (e.g. `wrld_x:123~group(grp_y)~groupAccessType(public)~region(us)`). The old parser only read `item["groupAccessType"]` / `item["accessType"]`, so every group instance fell through to `null` → displayed as **"unknown"** → the Auto Closer's safe default (keep unknown) meant a **public** instance was never closed even when only Group / Group+ was allowed.
-
-  *Fix:* new `ExtractAccessType` helper checks the top-level `groupAccessType`/`accessType` field, then regex-parses `groupAccessType(...)` out of the `location` string, then falls back to the `type` field. A parsed value is now logged per instance (`GROUP-INSTANCES`) for easy verification.
-
-- **Auto Closer: region always "unknown" — region now parsed from the location string** (`VRChatApiService.cs`)
-
-  Same root cause as above: `region` is only present inside the `location` string (`~region(us|eu|jp)`), not as a top-level field, so `instance.Region` was always `"unknown"`. Previously harmless (region left empty = allow all), but it would have broken the new region checkboxes. New `ExtractRegion` helper checks the top-level `region` field, then regex-parses `region(...)` from `location`, then defaults to `"unknown"`.
-
-- **Auto Closer: Allowed Regions + Allowed Access Types are now checkboxes** (`AutoCloserView.xaml`, `AutoCloserViewModel.cs`)
-
-  Replaced the two comma-separated text boxes with clear checkbox groups — **Access Types** (Group / Group+ / Public / Friends / Private) and **Regions** (US / EU / JP). Checked boxes are the allowed set; anything else is closed. Leaving all unchecked = allow all. The ViewModel bridges between the checkboxes and the existing comma-separated settings, so saved settings stay backward-compatible (no `SettingsService` changes).
-
----
+- Fixed authentication for creating and updating posts, sending invitations and creating instances. Corrected handling of optional role restrictions.
+- Group posts now reports the actual request outcome. Added diagnostics for failed writes.
+- Auto closer now resolves access level and region from instance details. Checkboxes replace free-text access and region rules.
 
 ## [1.1.12] - 2026-10-28
 
@@ -352,15 +232,7 @@ The entries describe changes by version. Check [GitHub Releases](https://github.
 
 ## [1.1.11] - 2026-10-28
 
-### Fixed
-
-- **In-app version string drift causing perpetual update loop** (`App.xaml.cs`)
-
-  The v1.1.10 release shipped with the hardcoded `App.Version` string still set to "1.1.8" — the version bump existed only as an uncommitted working-tree change. The auto-updater compares the in-app string against the latest release tag, so every v1.1.10 install reported itself as v1.1.8 and perpetually saw an "available update" to v1.1.10, i.e. itself.
-
-  *Fix:* `App.Version` now matches the actual release (1.1.11), and all version locations (`App.Version`, csproj `Version` / `AssemblyVersion` / `FileVersion`) are committed together so the string can never silently drift again.
-
----
+- Corrected an application version mismatch that caused the updater to repeatedly offer the installed release.
 
 ## [1.1.10] - 2026-05-11
 

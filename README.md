@@ -1,73 +1,94 @@
-# VRCGT · VRChat Group Tools
+<h1 align="center">
+  <img src="docs/images/vrcgt.png" alt="VRCGT — VRChat Group Tools" width="100%">
+</h1>
 
-VRCGT is a Windows desktop app for VRChat group owners and moderators. Switch between managed groups, review membership and audit activity, handle join requests, and prepare posts and events from one workspace.
+<p align="center">
+  <strong>A Windows workspace for VRChat group owners and moderators</strong><br>
+  Review join requests, manage roles, plan events and follow group activity across your communities.
+</p>
 
-[![Latest release](https://img.shields.io/github/v/release/0xE69/VRCGT?label=Latest%20release)](https://github.com/0xE69/VRCGT/releases/latest) [![Windows build](https://img.shields.io/github/actions/workflow/status/0xE69/VRCGT/build.yml?branch=main&label=Windows%20build)](https://github.com/0xE69/VRCGT/actions/workflows/build.yml) [![MIT license](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+<p align="center">
+  <a href="https://github.com/0xE69/VRCGT/releases/latest"><strong>Download</strong></a>
+  &nbsp;·&nbsp; <a href="#guides">Guides</a>
+  &nbsp;·&nbsp; <a href="CHANGELOG.md">Changelog</a>
+  &nbsp;·&nbsp; <a href="#support">Support</a>
+</p>
 
-**[Download for Windows x64](https://github.com/0xE69/VRCGT/releases/latest)** · [What changed](CHANGELOG.md) · [Discord support](http://discord.gg/conclavevr) · [Report an issue](https://github.com/0xE69/VRCGT/issues)
+## Quick start
 
-## Install and sign in
+1. **Install** on 64-bit Windows 10 or 11. Run the Setup installer. For a portable copy, extract the ZIP and open `VRCGroupTools.exe`. Both include .NET 8.
+2. **Sign in** with your VRChat account. If prompted, choose an available verification method and enter the code from your email, authenticator app or recovery list.
+3. **Choose a group** under **Active group**. To add one, select **Manage groups → Add group** and paste the full group ID. Your VRChat permissions determine which actions are available.
 
-1. On Windows 10 or 11, run the **Setup** installer. For a portable copy, extract the **win-x64** ZIP and run `VRCGroupTools.exe`. Both builds include the .NET 8 runtime.
-2. Sign in with your VRChat account. If prompted, select an available verification method and enter your email, authenticator or recovery code.
-3. Choose an **Active group** in the sidebar. To add one, open **Manage groups → Add group** and enter its full `grp_…` ID. Check the selected group before taking an action. VRChat permissions determine which actions can succeed.
+VRCGT checks for updates at startup. Check your version under **Settings → About VRCGT**. [Update help](docs/UPDATE-RELEASE.md#find-an-update)
 
-VRCGT checks GitHub for stable updates at startup. **Settings → About VRCGT → Version** shows your installed build. A version ending in `.0` such as `1.2.2.0` corresponds to release `1.2.2`. The [latest release page](https://github.com/0xE69/VRCGT/releases/latest) shows what the updater can offer.
+## Inside the workspace
 
-## Where is the membership graph?
+In **Group info**, scroll below **Group details** to **Member history**. The graph shows membership over time, with the last scan date and the average daily change over 90 days.
 
-In **VRCGT 1.2.2 and later**, open **Community → Group info** and scroll below **About this group** and **Group details** to **Member history**. If the latest release still shows **1.2.1**, the graph is available only in the 1.2.2 preview. [Track the 1.2.2 patch](https://github.com/0xE69/VRCGT/pull/38)
+![Example member history chart with a 90-day trend and a separate Refresh statistics button](docs/images/member-history.png)
 
-![Member history card showing the membership trend, four statistics, scan date and Refresh statistics button](docs/images/member-history.png)
+*This preview uses fictional data. Member history requires version 1.2.2 or later.* [Check release availability](https://github.com/0xE69/VRCGT/releases)
 
-*Example from [CONCLAVE on VRC Search](https://search.vrcwwt.com/groups/grp_cefa3765-a0c9-4901-847f-8471b63dd9e4/), scanned 11 December 2026.*
+<table>
+  <tr>
+    <th width="50%">Audit logs</th>
+    <th width="50%">Discord webhooks</th>
+  </tr>
+  <tr>
+    <td valign="top">
+      <a href="docs/images/audit-logs.png"><img src="docs/images/audit-logs.png" alt="Example audit log showing join, role change, instance and leave markers" width="100%"></a>
+      <p>Spot joins and leaves by their <strong>+</strong> and <strong>−</strong> markers. Filter by date, event or person to review a change.</p>
+      <a href="docs/DISCORD-AND-AUDIT.md#read-the-audit-view">Audit guide →</a>
+    </td>
+    <td valign="top">
+      <a href="docs/images/webhook-setup.png"><img src="docs/images/webhook-setup.png" alt="Webhook setup with separate fields for member events, roles and instances" width="100%"></a>
+      <p>Route member activity, role updates and instance events to the right channel for each group.</p>
+      <a href="docs/DISCORD-AND-AUDIT.md#set-up-a-channel">Webhook setup →</a>
+    </td>
+  </tr>
+</table>
 
-| I want to update | Where to go | What happens |
-| --- | --- | --- |
-| The group name, icon or current counts | **Group info → Refresh** | Fetches the selected group's profile from VRChat. |
-| The graph, online count, public posts or 90-day growth | **Member history → Refresh statistics** | Requests the latest public scan from VRC Search. The app normally reuses a saved scan for 12 hours. |
-| The list of people and their roles | **Members → Refresh** | Downloads the roster from VRChat. The previous SQLite copy stays available if the download stops early. |
+## Guides
 
-Opening **Members** reuses the saved roster. Successful role changes, kicks and bans made there update that copy. For changes made elsewhere, use **Refresh**. [How group data and caching work](MANAGED-GROUP-REFRESH.md)
-
-## Find a tool
-
-| Sidebar section | Tools |
+| Guide | What you can do |
 | --- | --- |
-| **Community** | **Group info**, **Group posts**, **Join requests**, **Members**, **User search**, **Bans** and **Member backup**. Review requests, manage roles and compare saved rosters. [Membership and moderation](USER-SEARCH-MODERATION.md) |
-| **Invitations** | **Inviter hub** includes Group, Instances, Friends, Game log and Bulk inviter. **Badge scanner** separates verified, unverified and unknown results. [Invitation sources and shared history](docs/AUTO-INVITE.md) |
-| **Operations** | **Calendar events** saves drafts and opens a review for each publication. **Instance creator** builds launch links. **Audit logs** filters and exports activity. [Posts and events](docs/PUBLICATION-SETUP.md) |
-| **Workspace** | **Discord** routes audit notifications. **Security** manages thresholds and trusted users. **Auto closer** checks age gate, region and access rules. **Kill switch** reviews role removal and saved role snapshots. [Discord and audit guide](docs/DISCORD-AND-AUDIT.md) |
+| [Group info](MANAGED-GROUP-REFRESH.md) | Refresh the profile, membership graph or saved roster separately. |
+| [Moderation](USER-SEARCH-MODERATION.md) | Review join requests, manage roles, check badges and compare backups. |
+| [Inviter hub](docs/AUTO-INVITE.md) | Choose an invitation source, monitor a SQLite list and check past results. |
+| [Posts and events](docs/PUBLICATION-SETUP.md) | Schedule an event, save a draft and review each publication. |
+| [Audit logs](docs/DISCORD-AND-AUDIT.md) | Choose a channel for each event type and investigate missing notifications. |
 
-Open **Settings** in the title bar for theme, interface scale, language, region, startup and tray options.
+## Data and privacy
 
-## Send audit notifications to Discord
+**Members** opens the group's saved SQLite roster and updates it after successful role edits, kicks and bans made there. Choose **Refresh** to retrieve changes made elsewhere. An interrupted download preserves the last complete roster.
 
-1. In Discord, open **Server Settings → Integrations → Webhooks**. Create or select a webhook for the destination channel and copy its URL.
-2. In VRCGT, choose the group and open **Discord → Webhook setup** in 1.2.2. Paste the URL into **Discord webhook URL** beside the category you want, such as **Member events**.
-3. Tick the events, choose **Save webhooks** and check the status above the categories. In **Audit logs**, check that **Auto-refresh** is on.
+<details>
+<summary><strong>Storage and external services</strong></summary>
 
-Look for green **+** joins and amber **−** leaves in the 1.2.2 audit view. The event description and type appear alongside each marker. [Screenshots, event routing and troubleshooting](docs/DISCORD-AND-AUDIT.md)
+- **Local storage** · Settings, drafts, logs and databases live under `%LOCALAPPDATA%\VRCGroupTools\`. The main database, `vrcgrouptools.db`, holds cached rosters and shared invitation history.
+- **VRChat** · Account sign-in, group data and moderation actions use the VRChat API.
+- **VRC Search** · Starting in 1.2.2, VRCGT requests public statistics using the active group ID. It normally reuses the saved figures for 12 hours. **Refresh statistics** requests a new copy. [How the graph works](MANAGED-GROUP-REFRESH.md#data-sources-and-storage)
+- **Discord** · Configured integrations can send audit notifications, approved instance announcements and presence details.
+- **GitHub** · The updater checks published releases and downloads an update after confirmation.
 
-## Local data and connections
+</details>
 
-VRCGT stores group settings, SQLite data, drafts and logs under `%LOCALAPPDATA%\VRCGroupTools\`. The main database, `vrcgrouptools.db`, includes cached rosters and shared invitation history. Keep this folder private. Settings can contain webhook URLs, and logs and exports can include user or group information.
+## Development
 
-VRCGT contacts VRChat for account and group operations and GitHub for updates. Starting in 1.2.2, it requests public statistics from VRC Search using the active group ID. Configured Discord integrations can send notifications, approved announcements or presence details. [Group data sources](MANAGED-GROUP-REFRESH.md) · [Discord destinations](docs/DISCORD-AND-AUDIT.md)
-
-## Build and contribute
-
-From the repository root on Windows with the .NET 8 SDK, build the app and run the offline interface checks.
+Build from the repository root on Windows with the .NET 8 SDK. The UI suite renders the app with sample data and writes a gallery to `installer/Output/ui-review/index.html`.
 
 ```powershell
 dotnet build src/VRCGroupTools.csproj -c Release
 dotnet run --project tests/UiTests -c Release
 ```
 
-Open `installer/Output/ui-review/index.html` to inspect the generated screens. For a contribution, describe the affected workflow and include the checks you ran. [Interface review](docs/INTERFACE-REDESIGN.md) · [Test suites](docs/RELEASE-VERIFICATION.md) · [Packaging and updates](docs/UPDATE-RELEASE.md)
+[Windows build](https://github.com/0xE69/VRCGT/actions/workflows/build.yml) · [Interface review](docs/INTERFACE-REDESIGN.md) · [Regression suites](docs/RELEASE-VERIFICATION.md) · [Packaging and updates](docs/UPDATE-RELEASE.md)
 
-## Support and license
+## Support
 
-In 1.2.2, use **Support** in the sign-in window, sidebar footer or **Settings → About VRCGT**. For a bug report, include the installed version, the screen and the steps that reproduced the problem. Redact account details, tokens and webhook URLs. [Join the support Discord](http://discord.gg/conclavevr)
+In 1.2.2, select **Support** in the sidebar footer or the sign-in window to open the community Discord. For a bug report, include the version, screen, steps to reproduce and expected result. Remove names, IDs and credentials from examples. Settings and logs can contain webhook URLs or account details. [Report an issue](https://github.com/0xE69/VRCGT/issues)
 
-Created by **Pɪxᴇʟ** with contributions from the community. VRCGT is an independent community project unaffiliated with VRChat Inc. [MIT license](LICENSE)
+---
+
+VRCGT is an independent community project unaffiliated with VRChat Inc. [MIT license](LICENSE)

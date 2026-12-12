@@ -50,4 +50,4 @@ VRCGT stores the attempt records in `%LOCALAPPDATA%\VRCGroupTools\publication-ef
 
 **Pause** stops the checks for this session. **Disable for group** turns off the group's opt-in. Restarting, signing out or switching groups pauses checks. A closed or stale instance, changed destination or expired approval blocks delivery. A rate-limited message needs fresh approval after the cooldown. The history in `instance-announcements.db` helps prevent repeat announcements for the same instance and destination.
 
-[Discord audit notifications](DISCORD-AND-AUDIT.md) · [Original scheduler and webhook audit](SCHEDULER-WEBHOOK-AUDIT.md) · [Publication implementation](../src/Services/ApprovalPublisher.cs) · [README](../README.md)
+[Discord audit notifications](DISCORD-AND-AUDIT.md) · [Scheduling and delivery checks](SCHEDULER-WEBHOOK-AUDIT.md) · [Publication implementation](../src/Services/ApprovalPublisher.cs) · [README](../README.md)
