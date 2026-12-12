@@ -158,6 +158,12 @@ try
  Check(conflict.State == GroupInviteState.Unknown, "Undocumented conflict must not be treated as safely retryable rejection");
  handler.Respond = () => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
  await first.GetGroupMembersAsync("incomplete-group");
+ try
+ {
+     await first.GetGroupMembersAsync("incomplete-group", requireComplete: true);
+     throw new Exception("Incomplete roster could replace a complete cache");
+ }
+ catch (InvalidOperationException ex) when (ex.Message.Contains("interrupted")) { }
  Check(GroupInviteEligibility.Membership("absent", await ledger.ReadMembershipAsync("incomplete-group")) == GroupMembershipState.Unknown, "Failed bulk fetch must never produce nonmembers");
  var strictId = "usr_" + uuid;
  handler.Respond = () => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));

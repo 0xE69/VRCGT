@@ -43,89 +43,86 @@ public partial class MembersListViewModel : ObservableObject
             (m.UserId ?? string.Empty).Contains(Filter, StringComparison.OrdinalIgnoreCase)) &&
         (SelectedRole == "(All)" || m.RoleIds?.Contains(SelectedRole) == true));
 
-    [RelayCommand]
-    private async Task LoadFromCacheAsync()
+    private List<GroupRole>? _rolesForCurrentGroup;
+    private string? _loadedGroup;
+    private int _loadVersion;
+
+    public void ResetGroup()
     {
-        var groupId = _mainViewModel.GroupId;
-        if (string.IsNullOrWhiteSpace(groupId))
-        {
-            Status = "Set a Group ID first.";
-            return;
-        }
-
-        IsBusy = true;
-        Status = "Loading members from cache...";
-        Members.Clear();
-        RoleFilters.Clear();
-        RoleFilters.Add("(All)");
-
-        var cached = await _cacheService.LoadAsync<List<GroupMember>>($"group_members_{groupId}");
-        if (cached == null || cached.Count == 0)
-        {
-            Status = "No cached members found. Use Refresh to fetch from API.";
-            IsBusy = false;
-            return;
-        }
-
-        foreach (var member in cached)
-        {
-            Members.Add(member);
-            if (member.RoleIds != null)
-            {
-                foreach (var role in member.RoleIds)
-                {
-                    if (!string.IsNullOrWhiteSpace(role) && !RoleFilters.Contains(role))
-                    {
-                        RoleFilters.Add(role);
-                    }
-                }
-            }
-        }
-
-        Status = $"Loaded {cached.Count} members from cache.";
+        _loadVersion++;
+        _loadedGroup = null;
+        _rolesForCurrentGroup = null;
+        CloseMemberPanel();
+        Filter = "";
+        SelectedRole = "(All)";
+        Status = "";
         IsBusy = false;
-        OnPropertyChanged(nameof(FilteredMembers));
+        ReplaceMembers(new());
     }
 
+    public Task EnsureRosterAsync(string groupId) =>
+        _loadedGroup == groupId || IsBusy ? Task.CompletedTask : LoadRosterAsync(false, true);
+
     [RelayCommand]
-    private async Task RefreshAsync()
+    private Task LoadFromCacheAsync() => LoadRosterAsync(false, false);
+
+    [RelayCommand]
+    private Task RefreshAsync() => LoadRosterAsync(true, false);
+
+    private async Task LoadRosterAsync(bool refresh, bool fetchIfMissing)
     {
-        var groupId = _mainViewModel.GroupId;
-        if (string.IsNullOrWhiteSpace(groupId))
-        {
-            Status = "Set a Group ID first.";
-            return;
-        }
-
+        var group = _mainViewModel.GroupId;
+        if (IsBusy || string.IsNullOrWhiteSpace(group)) return;
+        var version = ++_loadVersion;
         IsBusy = true;
-        Status = "Loading members...";
-        Members.Clear();
-        RoleFilters.Clear();
-        RoleFilters.Add("(All)");
-
-        var list = await _apiService.GetGroupMembersAsync(groupId, (count, _) =>
+        try
         {
-            Status = $"Loaded {count} members...";
-        });
-
-        foreach (var member in list)
-        {
-            Members.Add(member);
-            if (member.RoleIds != null)
+            var key = $"group_members_{group}";
+            var rows = refresh ? null : await _cacheService.LoadAsync<List<GroupMember>>(key);
+            if (version != _loadVersion) return;
+            if (rows == null && (refresh || fetchIfMissing))
             {
-                foreach (var role in member.RoleIds)
+                Status = "Refreshing members…";
+                rows = await _apiService.GetGroupMembersAsync(group, (count, _) =>
                 {
-                    if (!string.IsNullOrWhiteSpace(role) && !RoleFilters.Contains(role))
-                    {
-                        RoleFilters.Add(role);
-                    }
-                }
+                    if (version == _loadVersion) Status = $"Fetched {count:N0} members…";
+                }, requireComplete: true);
+                if (version != _loadVersion) return;
+                await _cacheService.SaveAsync(key, rows);
+                if (version != _loadVersion) return;
+                _rolesForCurrentGroup = null;
+                Status = $"Refreshed {rows.Count:N0} members and saved them locally.";
             }
+            else Status = rows == null ? "No saved roster. Choose Refresh." : $"Loaded {rows.Count:N0} members from SQLite.";
+            if (rows == null) return;
+            CloseMemberPanel();
+            ReplaceMembers(rows);
+            _loadedGroup = group;
         }
+        catch (Exception ex) { if (version == _loadVersion) Status = ex.Message; }
+        finally { if (version == _loadVersion) IsBusy = false; }
+    }
 
-        Status = list.Count == 0 ? "No members found." : $"Loaded {list.Count} members.";
-        await _cacheService.SaveAsync($"group_members_{groupId}", list);
-        IsBusy = false;
+    private async Task<string> SaveMemberChangeAsync(string groupId, string userId, string? roleId = null, bool add = false)
+    {
+        try
+        {
+            await _cacheService.EditCachedMemberAsync(groupId, userId, roleId, add);
+            return "";
+        }
+        catch (Exception ex)
+        {
+            LoggingService.Error("Members", ex, "Could not update the saved roster");
+            return " The SQLite copy could not be updated. Choose Refresh to sync it.";
+        }
+    }
+
+    private void ReplaceMembers(List<GroupMember> rows)
+    {
+        Members = new(rows);
+        RoleFilters = new(new[] { "(All)" }.Concat(rows.SelectMany(m => m.RoleIds ?? new())
+            .Where(role => !string.IsNullOrWhiteSpace(role)).Distinct().OrderBy(role => role)));
+        if (!RoleFilters.Contains(SelectedRole)) SelectedRole = "(All)";
         OnPropertyChanged(nameof(FilteredMembers));
     }
 
@@ -143,7 +140,8 @@ public partial class MembersListViewModel : ObservableObject
             var user = await _apiService.LookupUserByIdAsync(userId);
             if (_mainViewModel.GroupId != groupId) { Status = "Group changed; lookup cancelled."; return; }
             if (user == null) { Status = $"User not found: {Filter}"; return; }
-            await SelectMemberAsync(new GroupMember { UserId = userId, DisplayName = user.DisplayName });
+            var knownMember = Members.FirstOrDefault(member => member.UserId == userId);
+            await SelectMemberAsync(knownMember ?? new GroupMember { UserId = userId, DisplayName = user.DisplayName });
             Status = $"Resolved {user.DisplayName} ({userId}) for {groupId}. Membership not established; ban does not require membership.";
         }
         catch (ArgumentException ex) { Status = ex.Message; }
@@ -168,7 +166,9 @@ public partial class MembersListViewModel : ObservableObject
             if (string.IsNullOrWhiteSpace(groupId)) return;
             
             // Load group roles
-            var roles = await _apiService.GetGroupRolesAsync(groupId);
+            var roles = _rolesForCurrentGroup ?? await _apiService.GetGroupRolesAsync(groupId);
+            if (groupId != _mainViewModel.GroupId || SelectedMember != member) return;
+            if (roles.Count > 0) _rolesForCurrentGroup = roles;
             foreach (var role in roles)
             {
                 var display = new GroupRoleDisplay { RoleId = role.RoleId, Name = role.Name };
@@ -196,35 +196,34 @@ public partial class MembersListViewModel : ObservableObject
     {
         ShowMemberPanel = false;
         SelectedMember = null;
+        SelectedRoleToAssign = null;
         MemberRoles.Clear();
     }
 
     [RelayCommand]
     private async Task AssignRoleAsync()
     {
-        if (SelectedMember == null || SelectedRoleToAssign == null) return;
+        if (IsBusy || SelectedMember == null || SelectedRoleToAssign == null) return;
         
         var groupId = _mainViewModel.GroupId;
         if (string.IsNullOrWhiteSpace(groupId)) return;
         
         IsBusy = true;
-        Status = $"Assigning role {SelectedRoleToAssign.Name}...";
-        
+        var target = SelectedMember;
+        var role = SelectedRoleToAssign;
+        Status = $"Assigning role {role.Name}...";
         try
         {
-            var success = await _apiService.AssignGroupRoleAsync(groupId, SelectedMember.UserId, SelectedRoleToAssign.RoleId);
+            var success = await _apiService.AssignGroupRoleAsync(groupId, target.UserId, role.RoleId);
             if (success)
             {
-                if (!MemberRoles.Any(r => r.RoleId == SelectedRoleToAssign.RoleId))
-                {
-                    MemberRoles.Add(SelectedRoleToAssign);
-                }
-                SelectedMember.RoleIds ??= new List<string>();
-                if (!SelectedMember.RoleIds.Contains(SelectedRoleToAssign.RoleId))
-                {
-                    SelectedMember.RoleIds.Add(SelectedRoleToAssign.RoleId);
-                }
-                Status = $"Role {SelectedRoleToAssign.Name} assigned!";
+                var cacheStatus = await SaveMemberChangeAsync(groupId, target.UserId, role.RoleId, true);
+                if (groupId != _mainViewModel.GroupId) return;
+                target.RoleIds ??= new();
+                if (!target.RoleIds.Contains(role.RoleId)) target.RoleIds.Add(role.RoleId);
+                if (SelectedMember == target && !MemberRoles.Any(r => r.RoleId == role.RoleId)) MemberRoles.Add(role);
+                ReplaceMembers(Members.ToList());
+                Status = $"Role {role.Name} assigned.{cacheStatus}";
             }
             else
             {
@@ -244,12 +243,13 @@ public partial class MembersListViewModel : ObservableObject
     [RelayCommand]
     private async Task RemoveRoleAsync(GroupRoleDisplay? role)
     {
-        if (SelectedMember == null || role == null) return;
+        if (IsBusy || SelectedMember == null || role == null) return;
         
         var groupId = _mainViewModel.GroupId;
         if (string.IsNullOrWhiteSpace(groupId)) return;
         
         IsBusy = true;
+        var target = SelectedMember;
         Status = $"Removing role {role.Name}...";
         
         try
@@ -257,9 +257,12 @@ public partial class MembersListViewModel : ObservableObject
             var success = await _apiService.RemoveGroupRoleAsync(groupId, SelectedMember.UserId, role.RoleId);
             if (success)
             {
-                MemberRoles.Remove(role);
-                SelectedMember.RoleIds?.Remove(role.RoleId);
-                Status = $"Role {role.Name} removed!";
+                var cacheStatus = await SaveMemberChangeAsync(groupId, target.UserId, role.RoleId);
+                if (groupId != _mainViewModel.GroupId) return;
+                if (SelectedMember == target) MemberRoles.Remove(role);
+                target.RoleIds?.Remove(role.RoleId);
+                ReplaceMembers(Members.ToList());
+                Status = $"Role {role.Name} removed.{cacheStatus}";
             }
             else
             {
@@ -284,6 +287,7 @@ public partial class MembersListViewModel : ObservableObject
         var groupId = _mainViewModel.GroupId;
         if (string.IsNullOrWhiteSpace(groupId)) return;
         
+        var target = SelectedMember;
         // Show moderation dialog
         var request = await Helpers.ModerationDialogHelper.ShowModerationDialogAsync(
             "kick",
@@ -295,7 +299,8 @@ public partial class MembersListViewModel : ObservableObject
         if (request == null) return; // User cancelled
         
         IsBusy = true;
-        Status = $"Kicking {SelectedMember.DisplayName}...";
+        if (groupId != _mainViewModel.GroupId || target != SelectedMember) { IsBusy = false; return; }
+        Status = $"Kicking {target.DisplayName}...";
         
         try
         {
@@ -310,14 +315,15 @@ public partial class MembersListViewModel : ObservableObject
             );
             
             // Execute the kick
-            var success = await _apiService.KickGroupMemberAsync(groupId, SelectedMember.UserId, request.Reason, request.Description);
+            var success = await _apiService.KickGroupMemberAsync(groupId, target.UserId, request.Reason, request.Description);
             if (success)
             {
-                Members.Remove(SelectedMember);
-                OnPropertyChanged(nameof(FilteredMembers));
+                var cacheStatus = await SaveMemberChangeAsync(groupId, target.UserId);
+                if (_mainViewModel.GroupId != groupId) return;
+                ReplaceMembers(Members.Where(m => m.UserId != target.UserId).ToList());
                 ShowMemberPanel = false;
                 SelectedMember = null;
-                Status = $"Member kicked: {request.Reason}";
+                Status = $"Member kicked: {request.Reason}.{cacheStatus}";
             }
             else
             {
@@ -377,13 +383,14 @@ public partial class MembersListViewModel : ObservableObject
             var success = await _apiService.BanGroupMemberAsync(groupId, target.UserId, request.Reason, request.Description);
             if (success)
             {
-                Members.Remove(target);
-                OnPropertyChanged(nameof(FilteredMembers));
+                var cacheStatus = await SaveMemberChangeAsync(groupId, target.UserId);
+                if (_mainViewModel.GroupId != groupId) return;
+                ReplaceMembers(Members.Where(m => m.UserId != target.UserId).ToList());
                 ShowMemberPanel = false;
                 var bannedUserName = target.DisplayName;
                 var bannedUserId = target.UserId;
                 SelectedMember = null;
-                Status = $"Member banned: {request.Reason}";
+                Status = $"Member banned: {request.Reason}.{cacheStatus}";
                 
                 // Send Discord notification
                 try

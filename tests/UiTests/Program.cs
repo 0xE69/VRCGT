@@ -31,8 +31,29 @@ internal static class Program
         var results = new List<object>(); var failed = 0;
         try { VerifyContracts(); Console.WriteLine("PASS retained command, event and named-control contracts"); }
         catch (Exception ex) { failed++; Console.WriteLine("FAIL " + ex.Message); }
+        try { RosterTests.Run(services).GetAwaiter().GetResult(); Console.WriteLine("PASS SQLite roster edits persist across reloads"); }
+        catch (Exception ex) { failed++; Console.WriteLine("FAIL SQLite roster: " + ex); }
         var assembly = typeof(App).Assembly;
         var main = (MainViewModel)services.GetService(typeof(MainViewModel))!; main.Initialize();
+        if (args.Length == 2)
+        {
+            var snapshot = JsonSerializer.Deserialize<VrcGroupStats>(File.ReadAllText(args[1]), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            if (snapshot?.History?.Points is not { Count: > 0 }) throw new InvalidDataException("Snapshot has no member history.");
+            var page = new GroupInfoView();
+            var card = (Border)page.FindName("StatisticsCard");
+            ((Panel)card.Parent).Children.Remove(card);
+            var model = new GroupInfoViewModel
+            {
+                Statistics = snapshot,
+                StatisticsUrl = $"https://search.vrcwwt.com/groups/{snapshot.GroupId}/",
+                StatisticsStatus = "Saved public snapshot."
+            };
+            card.DataContext = model;
+            var frame = new Border { Background = (Brush)app.FindResource("VrcCanvas"), Child = card, Padding = new Thickness(16) };
+            TextElement.SetForeground(frame, (Brush)app.FindResource("VrcText"));
+            frame.Measure(new Size(850, double.PositiveInfinity));
+            Render(frame, 850, (int)Math.Ceiling(frame.DesiredSize.Height), Path.Combine(output, "Public-member-history.png"));
+        }
         foreach (var type in assembly.GetTypes().Where(t => t.Namespace == "VRCGroupTools.Views" && typeof(UserControl).IsAssignableFrom(t)).OrderBy(t => t.Name))
         {
             try

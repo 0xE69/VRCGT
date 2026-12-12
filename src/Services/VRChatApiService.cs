@@ -22,7 +22,7 @@ public interface IVRChatApiService
     Task<LoginResult> RestoreSessionAsync(string authCookie, string? twoFactorCookie);
     Task<bool> CanSendGroupInvitesAsync(string groupId, CancellationToken token) => Task.FromResult(false);
     DateTimeOffset GroupInviteRetryAfterUtc => DateTimeOffset.MinValue;
-    Task<List<GroupMember>> GetGroupMembersAsync(string groupId, Action<int, int>? progressCallback = null);
+    Task<List<GroupMember>> GetGroupMembersAsync(string groupId, Action<int, int>? progressCallback = null, bool requireComplete = false);
     Task<List<GroupBanEntry>> GetGroupBansAsync(string groupId, Action<int, int>? progressCallback = null);
     Task<GroupInfo?> GetGroupAsync(string groupId);
     Task<bool> SendGroupInviteAsync(string groupId, string userId);
@@ -491,7 +491,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         }
     }
 
-    public async Task<List<GroupMember>> GetGroupMembersAsync(string groupId, Action<int, int>? progressCallback = null)
+    public async Task<List<GroupMember>> GetGroupMembersAsync(string groupId, Action<int, int>? progressCallback = null, bool requireComplete = false)
     {
         var members = new List<GroupMember>();
         int offset = 0;
@@ -571,6 +571,8 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         }
 
         await _groupInviteLedger.SaveMembershipAsync(new(groupId, members.Select(m => m.UserId).ToHashSet(StringComparer.Ordinal), DateTime.UtcNow, complete && CurrentUserId == snapshotAccountId, snapshotAccountId));
+        if (requireComplete && (!complete || CurrentUserId != snapshotAccountId))
+            throw new InvalidOperationException("The member refresh was interrupted. Saved members are still available.");
         return members;
     }
 

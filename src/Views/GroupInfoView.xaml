@@ -4,7 +4,7 @@
             <DockPanel Margin="0,0,0,16">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="14,0,0,0">
                     <Button Content="Load cached" Command="{Binding LoadFromCacheCommand}" Style="{StaticResource VrcSecondaryButton}" Margin="0,0,8,0" />
-                    <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource VrcPrimaryButton}" />
+                    <Button Content="Refresh" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}" Command="{Binding RefreshCommand}" Style="{StaticResource VrcPrimaryButton}" />
                 </StackPanel>
                 <Border Style="{StaticResource VrcHeaderIcon}">
                     <materialDesign:PackIcon Kind="AccountGroupOutline" Style="{StaticResource VrcHeaderGlyph}" />
@@ -85,6 +85,28 @@
                     </StackPanel>
                 </Border>
             </Grid>
+            <Border x:Name="StatisticsCard" Style="{StaticResource VrcCompactCard}" Margin="0,14,0,0">
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Refresh statistics" Command="{Binding RefreshStatisticsCommand}" Style="{StaticResource VrcSecondaryButton}"/>
+                        <StackPanel>
+                            <TextBlock Text="Member history" Style="{StaticResource VrcSectionTitle}"/>
+                            <TextBlock><Hyperlink Foreground="{DynamicResource VrcAccent}" NavigateUri="{Binding StatisticsUrl}" RequestNavigate="Hyperlink_RequestNavigate">Data from VRC Search</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </DockPanel>
+                    <WrapPanel Margin="0,12,0,0">
+                        <StackPanel Margin="0,0,30,0"><TextBlock Text="Members" Style="{StaticResource VrcFieldLabel}"/><TextBlock FontSize="17" Text="{Binding Statistics.Members, StringFormat='{}{0:N0}', TargetNullValue=—, FallbackValue=—}"/></StackPanel>
+                        <StackPanel Margin="0,0,30,0"><TextBlock Text="Online" Style="{StaticResource VrcFieldLabel}"/><TextBlock FontSize="17" Text="{Binding Statistics.Online, StringFormat='{}{0:N0}', TargetNullValue=—, FallbackValue=—}"/></StackPanel>
+                        <StackPanel Margin="0,0,30,0"><TextBlock Text="Public posts" Style="{StaticResource VrcFieldLabel}"/><TextBlock FontSize="17" Text="{Binding Statistics.Posts, StringFormat='{}{0:N0}', TargetNullValue=—, FallbackValue=—}"/></StackPanel>
+                        <StackPanel Margin="0,0,30,0"><TextBlock Text="Average daily growth · 90 days" Style="{StaticResource VrcFieldLabel}"/><TextBlock FontSize="17" Text="{Binding Statistics.DailyGrowth, StringFormat='{}{0:+0.00;-0.00;0.00}', TargetNullValue=—, FallbackValue=—}"/></StackPanel>
+                    </WrapPanel>
+                    <views:MemberHistoryChart xmlns:views="clr-namespace:VRCGroupTools.Views" Height="108" Margin="0,8" History="{Binding Statistics.History}" AutomationProperties.Name="Members over time"/>
+                    <WrapPanel>
+                        <TextBlock Margin="0,0,18,0" Foreground="{DynamicResource VrcMuted}" Text="{Binding Statistics.LastScan, StringFormat='Last scan {0:dd MMM yyyy}', TargetNullValue='Scan date unavailable', FallbackValue='Scan date unavailable'}"/>
+                        <TextBlock Text="{Binding StatisticsStatus}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

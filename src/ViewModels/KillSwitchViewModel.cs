@@ -247,7 +247,7 @@ public partial class KillSwitchViewModel : ObservableObject
             var members = await _apiService.GetGroupMembersAsync(groupId, (count, _) =>
             {
                 Status = $"Loaded {count} members...";
-            });
+            }, requireComplete: true);
 
             await _cacheService.SaveAsync($"group_members_{groupId}", members);
 
