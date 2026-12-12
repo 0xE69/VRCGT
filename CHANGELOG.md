@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.42] - 2026-12-12
+
+- Each Bulk Inviter account independently picks a random 19–33-second interval between invitations. Additional pauses occur after independently selected counts: 21–33 successful invites add 30–50 seconds, 73–102 add 50–160 seconds, and 150–192 add 200–260 seconds. All ranges include both endpoints.
+- Every pause rule picks a fresh invite-count threshold and duration when it triggers. Overlapping pauses add together; each account retains its own counters and cooldown across scans and stop/start. Skipped users add no delay or successful-invite count, and rate-limit stops remain in place.
+- Updated displayed timing and offline regression checks for random boundaries, resampling, overlapping pauses, independent account timers and skips. App, assembly, file and installer versions are synchronized at 1.1.42.
+
 ## [1.1.41] - 2026-12-12
 
 - Fixed email 2FA being reported as unsupported when VRChat returns `emailOtp`. Main login and additional Bulk Inviter accounts normalize supported method names, and verification selects the correct email endpoint without falling back to authenticator verification.

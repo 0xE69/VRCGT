@@ -41,7 +41,7 @@ static class MultiAccountTests
     static BulkInvitePacer Pacer(int seconds, List<double> waits)
     {
         var now = DateTimeOffset.UtcNow;
-        return new(() => seconds, () => now, (wait, token) => { token.ThrowIfCancellationRequested(); waits.Add(wait.TotalSeconds); now += wait; return Task.CompletedTask; });
+        return new((minimum, _) => minimum == 19 ? seconds : minimum, () => now, (wait, token) => { token.ThrowIfCancellationRequested(); waits.Add(wait.TotalSeconds); now += wait; return Task.CompletedTask; });
     }
     public static IEnumerable<(string, Func<Task>)> All()
     {
@@ -78,7 +78,7 @@ static class MultiAccountTests
             foreach (var sqlite in new[] {false,true})
             {
                 var ledger = Ledger(); var a = Api(ledger, 900); var b = Api(ledger, 901);
-                var waitsA = new List<double>(); var waitsB = new List<double>(); var pacerA = Pacer(28, waitsA); var pacerB = Pacer(39, waitsB);
+                var waitsA = new List<double>(); var waitsB = new List<double>(); var pacerA = Pacer(19, waitsA); var pacerB = Pacer(33, waitsB);
                 var vm = new BulkInviterViewModel(a.api, () => Group, ledger, pacerA) {ConfirmAccounts = _ => true, ConfirmSqlite = _ => true};
                 Check(await vm.AddAuthenticatedAccountAsync(b.api, false, pacerB), "Additional account not added");
                 var barrier = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var entered = 0;
@@ -99,7 +99,7 @@ static class MultiAccountTests
                 else { vm.UserIdsText = string.Join("\n", Enumerable.Range(1,6).Select(User)); await vm.RunBulkCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(10)); }
                 Check(a.fake.Sends > 0 && b.fake.Sends > 0 && vm.InvitedCount == 6, "Both accounts did not send distinct recipients");
                 Check(pacerA.Sent == a.fake.Sends && pacerB.Sent == b.fake.Sends && waitsA.Count == a.fake.Sends - 1 && waitsB.Count == b.fake.Sends - 1
-                    && waitsA.All(n => n == 28) && waitsB.All(n => n == 39), "Accounts shared timing or counters");
+                    && waitsA.All(n => n == 19) && waitsB.All(n => n == 33), "Accounts shared timing or counters");
                 Check(vm.Results.Select(r => r.UserId).Distinct().Count() == 6 && vm.Results.Select(r => r.Sender).Distinct().Count() == 2, "Sender results missing or duplicated");
                 foreach(var id in Enumerable.Range(1,6).Select(User)) Check(await ledger.GetStateAsync(Group,id) == GroupInviteState.Sent,"Shared send history missing");
                 Check(a.fake.PermissionChecks == 1 && b.fake.PermissionChecks == 1, "Permissions not checked for every account");
@@ -110,8 +110,8 @@ static class MultiAccountTests
             foreach (var limit in new[] {false,true})
             {
                 var ledger = Ledger(); var a = Api(ledger,900); var b = Api(ledger,901);
-                var vm = new BulkInviterViewModel(a.api, () => Group, ledger, Pacer(28,new())) {ConfirmAccounts = _ => true, UserIdsText = User(1)+"\n"+User(2)};
-                await vm.AddAuthenticatedAccountAsync(b.api,false,Pacer(39,new()));
+                var vm = new BulkInviterViewModel(a.api, () => Group, ledger, Pacer(19,new())) {ConfirmAccounts = _ => true, UserIdsText = User(1)+"\n"+User(2)};
+                await vm.AddAuthenticatedAccountAsync(b.api,false,Pacer(33,new()));
                 if(limit) a.fake.RateLimit = true; else b.fake.PermissionAllowed = false;
                 await vm.RunBulkCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(10));
                 Check(!vm.IsRunning && vm.InvitedCount == 0 && a.fake.Sends + b.fake.Sends == (limit?1:0), "Batch continued after account failure");
@@ -120,8 +120,8 @@ static class MultiAccountTests
         yield return ("A lookup rate limit stops every sender without switching accounts", async () =>
         {
             var ledger=Ledger();var a=Api(ledger,900);var b=Api(ledger,901);
-            var vm=new BulkInviterViewModel(a.api,()=>Group,ledger,Pacer(28,new())) {ConfirmAccounts=_=>true,UserIdsText=User(1)+"\n"+User(2)};
-            await vm.AddAuthenticatedAccountAsync(b.api,false,Pacer(39,new()));
+            var vm=new BulkInviterViewModel(a.api,()=>Group,ledger,Pacer(19,new())) {ConfirmAccounts=_=>true,UserIdsText=User(1)+"\n"+User(2)};
+            await vm.AddAuthenticatedAccountAsync(b.api,false,Pacer(33,new()));
             a.fake.OnLookup=()=>a.fake.Cooldown=DateTimeOffset.UtcNow.AddMinutes(1);
             await vm.RunBulkCommand.ExecuteAsync(null);
             Check(a.fake.Sends+b.fake.Sends==0&&!vm.IsRunning&&vm.StatusText.Contains("rate limit"),"Switched sender after lookup rate limit");
@@ -133,15 +133,15 @@ static class MultiAccountTests
             var release=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             async Task Pending() { if(++entered==2)ready.SetResult();await release.Task; }
             a.fake.BeforeSend=b.fake.BeforeSend=Pending;
-            var vm=new BulkInviterViewModel(a.api,()=>Group,ledger,Pacer(28,new())) {ConfirmAccounts=_=>true,UserIdsText=User(1)+"\n"+User(2)};
-            await vm.AddAuthenticatedAccountAsync(b.api,false,Pacer(39,new()));
+            var vm=new BulkInviterViewModel(a.api,()=>Group,ledger,Pacer(19,new())) {ConfirmAccounts=_=>true,UserIdsText=User(1)+"\n"+User(2)};
+            await vm.AddAuthenticatedAccountAsync(b.api,false,Pacer(33,new()));
             var running=vm.RunBulkCommand.ExecuteAsync(null);await ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
             b.fake.Session++;release.SetResult();await running.WaitAsync(TimeSpan.FromSeconds(5));
             Check(a.fake.Sends+b.fake.Sends==0&&!vm.IsRunning,"Stale account session reached a sender");
         });
         yield return ("Switching the main login preserves each account timer without duplicate senders", async () =>
         {
-            var ledger=Ledger();var a=Api(ledger,900);var b=Api(ledger,901);var pa=Pacer(28,new());var pb=Pacer(39,new());
+            var ledger=Ledger();var a=Api(ledger,900);var b=Api(ledger,901);var pa=Pacer(19,new());var pb=Pacer(33,new());
             var vm=new BulkInviterViewModel(a.api,()=>Group,ledger,pa);await vm.AddAuthenticatedAccountAsync(b.api,false,pb);
             pa.RecordAttempt(true);pb.RecordAttempt(true);pb.RecordAttempt(true);
             a.fake.Actor=User(901);a.fake.Session++;await vm.LoadAccountsCommand.ExecuteAsync(null);

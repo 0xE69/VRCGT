@@ -32,7 +32,7 @@ async Task<string> Database(params string[] ids)
 BulkInvitePacer FastPacer()
 {
     var now = DateTimeOffset.UtcNow;
-    return new(() => 28, () => now, (wait, token) => { token.ThrowIfCancellationRequested(); now += wait; return Task.CompletedTask; });
+    return new((minimum, _) => minimum, () => now, (wait, token) => { token.ThrowIfCancellationRequested(); now += wait; return Task.CompletedTask; });
 }
 
 await Test("Source discovery and repeated read-only WAL scans include late inserts and deduplicate IDs", async () =>
@@ -61,20 +61,62 @@ await Test("WITHOUT ROWID and quoted identifiers work", async () =>
     Check((await new SqliteInviteSource().ReadAsync(path, "odd table", "user\"id")).Single() == User(1), "Quoted table read failed");
 });
 
-await Test("Timing uses 28–39 seconds plus every applicable milestone, with successful sends only", async () =>
+await Test("Random timing resamples inclusive interval, threshold and pause ranges independently", async () =>
 {
-    var now = DateTimeOffset.UtcNow; var waits = new List<double>(); var random = 28;
-    var pacer = new BulkInvitePacer(() => random, () => now, (wait, token) => { waits.Add(wait.TotalSeconds); now += wait; return Task.CompletedTask; });
-    for (int i = 1; i <= 2350; i++)
+    var now = DateTimeOffset.UtcNow; var waits = new List<double>(); var calls = new Dictionary<int,int>();
+    int Draw(int minimum, int maximumExclusive)
+    {
+        var index = calls.GetValueOrDefault(minimum); calls[minimum] = index + 1;
+        var values = minimum switch
+        {
+            19 => new[]{19,20,27,33}, 21 => new[]{21,33}, 30 => new[]{30,50},
+            73 => new[]{73,102}, 50 => new[]{50,160}, 150 => new[]{150,192}, 200 => new[]{200,260},
+            _ => throw new Exception("Unexpected random range")
+        };
+        Check(values.All(value => value >= minimum && value < maximumExclusive), "Range excludes an endpoint");
+        return values[index % values.Length];
+    }
+    var extras = new Dictionary<int,int> { [21]=30,[54]=50,[73]=50,[75]=30,[108]=50,[129]=30,[150]=200,[162]=50,
+        [175]=160,[183]=30,[216]=50,[237]=30,[248]=50,[270]=50,[291]=30,[324]=50,[342]=260,[345]=30,[350]=160 };
+    var pacer = new BulkInvitePacer(Draw, () => now, (wait, token) => { token.ThrowIfCancellationRequested(); waits.Add(wait.TotalSeconds); now += wait; return Task.CompletedTask; });
+    var previous = 0;
+    for (int i = 1; i <= 350; i++)
     {
         await pacer.WaitAsync(CancellationToken.None);
-        var expected = 28 + (i % 23 == 0 ? 130 : 0) + (i % 50 == 0 ? 60 : 0) + (i % 94 == 0 ? 300 : 0);
+        if (i > 1) Check(waits[^1] == previous, "Selected pause was not actually waited");
+        var expected = new[]{19,20,27,33}[(i-1)%4] + extras.GetValueOrDefault(i);
         Check(pacer.RecordAttempt(true) == expected, "Wrong pause at " + i);
+        previous = expected;
     }
-    Check(waits.Contains(158) && waits.Contains(88) && waits.Contains(328) && waits.Contains(218), "Milestone waits missing");
-    Check(BulkInvitePacer.ExtraSeconds(54050) == 490, "Triple milestone does not add");
-    await pacer.WaitAsync(CancellationToken.None); random = 39;
-    Check(pacer.RecordAttempt(false) == 39 && pacer.Sent == 2350, "Failed invite changed milestones");
+    var thresholds = new[]{calls[21], calls[73], calls[150]}; await pacer.WaitAsync(CancellationToken.None);
+    Check(pacer.RecordAttempt(false) == 27 && pacer.Sent == 350 && thresholds.SequenceEqual(new[]{calls[21],calls[73],calls[150]}), "Failed invite changed thresholds or send counts");
+});
+
+await Test("Account cooldowns and randomly selected thresholds remain independent", async () =>
+{
+    var start = DateTimeOffset.UtcNow; var nowA = start; var nowB = start;
+    var a = new BulkInvitePacer((minimum, _) => minimum, () => nowA,
+        (wait, _) => { nowA += wait; return Task.CompletedTask; });
+    var b = new BulkInvitePacer((_, maximum) => maximum - 1, () => nowB,
+        (wait, _) => { nowB += wait; return Task.CompletedTask; });
+    for (var i = 0; i < 21; i++) a.RecordAttempt(true);
+    for (var i = 0; i < 32; i++) b.RecordAttempt(true);
+    await a.WaitAsync(CancellationToken.None);
+    Check(nowA == start.AddSeconds(49) && nowB == start && b.Sent == 32, "Account A pause affected account B");
+    await b.WaitAsync(CancellationToken.None);
+    Check(nowB == start.AddSeconds(33), "Account B inherited account A pause");
+    Check(b.RecordAttempt(true) == 83 && a.RecordAttempt(true) == 19, "Accounts shared pause thresholds or durations");
+});
+
+await Test("Overlapping independently selected pauses add together", () =>
+{
+    var pacer = new BulkInvitePacer((minimum, maximum) => minimum switch {21=>25,73=>75,150=>150,_=>maximum-1});
+    for (var i=1;i<=150;i++)
+    {
+        var expected = 33 + (i%25==0?50:0) + (i%75==0?160:0) + (i==150?260:0);
+        Check(pacer.RecordAttempt(true)==expected,"Overlapping pauses missing at "+i);
+    }
+    return Task.CompletedTask;
 });
 
 await Test("Skipped profiles, filters, members and shared history add no delay or milestone count", async () =>
@@ -90,9 +132,9 @@ await Test("Skipped profiles, filters, members and shared history add no delay o
         fake.Membership = id => id == User(4) ? GroupMembershipState.CachedMember : id == User(5) ? GroupMembershipState.ApiError
             : id == User(6) ? GroupMembershipState.Blocked : GroupMembershipState.CachedNonMember;
         var start = DateTimeOffset.UtcNow; var now = start; var waits = new List<double>(); var randomCalls = 0;
-        var pacer = new BulkInvitePacer(() => { randomCalls++; return 28; }, () => now,
+        var pacer = new BulkInvitePacer((minimum, _) => { if (minimum == 19) randomCalls++; return minimum; }, () => now,
             (wait, token) => { token.ThrowIfCancellationRequested(); waits.Add(wait.TotalSeconds); now += wait; return Task.CompletedTask; });
-        for (var i = 0; i < 23; i++) pacer.RecordAttempt(true);
+        for (var i = 0; i < 21; i++) pacer.RecordAttempt(true);
         fake.OnLookup = () => Check(now == start, "Skipped user consumed pending invite cooldown");
         var vm = new BulkInviterViewModel(api, () => group, ledger, pacer)
             { Only18Plus = true, SkipNewUsers = true, ConfirmBatch = (_, _) => true, ConfirmSqlite = _ => true };
@@ -107,12 +149,12 @@ await Test("Skipped profiles, filters, members and shared history add no delay o
         else
         {
             vm.UserIdsText = string.Join("\n", skipped); await vm.RunBulkCommand.ExecuteAsync(null);
-            Check(vm.SkippedCount == 7 && fake.Sends == 0 && waits.Count == 0 && randomCalls == 23 && pacer.Sent == 23,
+            Check(vm.SkippedCount == 7 && fake.Sends == 0 && waits.Count == 0 && randomCalls == 21 && pacer.Sent == 21,
                 "Skipped-only batch changed timing or send counts");
             vm.UserIdsText = User(8); await vm.RunBulkCommand.ExecuteAsync(null);
         }
-        Check(fake.Sends == 1 && waits.SequenceEqual(new[] {158d}) && randomCalls == 24 && pacer.Sent == 24,
-            "Skips added delay or erased the pending 23-invite milestone pause");
+        Check(fake.Sends == 1 && waits.SequenceEqual(new[] {49d}) && randomCalls == 22 && pacer.Sent == 22,
+            "Skips added delay or erased the pending randomly selected milestone pause");
     }
 });
 
