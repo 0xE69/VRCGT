@@ -118,7 +118,13 @@
 </StackPanel></ScrollViewer>
      <StackPanel Grid.Row="2" Margin="0,12,0,0">
       <Button Content="Sign out" Command="{Binding LogoutCommand}" Style="{StaticResource VrcQuietButton}" HorizontalContentAlignment="Left"/>
-      <TextBlock Margin="12,8,0,0" FontSize="10" Foreground="{DynamicResource VrcSubtle}"><Run Text=" By "/><Hyperlink NavigateUri="https://vrchat.com/home/user/usr_a0a7676a-e6d2-4660-9a48-65074e872a29" RequestNavigate="Hyperlink_RequestNavigate" Foreground="{DynamicResource VrcMuted}">Pĩxęlㄔღ</Hyperlink><Run Text=" &#xB7; "/><Hyperlink NavigateUri="https://github.com/0xE69/VRCGT" RequestNavigate="Hyperlink_RequestNavigate" Foreground="{DynamicResource VrcMuted}">GitHub</Hyperlink></TextBlock>
+      <TextBlock Margin="12,8,0,0" FontSize="12" Foreground="{DynamicResource VrcSubtle}">
+       <Run Text="By "/><Hyperlink NavigateUri="https://vrchat.com/home/user/usr_a0a7676a-e6d2-4660-9a48-65074e872a29" RequestNavigate="Hyperlink_RequestNavigate" Foreground="{DynamicResource VrcMuted}">Pɪxᴇʟ</Hyperlink>
+       <Run Text=" · "/><Hyperlink NavigateUri="https://github.com/0xE69/VRCGT" RequestNavigate="Hyperlink_RequestNavigate" Foreground="{DynamicResource VrcMuted}">GitHub</Hyperlink>
+       <Run Text=" · "/><Hyperlink xmlns:app="clr-namespace:VRCGroupTools" NavigateUri="{x:Static app:App.SupportUri}"
+                                  RequestNavigate="Hyperlink_RequestNavigate" Foreground="{DynamicResource VrcMuted}"
+                                  ToolTip="Get help on Discord">Support</Hyperlink>
+      </TextBlock>
      </StackPanel>
     </Grid>
    </Border>

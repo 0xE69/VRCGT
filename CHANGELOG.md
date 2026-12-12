@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.2] - 2026-12-12
+
+- Group Info shows public VRC Search membership history, online members, posts, average daily growth and the source scan date. Each group's statistics are cached for 12 hours and can be refreshed manually.
+- Members opens the selected group's roster from SQLite. Confirmed role edits, kicks and bans update the saved roster. A failed or incomplete refresh preserves the previous snapshot.
+- Discord setup labels its webhook URL fields and explains how to obtain the URLs. Audit rows have distinct event marks and colors for joins, leaves and moderation actions.
+- Updated the footer credit to Pɪxᴇʟ and added a Support link to the community Discord.
+
 ## [1.2.1] - 2026-12-12
 
 - Redesigned the 17 workspace sections, all five Inviter Hub modes and the sign-in, review, profile and update dialogs. Compact layouts give more space to member lists and keep actions near the relevant fields.

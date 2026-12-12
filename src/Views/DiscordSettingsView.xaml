@@ -13,7 +13,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="Text" Value="">
-                                <Setter TargetName="Mask" Property="Text" Value="Paste a Discord webhook URL"/>
+                                <Setter TargetName="Mask" Property="Text" Value="Paste Discord webhook URL"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
                                 <Setter TargetName="Mask" Property="Visibility" Value="Collapsed"/>
@@ -32,15 +32,15 @@
                 <materialDesign:PackIcon Kind="MessageOutline" Style="{StaticResource VrcHeaderGlyph}"/>
             </Border>
             <StackPanel>
-                <TextBlock Text="Discord" Style="{StaticResource VrcPageTitle}"/>
-                <TextBlock Text="Manage event webhooks and review instance announcements." Style="{StaticResource VrcDescription}"/>
+                <TextBlock Text="Discord webhooks" Style="{StaticResource VrcPageTitle}"/>
+                <TextBlock Text="In Discord, open Server Settings → Integrations → Webhooks and copy a webhook URL. Paste it beside an event category, choose the events and save." Style="{StaticResource VrcDescription}"/>
             </StackPanel>
         </DockPanel>
         <TabControl Background="Transparent" BorderThickness="0" Padding="0,12,0,0">
-            <TabItem Header="Event notifications">
+            <TabItem Header="Webhook setup">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                        <Button Content="Save changes" Command="{Binding SaveSettingsCommand}" Style="{StaticResource VrcPrimaryButton}" DockPanel.Dock="Right"/>
+                        <Button Content="Save webhooks" Command="{Binding SaveSettingsCommand}" Style="{StaticResource VrcPrimaryButton}" DockPanel.Dock="Right"/>
                         <StackPanel Orientation="Horizontal">
                             <Button Content="Select all events" Command="{Binding SelectAllCommand}" Style="{StaticResource VrcQuietButton}"/>
                             <Button Content="Clear selection" Command="{Binding DeselectAllCommand}" Style="{StaticResource VrcQuietButton}"/>
@@ -53,7 +53,7 @@
                                 <StackPanel>
                                     <DockPanel>
                                         <TextBlock Text="Member events" Style="{StaticResource VrcSectionTitle}" Width="220" VerticalAlignment="Center"/>
-                                        <TextBox Style="{StaticResource Webhook}" Text="{Binding WebhookMemberEvents, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Member events webhook"/>
+                                        <StackPanel><TextBlock Text="Discord webhook URL" Style="{StaticResource VrcFieldLabel}"/><TextBox Style="{StaticResource Webhook}" Text="{Binding WebhookMemberEvents, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Member events webhook"/></StackPanel>
                                     </DockPanel>
                                     <WrapPanel Margin="0,8,0,0">
                                         <CheckBox Margin="0,0,14,0" Content="User Joins" IsChecked="{Binding NotifyUserJoins}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>
@@ -70,7 +70,7 @@
                                 <StackPanel>
                                     <DockPanel>
                                         <TextBlock Text="Roles" Style="{StaticResource VrcSectionTitle}" Width="220" VerticalAlignment="Center"/>
-                                        <TextBox Style="{StaticResource Webhook}" Text="{Binding WebhookRoleEvents, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Roles webhook"/>
+                                        <StackPanel><TextBlock Text="Discord webhook URL" Style="{StaticResource VrcFieldLabel}"/><TextBox Style="{StaticResource Webhook}" Text="{Binding WebhookRoleEvents, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Roles webhook"/></StackPanel>
                                     </DockPanel>
                                     <WrapPanel Margin="0,8,0,0">
                                         <CheckBox Margin="0,0,14,0" Content="Role Created" IsChecked="{Binding NotifyRoleCreate}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>
@@ -83,7 +83,7 @@
                                 <StackPanel>
                                     <DockPanel>
                                         <TextBlock Text="Instances" Style="{StaticResource VrcSectionTitle}" Width="220" VerticalAlignment="Center"/>
-                                        <TextBox Style="{StaticResource Webhook}" Text="{Binding WebhookInstanceEvents, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Instances webhook"/>
+                                        <StackPanel><TextBlock Text="Discord webhook URL" Style="{StaticResource VrcFieldLabel}"/><TextBox Style="{StaticResource Webhook}" Text="{Binding WebhookInstanceEvents, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Instances webhook"/></StackPanel>
                                     </DockPanel>
                                     <WrapPanel Margin="0,8,0,0">
                                         <CheckBox Margin="0,0,14,0" Content="Instance Created" IsChecked="{Binding NotifyInstanceCreate}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>
@@ -98,7 +98,7 @@
                                 <StackPanel>
                                     <DockPanel>
                                         <TextBlock Text="Group settings" Style="{StaticResource VrcSectionTitle}" Width="220" VerticalAlignment="Center"/>
-                                        <TextBox Style="{StaticResource Webhook}" Text="{Binding WebhookGroupEvents, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Group settings webhook"/>
+                                        <StackPanel><TextBlock Text="Discord webhook URL" Style="{StaticResource VrcFieldLabel}"/><TextBox Style="{StaticResource Webhook}" Text="{Binding WebhookGroupEvents, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Group settings webhook"/></StackPanel>
                                     </DockPanel>
                                     <WrapPanel Margin="0,8,0,0">
                                         <CheckBox Margin="0,0,14,0" Content="Group Settings Updated" IsChecked="{Binding NotifyGroupUpdate}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>
@@ -109,7 +109,7 @@
                                 <StackPanel>
                                     <DockPanel>
                                         <TextBlock Text="Invitations and requests" Style="{StaticResource VrcSectionTitle}" Width="220" VerticalAlignment="Center"/>
-                                        <TextBox Style="{StaticResource Webhook}" Text="{Binding WebhookInviteEvents, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Invitations and requests webhook"/>
+                                        <StackPanel><TextBlock Text="Discord webhook URL" Style="{StaticResource VrcFieldLabel}"/><TextBox Style="{StaticResource Webhook}" Text="{Binding WebhookInviteEvents, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Invitations and requests webhook"/></StackPanel>
                                     </DockPanel>
                                     <WrapPanel Margin="0,8,0,0">
                                         <CheckBox Margin="0,0,14,0" Content="Invite Sent" IsChecked="{Binding NotifyInviteCreate}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>
@@ -123,7 +123,7 @@
                                 <StackPanel>
                                     <DockPanel>
                                         <TextBlock Text="Announcements" Style="{StaticResource VrcSectionTitle}" Width="220" VerticalAlignment="Center"/>
-                                        <TextBox Style="{StaticResource Webhook}" Text="{Binding WebhookAnnouncementEvents, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Announcements webhook"/>
+                                        <StackPanel><TextBlock Text="Discord webhook URL" Style="{StaticResource VrcFieldLabel}"/><TextBox Style="{StaticResource Webhook}" Text="{Binding WebhookAnnouncementEvents, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Announcements webhook"/></StackPanel>
                                     </DockPanel>
                                     <WrapPanel Margin="0,8,0,0">
                                         <CheckBox Margin="0,0,14,0" Content="Announcement Posted" IsChecked="{Binding NotifyAnnouncementCreate}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>
@@ -135,7 +135,7 @@
                                 <StackPanel>
                                     <DockPanel>
                                         <TextBlock Text="Gallery" Style="{StaticResource VrcSectionTitle}" Width="220" VerticalAlignment="Center"/>
-                                        <TextBox Style="{StaticResource Webhook}" Text="{Binding WebhookGalleryEvents, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Gallery webhook"/>
+                                        <StackPanel><TextBlock Text="Discord webhook URL" Style="{StaticResource VrcFieldLabel}"/><TextBox Style="{StaticResource Webhook}" Text="{Binding WebhookGalleryEvents, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Gallery webhook"/></StackPanel>
                                     </DockPanel>
                                     <WrapPanel Margin="0,8,0,0">
                                         <CheckBox Margin="0,0,14,0" Content="Gallery Item Added" IsChecked="{Binding NotifyGalleryCreate}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>
@@ -147,7 +147,7 @@
                                 <StackPanel>
                                     <DockPanel>
                                         <TextBlock Text="Posts" Style="{StaticResource VrcSectionTitle}" Width="220" VerticalAlignment="Center"/>
-                                        <TextBox Style="{StaticResource Webhook}" Text="{Binding WebhookPostEvents, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Posts webhook"/>
+                                        <StackPanel><TextBlock Text="Discord webhook URL" Style="{StaticResource VrcFieldLabel}"/><TextBox Style="{StaticResource Webhook}" Text="{Binding WebhookPostEvents, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Posts webhook"/></StackPanel>
                                     </DockPanel>
                                     <WrapPanel Margin="0,8,0,0">
                                         <CheckBox Margin="0,0,14,0" Content="Post Created" IsChecked="{Binding NotifyPostCreate}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>

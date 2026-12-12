@@ -28,8 +28,56 @@ public partial class GroupInfoViewModel : ObservableObject
     [ObservableProperty] private string _iconUrl = string.Empty;
     [ObservableProperty] private string _bannerUrl = string.Empty;
 
+    private readonly IVrcSearchService _search;
+    private int _statsRequest;
+    [ObservableProperty] private VrcGroupStats? _statistics;
+    [ObservableProperty] private string _statisticsStatus = "Select a group to view its public history.";
+    [ObservableProperty] private string? _statisticsUrl;
+
+    private sealed record CachedStatistics(DateTimeOffset SavedAt, VrcGroupStats Stats);
+
+    [RelayCommand]
+    private Task RefreshStatisticsAsync() => LoadStatisticsAsync(_mainViewModel.GroupId, true);
+
+    public async Task LoadStatisticsAsync(string groupId, bool refresh = false)
+    {
+        var request = ++_statsRequest;
+        if (Statistics?.GroupId != groupId) Statistics = null;
+        StatisticsUrl = null;
+        if (string.IsNullOrWhiteSpace(groupId))
+        {
+            StatisticsStatus = "Select a group to view its public history.";
+            return;
+        }
+        StatisticsUrl = $"https://search.vrcwwt.com/groups/{Uri.EscapeDataString(groupId)}/";
+        var key = $"vrc_search_stats_{groupId}";
+        StatisticsStatus = "Loading member history…";
+        try
+        {
+            var cached = await _cacheService.LoadAsync<CachedStatistics>(key);
+            if (request != _statsRequest) return;
+            if (cached?.Stats?.GroupId == groupId)
+            {
+                Statistics = cached.Stats;
+                StatisticsStatus = $"Saved locally {cached.SavedAt.LocalDateTime:g}";
+                if (!refresh && DateTimeOffset.UtcNow - cached.SavedAt < TimeSpan.FromHours(12)) return;
+            }
+            var fresh = await _search.GetAsync(groupId);
+            if (request != _statsRequest) return;
+            Statistics = fresh;
+            await _cacheService.SaveAsync(key, new CachedStatistics(DateTimeOffset.UtcNow, fresh));
+            if (request == _statsRequest) StatisticsStatus = "Public statistics updated.";
+        }
+        catch (Exception ex)
+        {
+            if (request == _statsRequest)
+                StatisticsStatus = (Statistics == null ? "" : "Showing last available figures. ") + ex.Message;
+        }
+    }
+
     public GroupInfoViewModel()
     {
+        _search = App.Services.GetRequiredService<IVrcSearchService>();
         _apiService = App.Services.GetRequiredService<IVRChatApiService>();
         _mainViewModel = App.Services.GetRequiredService<MainViewModel>();
         _discordPresence = App.Services.GetRequiredService<IDiscordPresenceService>();
@@ -66,13 +114,12 @@ public partial class GroupInfoViewModel : ObservableObject
         LoggingService.Info("GroupInfo", $"ApplyGroupData: Name='{name}', Members={memberCount}, Online={onlineCount}, Url='{groupUrl}'");
     }
 
-    [RelayCommand]
+    private int _profileRequest;
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task RefreshAsync()
     {
-        if (IsBusy)
-        {
-            return;
-        }
+        var request = ++_profileRequest;
 
         var groupId = _mainViewModel.GroupId;
         if (string.IsNullOrWhiteSpace(groupId))
@@ -89,6 +136,7 @@ public partial class GroupInfoViewModel : ObservableObject
             LoggingService.Debug("GroupInfo", $"Fetching group info for {groupId}");
 
             var info = await _apiService.GetGroupAsync(groupId);
+            if (request != _profileRequest || groupId != _mainViewModel.GroupId) return;
             if (info == null)
             {
                 ErrorMessage = "Failed to load group info (null response).";
@@ -117,6 +165,7 @@ public partial class GroupInfoViewModel : ObservableObject
             // Apply all data atomically on UI thread
             await Application.Current.Dispatcher.InvokeAsync(() =>
             {
+                if (request != _profileRequest || groupId != _mainViewModel.GroupId) return;
                 ApplyGroupData(
                     name: info.Name ?? string.Empty,
                     groupId: info.Id ?? string.Empty,
@@ -144,18 +193,20 @@ public partial class GroupInfoViewModel : ObservableObject
                 BannerUrl = info.BannerUrl ?? string.Empty
             });
 
+            if (request != _profileRequest || groupId != _mainViewModel.GroupId) return;
             _discordPresence.UpdateGroupPresence(info.Name ?? string.Empty, info.Id ?? string.Empty, info.MemberCount, info.OnlineCount);
             LoggingService.Info("GroupInfo", "Refresh complete");
         }
         catch (Exception ex)
         {
+            if (request != _profileRequest || groupId != _mainViewModel.GroupId) return;
             ErrorMessage = $"Error: {ex.Message}";
             _discordPresence.ClearPresence();
             LoggingService.Error("GroupInfo", ex, "RefreshAsync failed");
         }
         finally
         {
-            IsBusy = false;
+            if (request == _profileRequest) IsBusy = false;
         }
     }
 
@@ -179,6 +230,7 @@ public partial class GroupInfoViewModel : ObservableObject
 
         await Application.Current.Dispatcher.InvokeAsync(() =>
         {
+            if (groupId != _mainViewModel.GroupId) return;
             ApplyGroupData(
                 name: cached.Name,
                 groupId: cached.GroupId,

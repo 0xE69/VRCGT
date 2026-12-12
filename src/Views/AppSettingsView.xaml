@@ -271,7 +271,7 @@
                             <TextBlock Grid.Row="3" Grid.Column="0" Text="Support" Foreground="{DynamicResource VrcMuted}"/>
                             <TextBlock Grid.Row="3" Grid.Column="1" Foreground="{DynamicResource VrcAccent}">
                                 <Hyperlink RequestNavigate="Hyperlink_RequestNavigate" NavigateUri="{Binding SupportUrl}" Foreground="{DynamicResource VrcAccent}">
-                                    Get Help &amp; Support
+                                    Get help on Discord
                                 </Hyperlink>
                             </TextBlock>
                         </Grid>
