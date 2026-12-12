@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.41] - 2026-12-12
+
+- Fixed email 2FA being reported as unsupported when VRChat returns `emailOtp`. Main login and additional Bulk Inviter accounts normalize supported method names, and verification selects the correct email endpoint without falling back to authenticator verification.
+- The additional-account window displays Email code, Authenticator app or Recovery code and explicitly asks for the emailed code when appropriate. Invalid codes leave the email challenge available for retry.
+- Added offline HTTP-flow and rendered-control regression checks for email-only challenges, casing variants, failed-code retry, main login and unknown-method rejection. Release versions are synchronized at 1.1.41.
+
 ## [1.1.40] - 2026-12-12
 
 - Bulk Inviter has a Sending accounts section with Add VRChat account, login/2FA, remember, select-all, clear-selection and remove controls. There is no fixed account-count limit. Additional accounts use independent sessions without replacing the main app login; remembered session cookies use Windows DPAPI storage and passwords are not saved by this feature.

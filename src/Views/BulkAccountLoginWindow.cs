@@ -40,13 +40,20 @@ public sealed class BulkAccountLoginWindow : Window
             if (string.IsNullOrWhiteSpace(code.Text)) { status.Text = "Enter the verification code."; return; }
             var task = vm.VerifyAsync(code.Text.Trim()); code.Clear(); await task;
         };
-        types.SelectionChanged += (_, _) => { if (types.SelectedItem is string type) vm.SelectedAuthType = type; };
+        types.DisplayMemberPath = "Value"; types.SelectedValuePath = "Key";
+        List<string>? displayedAuthTypes = null;
+        types.SelectionChanged += (_, _) => { if (types.SelectedValue is string type) vm.SelectedAuthType = type; };
         vm.PropertyChanged += (_, _) =>
         {
             status.Text = vm.Status; signIn.IsEnabled = verify.IsEnabled = !vm.IsBusy;
             login.Visibility = vm.NeedsTwoFactor ? Visibility.Collapsed : Visibility.Visible;
             verification.Visibility = vm.NeedsTwoFactor ? Visibility.Visible : Visibility.Collapsed;
-            if (types.ItemsSource != vm.AuthTypes) { types.ItemsSource = vm.AuthTypes; types.SelectedItem = vm.SelectedAuthType; }
+            if (!ReferenceEquals(displayedAuthTypes, vm.AuthTypes))
+            {
+                displayedAuthTypes = vm.AuthTypes;
+                types.ItemsSource = vm.AuthTypes.Select(type => new KeyValuePair<string,string>(type, TwoFactorMethods.Label(type))).ToArray();
+            }
+            if (types.SelectedValue as string != vm.SelectedAuthType) types.SelectedValue = vm.SelectedAuthType;
         };
         void SignedIn() { DialogResult = true; }
         vm.SignedIn += SignedIn;

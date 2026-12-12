@@ -51,6 +51,18 @@ static class BulkUiTests
                 var loginImage = new RenderTargetBitmap(462,(int)Math.Ceiling(panelHeight),96,96,PixelFormats.Pbgra32); loginImage.Render(panel);
                 var loginEncoder = new PngBitmapEncoder(); loginEncoder.Frames.Add(BitmapFrame.Create(loginImage));
                 using (var stream = File.Create(Path.Combine(Path.GetDirectoryName(imagePath)!,"bulk-account-login-preview.png"))) loginEncoder.Save(stream);
+                ((FakeApi)(object)accountApi).Login = (_,_) => Task.FromResult(new VRCGroupTools.Services.LoginResult { Requires2FA = true, TwoFactorTypes = new() { "emailOtp" } });
+                Descendants(panel).OfType<TextBox>().First().Text = "fixture-user";
+                Descendants(panel).OfType<PasswordBox>().Single().Password = "fixture-password";
+                Descendants(panel).OfType<Button>().Single(b => (string?)b.Content == "Sign in").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var emailMethods = Descendants(panel).OfType<ComboBox>().Single();
+                if ((string?)emailMethods.SelectedValue != "emailotp" || !Descendants(panel).OfType<TextBlock>().Any(t => t.Text.Contains("emailed")))
+                    throw new Exception("Email verification controls did not select and explain email 2FA");
+                panel.Measure(new Size(462,double.PositiveInfinity)); panelHeight = panel.DesiredSize.Height;
+                panel.Arrange(new Rect(0,0,462,panelHeight)); panel.UpdateLayout();
+                var emailImage = new RenderTargetBitmap(462,(int)Math.Ceiling(panelHeight),96,96,PixelFormats.Pbgra32); emailImage.Render(panel);
+                var emailEncoder = new PngBitmapEncoder(); emailEncoder.Frames.Add(BitmapFrame.Create(emailImage));
+                using (var stream = File.Create(Path.Combine(Path.GetDirectoryName(imagePath)!,"bulk-email-2fa-preview.png"))) emailEncoder.Save(stream);
                 login.Close();
                 view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
                 view.DataContext = null;

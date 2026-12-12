@@ -410,15 +410,15 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
     {
         try
         {
-            await RateLimitAsync();
-
-            var endpoint = authType switch
+            var endpoint = TwoFactorMethods.Normalize(authType) switch
             {
                 "totp" => "auth/twofactorauth/totp/verify",
                 "otp" => "auth/twofactorauth/otp/verify",
                 "emailotp" => "auth/twofactorauth/emailotp/verify",
-                _ => "auth/twofactorauth/totp/verify"
+                _ => null
             };
+            if (endpoint == null) return new LoginResult { Message = "Unsupported two-factor authentication method." };
+            await RateLimitAsync();
 
             var payload = JsonConvert.SerializeObject(new { code });
             var request = new HttpRequestMessage(HttpMethod.Post, $"{endpoint}?apiKey={ApiKey}")

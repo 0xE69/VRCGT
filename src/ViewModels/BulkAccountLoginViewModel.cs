@@ -15,6 +15,10 @@ public partial class BulkAccountLoginViewModel(IVRChatApiService api) : Observab
     public void Cancel() { _cancelled = true; api.Logout(); }
     public Task LoginAsync(string username, string password) => AuthenticateAsync(() => api.LoginAsync(username, password));
     public Task VerifyAsync(string code) => AuthenticateAsync(() => api.Verify2FAAsync(code, SelectedAuthType));
+    partial void OnSelectedAuthTypeChanged(string value) { if (NeedsTwoFactor) Status = VerificationPrompt(); }
+    private string VerificationPrompt() => TwoFactorMethods.Normalize(SelectedAuthType) == "emailotp"
+        ? "Enter the code VRChat emailed to this account. Check your spam folder if needed."
+        : "Enter the verification code for this account.";
     private async Task AuthenticateAsync(Func<Task<LoginResult>> authenticate)
     {
         if (IsBusy || _cancelled) return;
@@ -31,10 +35,10 @@ public partial class BulkAccountLoginViewModel(IVRChatApiService api) : Observab
             }
             else if (result.Requires2FA)
             {
-                AuthTypes = result.TwoFactorTypes.Where(t => t is "totp" or "emailotp" or "otp").ToList();
+                AuthTypes = TwoFactorMethods.Supported(result.TwoFactorTypes);
                 NeedsTwoFactor = AuthTypes.Count > 0;
                 SelectedAuthType = AuthTypes.Contains("totp") ? "totp" : AuthTypes.FirstOrDefault() ?? "";
-                Status = NeedsTwoFactor ? "Enter the verification code for this account." : "This verification method is unsupported.";
+                Status = NeedsTwoFactor ? VerificationPrompt() : "This verification method is unsupported.";
             }
             else Status = result.Message ?? "Sign-in failed.";
         }

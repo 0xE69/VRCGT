@@ -152,8 +152,9 @@ public partial class LoginViewModel : ObservableObject
             else if (result.Requires2FA)
             {
                 Console.WriteLine($"[DEBUG] 2FA required, types: {string.Join(", ", result.TwoFactorTypes)}");
-                AvailableAuthTypes = result.TwoFactorTypes;
-                SelectedAuthType = result.TwoFactorTypes.Contains("totp") ? "totp" : result.TwoFactorTypes.First();
+                AvailableAuthTypes = TwoFactorMethods.Supported(result.TwoFactorTypes);
+                if (AvailableAuthTypes.Count == 0) { ShowTwoFactor = false; SetStatus("This verification method is unsupported.", "Red"); return; }
+                SelectedAuthType = AvailableAuthTypes.Contains("totp") ? "totp" : AvailableAuthTypes.First();
                 ShowTwoFactor = true;
                 SetStatus("Enter your 2FA code", "White");
             }

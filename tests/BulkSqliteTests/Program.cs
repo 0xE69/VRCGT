@@ -225,6 +225,7 @@ await Test("Bulk results distinguish sent, rejected, unknown and interrupted out
 });
 
 foreach (var (name, run) in MultiAccountTests.All()) await Test(name, () => MultiAccountTests.OnUiContext(run));
+foreach (var (name, run) in EmailTwoFactorTests.All()) await Test(name, () => MultiAccountTests.OnUiContext(run));
 
 await Test("Compiled Bulk Inviter controls bind and render without network activity", async () =>
 {
