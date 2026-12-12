@@ -1,11 +1,14 @@
 # Changelog
 
+The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
+
 ## [1.2.2] - 2026-12-12
 
-- Group Info shows public VRC Search membership history, online members, posts, average daily growth and the source scan date. Each group's statistics are cached for 12 hours and can be refreshed manually.
-- Members opens the selected group's roster from SQLite. Confirmed role edits, kicks and bans update the saved roster. A failed or incomplete refresh preserves the previous snapshot.
-- Discord setup labels its webhook URL fields and explains how to obtain the URLs. Audit rows have distinct event marks and colors for joins, leaves and moderation actions.
-- Updated the footer credit to Pɪxᴇʟ and added a Support link to the community Discord.
+- Added **Member history** below **Group details** in **Group info**. The graph uses public VRC Search observations. The card shows members, online members, public posts, average daily growth over 90 days and the source scan date. **Refresh statistics** requests newer figures independently of the profile. Saved figures are reused for 12 hours. [Graph and refresh controls](MANAGED-GROUP-REFRESH.md)
+- **Members** reuses the selected group's SQLite roster. Successful role edits, kicks and bans in this view update the saved copy. An interrupted refresh preserves the previous complete roster.
+- **Discord → Webhook setup** labels each category URL and explains how to obtain it. **Audit logs** adds distinct colours and marks for joins, leaves and moderation actions. [Setup and examples](docs/DISCORD-AND-AUDIT.md)
+- Updated the credit to **Pɪxᴇʟ** and added **Support** links to the sign-in window, workspace footer and Settings. [Discord support](http://discord.gg/conclavevr)
+- Extended offline checks for SQLite persistence, incomplete member downloads and staging the portable update from 1.2.1. [Verification](docs/RELEASE-VERIFICATION.md)
 
 ## [1.2.1] - 2026-12-12
 
@@ -394,3 +397,13 @@
   3. **`GetWebhookUrlForEventType` returned `null` instead of the global webhook.**  
      When neither the per-category nor the legacy per-group webhook was set, the method returned `groupConfig.DiscordWebhookUrl` (null), rather than falling through to the global settings webhook. `SendAuditEventAsync` then logged "Webhook not configured" and returned without sending.  
      *Fix:* The method now chains: category webhook → legacy per-group webhook → global settings webhook.
+
+## Earlier releases
+
+Highlights from the original README are preserved here for reference.
+
+- **1.1.5** added Auto closer, Game log, trusted-user exclusions and separate thresholds for preemptive bans. Audit exports gained instance and world details.
+- **1.1.0** introduced Inviter hub, profile previews and age verification filters for invitation and join request workflows.
+- **1.0.7** added saved-data controls for group details, posts, bans and badge scans, and addressed duplicate Discord audit messages.
+- **1.0.6** introduced security monitoring, configurable thresholds, moderator action history and member backup comparisons with recovery via invitations.
+- **1.0.5** included group management, Discord webhooks, role removal, badge scans, events and posts.

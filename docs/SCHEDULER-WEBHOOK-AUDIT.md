@@ -1,10 +1,10 @@
-# Scheduler and open-instance Discord audit
+# Scheduler and open-instance Discord audit · 1.1.20
 
-## Scope and safety boundary
+This historical report records the original implementation and offline checks. For the current control names and workflows, see [Calendar events and instance announcements](PUBLICATION-SETUP.md) and [Discord webhooks and audit notifications](DISCORD-AND-AUDIT.md).
 
-Development verification is offline: no production App startup, login, real user database/session, VRChat mutation or Discord delivery. Packaging is now authorized: version 1.1.20, self-contained win-x64 publish and local installer build. No installed/running app or Desktop checkout replacement, commit, push or public release. Existing invite/moderation/instance work is preserved.
+## Scope
 
-**Important behavior boundary:** calendar Save and news Save are **local drafts**, not implicit uploads/publication. Scheduled checks prepare durable approval-only drafts. The integrated Calendar UI now loads scheduled drafts into an editable news preview and offers separate explicit event/news approval commands; existing Group Posts create/update also uses that approval boundary. `ApprovalPublisher` pins exact content/image/account/group/action/payload, checks independent permissions and timezone, makes atomic durable per-effect claims, uploads only after approval, and reads back exact returned targets. Edits/session/group changes/expiry invalidate approval, partial success retains handles, and unknown/in-flight/unverified effects stay blocked. This workflow is offline-tested, **not live-accepted**. See `PUBLICATION-SETUP.md` for setup, contract evidence, restrictions and outcome handling. Draft preparation is never described as publication.
+The review covered local draft preparation, one-item approval, destination checks, delivery history and recovery using simulated services. Live sign-in, publication and Discord delivery were outside its scope.
 
 ## Architecture and defects found
 

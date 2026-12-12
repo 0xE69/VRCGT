@@ -1,5 +1,29 @@
 # VRCGT interface redesign
 
+## Version 1.2.2 design review · 12 December 2026
+
+**Group info** places **Member history** below the profile and details. The card shows members, online members, public posts and 90-day average daily growth above a line chart. The dates under the line show the actual range of samples. The source link, scan date, status and **Refresh statistics** belong to the card. The page header refreshes the VRChat profile. [Group data guide](../MANAGED-GROUP-REFRESH.md)
+
+**Members** opens the local roster first. **Discord → Webhook setup** labels the URL fields and lists missing destinations. **Audit logs** pairs each event description with a stripe and marker, including green plus signs for joins and amber minus signs for leaves. Sign-in, the workspace footer and Settings link to support. [Discord and audit screenshots](DISCORD-AND-AUDIT.md)
+
+### Render the current screens
+
+From the repository root on Windows, run the standard WPF render suite. It uses sample data for the full workspace.
+
+```powershell
+dotnet run --project tests/UiTests -c Release
+```
+
+Open `installer/Output/ui-review/index.html`. The standard gallery includes 127 images. Check the compact and light variants of `GroupInfoView`, `MembersListView`, `DiscordSettingsView` and `AuditLogView`. Compare the full-size images at 144 DPI to the thumbnails. The same test project checks that saved role and membership edits survive reopening SQLite.
+
+For a separate review of the chart with public data, supply an output directory and a local JSON response from the [VRC Search group endpoint](https://search.vrcwwt.com/developers/). The file must contain a group object with non-empty `member_history.points`. In the following example the saved response is `installer/Output/group-stats.json`.
+
+```powershell
+dotnet run --project tests/UiTests -c Release -- installer/Output/ui-review installer/Output/group-stats.json
+```
+
+The extra image, `Public-member-history.png`, uses the native card at its measured height. In the 1.2.2 review this exposed low contrast when the card was detached from the page. The preview now inherits the workspace foreground and shows the complete scan date. The local run rendered 128 images with zero construction or rendering failures. [Rendered member history](images/member-history.png) · [Build verification](RELEASE-VERIFICATION.md)
+
 ## Version 1.2.1 design review · 12 December 2026
 
 This patch builds on the 1.2.0 release. The Windows release workflow verifies the installer and portable archive and tests update staging from 1.2.0 before publication.
@@ -25,7 +49,7 @@ The updater suite passed 36 checks outside the restricted sandbox after two dumm
 
 Graphify refreshed the local code graph with 5,012 nodes in 262 communities. Its HTML overview aggregates communities at this size. The local VRCGT global index entry was refreshed as well.
 
-## Objective
+## Version 1.2.0 redesign objectives
 
 Redesign the complete Windows application as a coherent, readable group-management workspace. Preserve existing commands, authentication, shared invite history, moderation confirmations and publication approvals. The requested budget is a quality benchmark; no paid services or purchases are required.
 
@@ -86,11 +110,9 @@ From the repository root on Windows with .NET 8:
 
 ```powershell
 dotnet run --project tests/UiTests -c Release
-python installer/package-update.py
-python installer/verify-history-release.py release-tests
 ```
 
-Packaging requires a previously published self-contained executable at `src/bin/Publish/VRCGroupTools.exe`. The release workflow builds that executable, compiles the installer, verifies version/checksum consistency, runs all ten offline suites against the packaged assembly and retains the interface gallery as a separate Actions artifact.
+For the packaged suites, follow the [Windows build and verification steps](UPDATE-RELEASE.md#build-and-verify-locally). The release workflow builds the self-contained executable, compiles the installer, verifies version/checksum consistency, runs all ten offline suites against the packaged assembly and retains the interface gallery as a separate Actions artifact.
 
 Local visual evidence: `installer/Output/ui-review/index.html` and `review.json`. The UI suite fails on lost command/event/control contracts, invalid binding paths/conversions, failed navigation or rendering, and incorrect join-request/backup/loading states. A null selection in a hidden detail panel is allowed only after verifying the null intermediate property; missing properties still fail.
 

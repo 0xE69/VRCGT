@@ -1,7 +1,39 @@
-# User Search moderation
+# Membership and moderation
 
-User Search supports name search and direct usr_ ID lookup. Select the result to open its profile.
+First check **Active group** in the sidebar. The profile belongs to a VRChat account. Membership, roles and moderation actions apply to the group you selected.
 
-Non-members now have a **Ban from Group** button alongside Invite to Group. Previously the only ban button was nested inside the members-only panel. Both buttons use the existing BanUserCommand and moderation dialog (reason, description and duration), then the existing moderation helper/API ban flow. A Group ID must be configured; VRChat enforces the operator's permissions. Kick and role management remain members-only.
+## Find the right person
 
-Verification: Release build succeeded with 0 errors and 14 existing nullability warnings. No live ban was issued during verification. The change is local and has not been published as an installer/release.
+- **Members** searches the loaded roster by display name or user ID. Use **Role** to narrow the list. Choose **Refresh** if membership has changed since the last local copy.
+- **Members → Look up ID** resolves an exact `usr_` ID or dashed UUID through VRChat. A successful lookup confirms the account exists. Check membership separately.
+- **User search** accepts a name or user ID. Press **Enter** or choose **Search** and select the matching profile. Compare the ID when several accounts have the same display name.
+- **Bans** separates group and instance bans. Use **Refresh** to check current entries or **Load cached** for the saved list.
+
+## Review a change
+
+In **Members**, select the name to open **Member details**. Check **Current roles**, then use **Assign role → Add** or the remove control next to an existing role. After VRChat accepts a change here, VRCGT updates the saved roster. Use **Members → Refresh** to pick up changes made in **User search** or elsewhere.
+
+**User search** offers role and kick controls for members. A non-member profile can still offer **Invite to group** and **Ban from group**. Check the group, account ID and proposed action in the moderation dialog. VRChat checks the acting account's permissions.
+
+Use **Audit logs** to review the actor, target, time and event type. A role assignment or removal goes to **Member events** in Discord. Creating or deleting a role goes to **Roles**.
+
+## Join requests and badge scans
+
+**Join requests → Refresh** loads applications. Set **18+ only** to show requests with a verified badge. For manual decisions, select rows and use **Approve selected** or **Reject selected**. With **Start monitoring** and **Auto-accept** enabled, VRCGT accepts requests that pass the active filters. Check the filters and interval before turning it on.
+
+In **Badge scanner**, confirm the group ID and choose **Start scan** for a new check or **Load cached** to review the saved scan. Results appear as the scan progresses. **Unknown** means the check did not establish a badge status. The **Not verified** filter excludes unknown results.
+
+- **Copy filtered** copies the current filter. **Export CSV** writes all scan results.
+- Selections persist when you change filters. **Kick selected** applies to the full selection. Check the count or use **Clear selection** before choosing a different set.
+
+## Activity limits and recovery
+
+In **Security → Activity limits**, each action has its own **Watch** switch, **Threshold** and **Minutes**. **Group bans** and **Preemptive bans** have separate limits. When investigating an alert, compare unique audit events for that actor within the configured time window. **Automatically remove roles** enables a response in addition to monitoring. Review the owner restriction, trusted users and alert destination before choosing **Save changes**.
+
+| Goal | Where to go |
+| --- | --- |
+| Find people missing from a group | In **Member backup**, select a saved roster and choose **Compare**. Review **Missing members only** and the recipient list before confirming **Restore via invites**. A recipient must accept to rejoin. |
+| Review bulk role changes | In **Kill switch**, choose **Load members with roles**, select the roles and people, then **Review role removal**. The review shows the scope before you confirm. |
+| Recover saved role assignments | In **Kill switch → Restore roles**, choose **Load snapshots**. Check the snapshot and individual assignments before restoring selected roles. |
+
+[Group data and refresh controls](MANAGED-GROUP-REFRESH.md) · [Audit logs and Discord](docs/DISCORD-AND-AUDIT.md) · [README](README.md)
