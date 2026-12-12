@@ -45,7 +45,7 @@
         <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
     </Style>
     <Style x:Key="VrcPageTitle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="27"/>
+        <Setter Property="FontSize" Value="25"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Foreground" Value="{DynamicResource VrcText}"/>
         <Setter Property="TextWrapping" Value="Wrap"/>
@@ -61,7 +61,7 @@
         <Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/>
         <Setter Property="TextWrapping" Value="Wrap"/>
         <Setter Property="LineHeight" Value="20"/>
-        <Setter Property="Margin" Value="0,6,0,0"/>
+        <Setter Property="Margin" Value="0,1,0,0"/>
     </Style>
     <Style x:Key="VrcCard" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource VrcSurface}"/>
@@ -69,6 +69,90 @@
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="CornerRadius" Value="12"/>
         <Setter Property="Padding" Value="20"/>
+    </Style>
+    <Style x:Key="VrcHeaderIcon" TargetType="Border">
+        <Setter Property="Width" Value="44"/>
+        <Setter Property="Height" Value="44"/>
+        <Setter Property="Margin" Value="0,0,14,0"/>
+        <Setter Property="CornerRadius" Value="10"/>
+        <Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="VrcHeaderGlyph" TargetType="materialDesign:PackIcon">
+        <Setter Property="Width" Value="24"/>
+        <Setter Property="Height" Value="24"/>
+        <Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="VrcSectionTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="16"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource VrcText}"/>
+    </Style>
+    <Style x:Key="VrcFieldLabel" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/>
+        <Setter Property="Margin" Value="0,0,0,5"/>
+    </Style>
+    <Style x:Key="VrcCompactCard" TargetType="Border" BasedOn="{StaticResource VrcCard}">
+        <Setter Property="CornerRadius" Value="9"/>
+        <Setter Property="Padding" Value="16,12"/>
+    </Style>
+    <Style x:Key="VrcSwitch" TargetType="ToggleButton">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource VrcFocus}"/>
+        <Setter Property="MinHeight" Value="30"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Grid Background="Transparent">
+                        <Border x:Name="Track" Width="42" Height="23" CornerRadius="12" Padding="3"
+                                Background="{DynamicResource VrcBorder}" BorderBrush="{DynamicResource VrcSubtle}" BorderThickness="1">
+                            <Ellipse x:Name="Thumb" HorizontalAlignment="Left" Width="15" Height="15" Fill="{DynamicResource VrcText}"/>
+                        </Border>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Track" Property="Background" Value="{DynamicResource VrcAccentFill}"/>
+                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource VrcAccentFill}"/>
+                            <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+                            <Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource VrcOnAccent}"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource VrcAccent}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="VrcProgress" TargetType="ProgressBar">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid x:Name="PART_Track" Background="{TemplateBinding Background}">
+                        <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsIndeterminate" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard x:Name="Pulse">
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="PART_Indicator" Storyboard.TargetProperty="Opacity"
+                                                         From="0.3" To="1" Duration="0:0:0.9" AutoReverse="True" RepeatBehavior="Forever"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions><RemoveStoryboard BeginStoryboardName="Pulse"/></Trigger.ExitActions>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
     <Style x:Key="VrcPrimaryButton" TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
         <Setter Property="Background" Value="{DynamicResource VrcAccentFill}"/>
@@ -109,8 +193,8 @@
         <Setter Property="Background" Value="{DynamicResource VrcInput}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource VrcBorder}"/>
         <Setter Property="FontSize" Value="13"/>
-        <Setter Property="Padding" Value="12,9"/>
-        <Setter Property="MinHeight" Value="38"/>
+        <Setter Property="Padding" Value="11,7"/>
+        <Setter Property="MinHeight" Value="34"/>
         <Setter Property="materialDesign:TextFieldAssist.TextFieldCornerRadius" Value="7"/>
     </Style>
     <Style TargetType="TextBox" BasedOn="{StaticResource VrcTextBox}"/>
@@ -119,8 +203,8 @@
         <Setter Property="CaretBrush" Value="{DynamicResource VrcText}"/>
         <Setter Property="Background" Value="{DynamicResource VrcInput}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource VrcBorder}"/>
-        <Setter Property="Padding" Value="12,9"/>
-        <Setter Property="MinHeight" Value="38"/>
+        <Setter Property="Padding" Value="11,7"/>
+        <Setter Property="MinHeight" Value="34"/>
         <Setter Property="materialDesign:TextFieldAssist.TextFieldCornerRadius" Value="7"/>
     </Style>
     <Style TargetType="PasswordBox" BasedOn="{StaticResource VrcPasswordBox}"/>
@@ -129,7 +213,7 @@
         <Setter Property="Background" Value="{DynamicResource VrcInput}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource VrcBorder}"/>
         <Setter Property="Padding" Value="10,7"/>
-        <Setter Property="MinHeight" Value="36"/>
+        <Setter Property="MinHeight" Value="34"/>
         <Setter Property="FontSize" Value="13"/>
     </Style>
     <Style TargetType="ComboBox" BasedOn="{StaticResource VrcComboBox}"/>
@@ -143,12 +227,12 @@
         <Setter Property="Background" Value="{DynamicResource VrcSurface}"/>
         <Setter Property="Foreground" Value="{DynamicResource VrcText}"/>
         <Setter Property="RowBackground" Value="{DynamicResource VrcSurface}"/>
-        <Setter Property="AlternatingRowBackground" Value="{DynamicResource VrcSidebar}"/>
+        <Setter Property="AlternatingRowBackground" Value="{DynamicResource VrcSurface}"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="GridLinesVisibility" Value="Horizontal"/>
         <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource VrcBorder}"/>
-        <Setter Property="RowHeight" Value="44"/>
-        <Setter Property="ColumnHeaderHeight" Value="38"/>
+        <Setter Property="RowHeight" Value="38"/>
+        <Setter Property="ColumnHeaderHeight" Value="34"/>
         <Setter Property="HeadersVisibility" Value="Column"/>
         <Setter Property="EnableRowVirtualization" Value="True"/>
         <Setter Property="EnableColumnVirtualization" Value="True"/>

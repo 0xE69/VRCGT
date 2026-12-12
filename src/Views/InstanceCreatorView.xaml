@@ -1,111 +1,165 @@
 <UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" x:Class="VRCGroupTools.Views.InstanceCreatorView">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <Grid Margin="0,0,0,10">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-
-        <StackPanel Orientation="Vertical">
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-        <TextBlock Text="OPERATIONS" Style="{StaticResource VrcEyebrow}"/><TextBlock Text="Instance creator" Style="{StaticResource VrcPageTitle}"/><TextBlock Text="Choose a world, configure access and open your next gathering." Style="{StaticResource VrcDescription}" Margin="0,6,0,22"/><Border Style="{StaticResource VrcCard}" Margin="0,0,0,16"><StackPanel><TextBlock Text="01  Choose a world" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}"/><TextBlock Text="Load a known world ID or search for a new destination." Style="{StaticResource VrcDescription}" Margin="0,4,0,12"/><Grid Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox Text="{Binding SearchWorldId, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="World ID (wrld_xxx)" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}" CaretBrush="{DynamicResource VrcText}" Grid.Column="0"/><Button Content="Load World" Command="{Binding FetchWorldCommand}" Height="36" Margin="10,0,0,0" Style="{StaticResource VrcPrimaryButton}" Grid.Column="1" MinWidth="120"/></Grid><Grid Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Search worlds by name" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}" CaretBrush="{DynamicResource VrcText}" Grid.Column="0"/><Button Content="Search" Command="{Binding SearchWorldsCommand}" Height="36" Margin="10,0,0,0" Style="{StaticResource VrcSecondaryButton}" Grid.Column="1" MinWidth="120"/></Grid><ItemsControl ItemsSource="{Binding SearchResults}" Margin="0,8,0,0">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border Background="{DynamicResource VrcSurface}" Padding="8" CornerRadius="12" Margin="0,6,0,0" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-                            <DockPanel>
-                                <Image Width="64" Height="64" Margin="0,0,8,0">
-                                    <Image.Source>
-                                        <PriorityBinding>
-                                            <Binding Path="ThumbnailImageUrl"/>
-                                            <Binding Path="ImageUrl"/>
-                                        </PriorityBinding>
-                                    </Image.Source>
-                                </Image>
-                                <StackPanel>
-                                    <TextBlock Text="{Binding Name}" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold"/>
-                                    <TextBlock Text="{Binding Id}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
-                                    <Button Content="Use World" Command="{Binding DataContext.UseWorldCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Height="34" Style="{StaticResource VrcSecondaryButton}" Margin="0,6,0,0"/>
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl></StackPanel></Border><Border Style="{StaticResource VrcCard}" Margin="0,0,0,16"><StackPanel><TextBlock Text="02  Configure your instance" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}"/><TextBlock Text="Set the name, location, group access and optional schedule." Style="{StaticResource VrcDescription}" Margin="0,4,0,12"/><StackPanel Orientation="Vertical" Margin="0,10,0,0">
-                <TextBlock Text="{Binding WorldName}" Foreground="{DynamicResource VrcText}" FontSize="14" FontWeight="SemiBold"/>
-                <TextBlock Text="World ID: {Binding WorldId}" Foreground="{DynamicResource VrcSubtle}" FontSize="12"/>
-            </StackPanel><TextBox Text="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Display name (VRC+)" Style="{StaticResource VrcTextBox}" Margin="0,10,0,0" Foreground="{DynamicResource VrcText}" CaretBrush="{DynamicResource VrcText}"/><TextBox Text="{Binding ShortName, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Short name (optional, 5 digits)" Style="{StaticResource VrcTextBox}" Margin="0,10,0,0" Foreground="{DynamicResource VrcText}" CaretBrush="{DynamicResource VrcText}"/><ComboBox ItemsSource="{Binding Regions}" SelectedItem="{Binding Region}" Style="{StaticResource VrcComboBox}" Margin="0,10,0,0" Foreground="{DynamicResource VrcText}"/><TextBlock Text="Group Access" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,10,0,0"/><ComboBox ItemsSource="{Binding GroupAccessModes}" SelectedItem="{Binding GroupAccess}" Style="{StaticResource VrcComboBox}" Foreground="{DynamicResource VrcText}"/><StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                <CheckBox Content="Queue Enabled" IsChecked="{Binding QueueEnabled}" Foreground="{DynamicResource VrcText}"/>
-                <CheckBox Content="Age Gate" IsChecked="{Binding AgeGateEnabled}" Foreground="{DynamicResource VrcText}" Margin="15,0,0,0"/>
-            </StackPanel><StackPanel Orientation="Vertical" Margin="0,10,0,0">
-                <DockPanel>
-                    <TextBlock Text="Schedule (optional)" Foreground="{DynamicResource VrcMuted}" FontSize="12" VerticalAlignment="Center"/>
-                    <CheckBox Content="Enable" IsChecked="{Binding SchedulingEnabled}" Foreground="{DynamicResource VrcText}" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                </DockPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                    <DatePicker SelectedDate="{Binding ScheduledDate}" Width="160" Foreground="{DynamicResource VrcText}" IsEnabled="{Binding SchedulingEnabled}"/>
-                    <TextBox Text="{Binding ScheduledTime, UpdateSourceTrigger=PropertyChanged}" Width="80" Margin="8,0,0,0" materialDesign:HintAssist.Hint="HH:MM" Foreground="{DynamicResource VrcText}" CaretBrush="{DynamicResource VrcText}" IsEnabled="{Binding SchedulingEnabled}"/>
-                </StackPanel>
-                <TextBlock Text="{Binding TimeZoneDisplay}" Foreground="{DynamicResource VrcSubtle}" FontSize="12" Margin="0,4,0,0"/>
-            </StackPanel></StackPanel></Border><Button Content="Create instance link" Command="{Binding GenerateInstanceCommand}" Height="36" Margin="0,10,0,0" Style="{StaticResource VrcPrimaryButton}" HorizontalAlignment="Left" MinWidth="200"/><TextBlock Text="{Binding Status}" Foreground="{DynamicResource VrcAccent}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0"/></StackPanel>
-
-        <Border Grid.Row="1" Margin="0,15,0,0" Background="{DynamicResource VrcCanvas}" Padding="10" CornerRadius="6">
-            <StackPanel>
-                <TextBlock Text="Generated Links" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold"/>
-                <ItemsControl ItemsSource="{Binding Plans}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border Background="{DynamicResource VrcSurface}" Padding="8" CornerRadius="12" Margin="0,8,0,0" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding WorldName}" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold"/>
-                                    <TextBlock Text="{Binding WorldId}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
-                                    <TextBlock Text="{Binding Region}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
-                                    <TextBlock Text="{Binding GroupAccess, StringFormat='Access: {0}'}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
-                                    <TextBlock Text="{Binding QueueEnabled, StringFormat='Queue: {0}'}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
-                                    <TextBlock Text="{Binding AgeGateEnabled, StringFormat='Age Gate: {0}'}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
-                                    <TextBlock Text="{Binding ShortName, StringFormat='Short: {0}'}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
-                                    <TextBlock Text="{Binding ScheduledFor, StringFormat='Scheduled (UTC): {0:yyyy-MM-dd HH:mm}'}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
-                                    <TextBlock Text="{Binding TimeZoneId, StringFormat='Time zone: {0}'}" Foreground="{DynamicResource VrcSubtle}" FontSize="12"/>
-                                    <TextBlock Text="{Binding InstanceId}" Foreground="{DynamicResource VrcMuted}" FontSize="12" TextWrapping="Wrap"/>
-                                    <TextBlock Text="{Binding LaunchUrl}" Foreground="{DynamicResource VrcAccent}" FontSize="12" TextWrapping="Wrap"/>
-                                    <WrapPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                        <Button Content="Copy URL" Command="{Binding DataContext.CopyLaunchUrlCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Height="34" Style="{StaticResource VrcSecondaryButton}" Margin="0,0,6,6"/>
-                                        <Button Content="Copy Instance" Command="{Binding DataContext.CopyInstanceIdCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Height="34" Style="{StaticResource VrcSecondaryButton}"/>
-                                        <Button Content="Invite Yourself" Command="{Binding DataContext.InviteSelfCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Height="34" Style="{StaticResource VrcPrimaryButton}"/>
-                                        <Button Content="Launch" Command="{Binding DataContext.LaunchCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Height="34" Style="{StaticResource VrcPrimaryButton}" Margin="6,0,0,6"/>
-                                    </WrapPanel>
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+                <Button Content="Create instance link" Command="{Binding GenerateInstanceCommand}" Style="{StaticResource VrcPrimaryButton}"/>
             </StackPanel>
-        </Border>
-    </Grid>
-    </ScrollViewer>
+            <Border Style="{StaticResource VrcHeaderIcon}">
+                <materialDesign:PackIcon Kind="HomeOutline" Style="{StaticResource VrcHeaderGlyph}"/>
+            </Border>
+            <StackPanel>
+                <TextBlock Text="Instance creator" Style="{StaticResource VrcPageTitle}"/>
+                <TextBlock Text="Choose a world and configure group access." Style="{StaticResource VrcDescription}"/>
+            </StackPanel>
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Status}" TextWrapping="Wrap" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,10" Visibility="{Binding Status, Converter={StaticResource EmptyStringToVisibilityConverter}}" AutomationProperties.LiveSetting="Polite"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="0,0,4,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.55*"/>
+                        <ColumnDefinition Width="14"/>
+                        <ColumnDefinition Width="*" MinWidth="294"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12" >
+                            <StackPanel>
+                                <TextBlock Text="Choose a world" Style="{StaticResource VrcSectionTitle}" Margin="0,2,0,10"/>
+                                <TextBlock Text="World ID" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" />
+                                <DockPanel>
+                                    <Button Content="Load world" Command="{Binding FetchWorldCommand}" Style="{StaticResource VrcSecondaryButton}" DockPanel.Dock="Right" Margin="8,0,0,0" MinWidth="104"/>
+                                    <TextBox Text="{Binding SearchWorldId, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="World ID" />
+                                </DockPanel>
+                                <TextBlock Text="Search by name" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,8,0,4"/>
+                                <DockPanel>
+                                    <Button Content="Search" Command="{Binding SearchWorldsCommand}" Style="{StaticResource VrcSecondaryButton}" DockPanel.Dock="Right" Margin="8,0,0,0" MinWidth="104"/>
+                                    <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="World name" />
+                                </DockPanel>
+                                <ScrollViewer MaxHeight="212" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl ItemsSource="{Binding SearchResults}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{DynamicResource VrcSurfaceRaised}" Padding="8" CornerRadius="7" Margin="0,6,0,0" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
+                                                    <DockPanel>
+                                                        <Button Content="Use world" Command="{Binding DataContext.UseWorldCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Height="34" Style="{StaticResource VrcSecondaryButton}" DockPanel.Dock="Right" Margin="6,0,0,0"/>
+                                                        <Image Width="44" Height="44" Margin="0,0,8,0">
+                                                            <Image.Style>
+                                                                <Style TargetType="Image">
+                                                                    <Style.Triggers>
+                                                                        <Trigger Property="Source" Value="{x:Null}">
+                                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                                        </Trigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Image.Style>
+                                                            <Image.Source>
+                                                                <PriorityBinding>
+                                                                    <Binding Path="ThumbnailImageUrl"/>
+                                                                    <Binding Path="ImageUrl"/>
+                                                                </PriorityBinding>
+                                                            </Image.Source>
+                                                        </Image>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold"/>
+                                                            <TextBlock Text="{Binding Id}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Id}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
+
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12" >
+                            <StackPanel>
+                                <TextBlock Text="Instance details" Style="{StaticResource VrcSectionTitle}" Margin="0,2,0,10"/>
+                                <TextBlock Text="Display name (VRC+)" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" />
+                                <TextBox Text="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Display name" />
+                                <TextBlock Text="Short name (optional, 5 digits)" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,8,0,4"/>
+                                <TextBox Text="{Binding ShortName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Short name" />
+                                <UniformGrid Columns="2">
+                                    <StackPanel Margin="0,0,5,0">
+                                        <TextBlock Text="Region" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,8,0,4"/>
+                                        <ComboBox ItemsSource="{Binding Regions}" SelectedItem="{Binding Region}" AutomationProperties.Name="Region"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="5,0,0,0">
+                                        <TextBlock Text="Group access" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,8,0,4"/>
+                                        <ComboBox ItemsSource="{Binding GroupAccessModes}" SelectedItem="{Binding GroupAccess}" AutomationProperties.Name="Group access"/>
+                                    </StackPanel>
+                                </UniformGrid>
+                                <WrapPanel Margin="0,8,0,0">
+                                    <CheckBox Content="Enable queue" IsChecked="{Binding QueueEnabled}" Foreground="{DynamicResource VrcText}"/>
+                                    <CheckBox Content="Age gate" IsChecked="{Binding AgeGateEnabled}" Foreground="{DynamicResource VrcText}" Margin="15,0,0,0"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12" >
+                            <StackPanel>
+                                <TextBlock Text="Instance summary" Style="{StaticResource VrcSectionTitle}" Margin="0,2,0,10"/>
+                                <TextBlock Text="Selected world" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding WorldName}" Visibility="{Binding WorldName, Converter={StaticResource EmptyStringToVisibilityConverter}}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding WorldId}" Visibility="{Binding WorldId, Converter={StaticResource EmptyStringToVisibilityConverter}}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" FontSize="12"/>
+                                <TextBlock Text="Choose a world to continue." Foreground="{DynamicResource VrcMuted}" Visibility="{Binding WorldId.Length, Converter={StaticResource ZeroToVisibilityConverter}, FallbackValue=Visible}"/>
+                                <TextBlock Text="Access" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,8,0,4"/>
+                                <TextBlock Text="{Binding GroupAccess}" FontWeight="SemiBold"/>
+                                <TextBlock Text="Region" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,8,0,4"/>
+                                <TextBlock Text="{Binding Region}" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12" >
+                            <StackPanel>
+                                <TextBlock Text="Schedule" Style="{StaticResource VrcSectionTitle}" Margin="0,2,0,10"/>
+                                <CheckBox Content="Schedule this instance" IsChecked="{Binding SchedulingEnabled}"/>
+                                <TextBlock Text="Date and time (24-hour)" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,8,0,4"/>
+                                <DockPanel>
+                                    <TextBox Text="{Binding ScheduledTime, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Scheduled time" DockPanel.Dock="Right" Width="76" Margin="8,0,0,0" IsEnabled="{Binding SchedulingEnabled}"/>
+                                    <DatePicker Height="34" Padding="8,4" Style="{StaticResource MaterialDesignOutlinedDatePicker}" SelectedDate="{Binding ScheduledDate}" VerticalAlignment="Center" AutomationProperties.Name="Scheduled date" IsEnabled="{Binding SchedulingEnabled}"/>
+                                </DockPanel>
+                                <TextBlock Text="{Binding TimeZoneDisplay}" TextWrapping="Wrap" Foreground="{DynamicResource VrcSubtle}" FontSize="12" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+                <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12" >
+                    <StackPanel>
+                        <TextBlock Text="Generated links" Style="{StaticResource VrcSectionTitle}" Margin="0,2,0,10"/>
+                        <TextBlock Text="New instance links will appear here." Foreground="{DynamicResource VrcMuted}" Visibility="{Binding Plans.Count, Converter={StaticResource ZeroToVisibilityConverter}}"/>
+                        <ItemsControl ItemsSource="{Binding Plans}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource VrcSurface}" Padding="8" CornerRadius="12" Margin="0,8,0,0" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding WorldName}" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding WorldId}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
+                                            <WrapPanel>
+                                                <TextBlock Margin="0,2,14,2" Text="{Binding Region}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
+                                                <TextBlock Margin="0,2,14,2" Text="{Binding GroupAccess, StringFormat='Access: {0}'}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
+                                                <TextBlock Margin="0,2,14,2" Text="{Binding QueueEnabled, StringFormat='Queue: {0}'}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
+                                                <TextBlock Margin="0,2,14,2" Text="{Binding AgeGateEnabled, StringFormat='Age Gate: {0}'}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
+                                                <TextBlock Margin="0,2,14,2" Text="{Binding ShortName, StringFormat='Short: {0}'}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
+                                                <TextBlock Margin="0,2,14,2" Text="{Binding ScheduledFor, StringFormat='Scheduled (UTC): {0:yyyy-MM-dd HH:mm}'}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
+                                                <TextBlock Margin="0,2,14,2" Text="{Binding TimeZoneId, StringFormat='Time zone: {0}'}" Foreground="{DynamicResource VrcSubtle}" FontSize="12"/>
+                                            </WrapPanel>
+                                            <TextBlock Text="{Binding InstanceId}" Foreground="{DynamicResource VrcMuted}" FontSize="12" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding LaunchUrl}" Foreground="{DynamicResource VrcAccent}" FontSize="12" TextWrapping="Wrap"/>
+                                            <WrapPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                <Button Content="Copy URL" Command="{Binding DataContext.CopyLaunchUrlCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Height="34" VerticalAlignment="Top" Style="{StaticResource VrcSecondaryButton}" Margin="0,0,6,6"/>
+                                                <Button Content="Copy Instance" Command="{Binding DataContext.CopyInstanceIdCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Height="34" VerticalAlignment="Top" Style="{StaticResource VrcSecondaryButton}"/>
+                                                <Button Content="Invite Yourself" Command="{Binding DataContext.InviteSelfCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Height="34" VerticalAlignment="Top" Style="{StaticResource VrcPrimaryButton}"/>
+                                                <Button Content="Launch" Command="{Binding DataContext.LaunchCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Height="34" VerticalAlignment="Top" Style="{StaticResource VrcPrimaryButton}" Margin="6,0,0,6"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
 </UserControl>

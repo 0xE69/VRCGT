@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1] - 2026-12-12
+
+- Redesigned the 17 workspace sections, all five Inviter Hub modes and the sign-in, review, profile and update dialogs. Compact layouts give more space to member lists and keep actions near the relevant fields.
+- Badge Scanner now fits eight full results in the compact preview, displays unknown results separately, and adds matching rows as the scan runs. Selection counts include other filters and reset when cached results load.
+- Corrected overlapping labels, clipped text, dark theme contrast and download progress visibility. Updated the interface review to cover 127 WPF renders.
+- Added a packaged update check from v1.2.0 alongside the earlier supported versions.
+
 ## [1.2.0] - 2026-12-12
 
 - Redesigned every workspace section and dialog with a shared slate/violet visual system, grouped navigation, clear action hierarchy, readable tables, native vector icons and responsive scrolling. Added a community overview, compact Inviter Hub mode navigation, clearer instance/event workflows and persistent settings save actions.

@@ -1,70 +1,45 @@
-<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:d="http://schemas.microsoft.com/expression/blend/2008" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" xmlns:viewmodels="clr-namespace:VRCGroupTools.ViewModels" x:Class="VRCGroupTools.Views.GameLogView" d:DataContext="{d:DesignInstance Type=viewmodels:GameLogViewModel}" mc:Ignorable="d" Background="Transparent" d:DesignHeight="600" d:DesignWidth="800">
+<UserControl Foreground="{DynamicResource VrcText}" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:d="http://schemas.microsoft.com/expression/blend/2008" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" xmlns:viewmodels="clr-namespace:VRCGroupTools.ViewModels" x:Class="VRCGroupTools.Views.GameLogView" d:DataContext="{d:DesignInstance Type=viewmodels:GameLogViewModel}" mc:Ignorable="d" Background="Transparent" d:DesignHeight="600" d:DesignWidth="800">
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Header -->
-        <StackPanel Grid.Row="0" Margin="0,0,0,15">
-            <TextBlock Text="ACTIVITY" Style="{StaticResource VrcEyebrow}"/><TextBlock Text="Game log" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcPageTitle}"/>
-            <TextBlock Text="Follow local VRChat activity and inspect recent player events." Foreground="{DynamicResource VrcSubtle}" FontSize="13" Margin="0,5,0,0" Style="{StaticResource VrcDescription}" TextWrapping="Wrap"/>
-            <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
-            <TextBlock Text="{Binding GroupContext}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" Margin="0,8,0,4"/>
-            <WrapPanel>
-                <Button Content="Open Auto Invite" Margin="0,0,8,4" Command="{Binding DataContext.SelectModeCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}, AncestorLevel=2}}" CommandParameter="InstanceInviter" ToolTip="Review retained encounters in Game History Inviter" AutomationProperties.Name="Review retained encounters in Game History Inviter"/>
-                <Button Content="Check visible profiles" Command="{Binding RefreshProfileDetailsCommand}" Margin="0,0,8,4"/>
-                <Button Content="Check memberships (up to 20)" Command="{Binding CheckVisibleMembershipCommand}" Margin="0,0,8,4"/>
-                <Button Content="Sync members (API)" Command="{Binding SyncMembersCommand}" Margin="0,0,8,4"/>
-                <CheckBox Content="Hide sent / pending / unknown invites" IsChecked="{Binding HidePriorInvites}" Foreground="{DynamicResource VrcText}" Margin="0,0,8,4"/>
-            </WrapPanel>
-            <Expander Header="{Binding ScanSummary}" Foreground="{DynamicResource VrcText}">
-                <DataGrid ItemsSource="{Binding LogFiles}" IsReadOnly="True" AutoGenerateColumns="False" MaxHeight="160" CanUserAddRows="False" EnableRowVirtualization="True">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="Log file" Binding="{Binding Name}" Width="*"/>
-                        <DataGridTextColumn Header="Modified" Binding="{Binding LastWriteTime, StringFormat=g}" Width="Auto"/>
-                        <DataGridTextColumn Header="Bytes" Binding="{Binding SizeBytes, StringFormat=N0}" Width="Auto"/>
-                        <DataGridTemplateColumn Header="Read status" Width="Auto">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <TextBlock>
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="Readable"/>
-                                                <Style.Triggers><DataTrigger Binding="{Binding ReadError}" Value="True">
-                                                    <Setter Property="Text" Value="Unreadable"/>
-                                                </DataTrigger></Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Width="Auto">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Button Content="Open log" ToolTip="Read the full file in Notepad" Command="{Binding DataContext.OpenLogFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="Read the full file in Notepad"/>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                    </DataGrid.Columns>
-                </DataGrid>
-            </Expander>
-            <Expander Header="Local group invitation history (all app areas)" Foreground="{DynamicResource VrcText}">
-                <StackPanel>
-                    <TextBlock Text="Sent blocks duplicates. InFlight may be pending or interrupted; Unknown may have been sent. Check VRChat; neither is retried. Failed = rejected; explicit retry is allowed. Legacy unscoped invite rows cannot be assigned to a group." TextWrapping="Wrap" Foreground="{DynamicResource VrcMuted}"/>
-                    <DataGrid ItemsSource="{Binding InviteHistory}" IsReadOnly="True" AutoGenerateColumns="False" MaxHeight="180" CanUserAddRows="False">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Recipient ID" Binding="{Binding UserId}" Width="*"/>
-                            <DataGridTextColumn Header="State" Binding="{Binding State}" Width="Auto"/>
-                            <DataGridTextColumn Header="Updated (UTC)" Binding="{Binding UpdatedUtc}" Width="Auto"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </StackPanel>
-            </Expander>
-            <Border Background="{DynamicResource VrcDangerSurface}" Padding="10" Margin="0,6,0,0" Visibility="{Binding HasActionTarget, Converter={StaticResource BooleanToVisibilityConverter}}">
+        <DockPanel Margin="0,0,0,14">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                <Button Content="Instance history" Margin="0,0,10,0"
+                        Command="{Binding DataContext.SelectModeCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}, AncestorLevel=2}}"
+                        CommandParameter="InstanceInviter" ToolTip="Open the instance history inviter"/>
+                <Button Content="Rescan logs" Command="{Binding ScanGameLogCommand}" Style="{StaticResource VrcPrimaryButton}"
+                        ToolTip="Read new encounters from every available VRChat output log"/>
+            </StackPanel>
+            <Border Style="{StaticResource VrcHeaderIcon}">
+                <materialDesign:PackIcon Kind="TextBoxOutline" Style="{StaticResource VrcHeaderGlyph}"/>
+            </Border>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Game log" Style="{StaticResource VrcPageTitle}"/>
+                <TextBlock Text="Local encounters may be outdated. Check identities before inviting." Style="{StaticResource VrcDescription}"/>
+            </StackPanel>
+        </DockPanel>
+        <Border Grid.Row="1" Style="{StaticResource VrcCompactCard}" Padding="14,8" Margin="0,0,0,12">
+            <StackPanel>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Sync members" ToolTip="Refresh group members from VRChat" Command="{Binding SyncMembersCommand}" Margin="10,0,0,0"/>
+                    <Label Content="_Name or ID" Target="{Binding ElementName=LogSearch}" Foreground="{DynamicResource VrcMuted}" Margin="0,0,14,0" Padding="0" VerticalAlignment="Center"/>
+                    <TextBox x:Name="LogSearch" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" Padding="10,5"/>
+                </DockPanel>
+                <WrapPanel Margin="0,6,0,0">
+                    <CheckBox Content="Verified 18+ only" IsChecked="{Binding Only18Plus}" Margin="0,0,14,0"/>
+                    <CheckBox Content="Non-members only" IsChecked="{Binding HideAlreadyInGroup}" Margin="0,0,14,0" ToolTip="Uses cached membership. Sync members to build a complete snapshot. Unknown memberships are excluded."/>
+                    <CheckBox Content="Hide sent, pending or unknown invites" IsChecked="{Binding HidePriorInvites}"/>
+                </WrapPanel>
+                <TextBlock Text="{Binding GroupContext}" Style="{StaticResource VrcDescription}" FontSize="12" LineHeight="16" Margin="0,4,0,0"/>
+            </StackPanel>
+        </Border>
+            <Border Background="{DynamicResource VrcDangerSurface}" Padding="10" Grid.Row="2" CornerRadius="9" Margin="0,0,0,10" Visibility="{Binding HasActionTarget, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <StackPanel>
                     <TextBlock Text="User actions — no action is sent by opening this panel" Foreground="{DynamicResource VrcText}"/>
                     <TextBlock Text="{Binding ActionTarget.DisplayName}" Foreground="{DynamicResource VrcText}" FontWeight="Bold"/>
@@ -76,145 +51,174 @@
                     </WrapPanel>
                 </StackPanel>
             </Border>
-        </StackPanel>
 
-        <!-- Search and Filters -->
-        <Border Grid.Row="1" Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="15" Margin="0,0,0,10" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
+        <Border Grid.Row="3" Style="{StaticResource VrcCompactCard}" Padding="4,0">
+            <TabControl Padding="0" BorderThickness="0" Background="Transparent">
+                <TabItem Header="Encounters">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="12,3,4,3">
+                            <Button DockPanel.Dock="Right" Content="Check memberships (up to 20)" Command="{Binding CheckVisibleMembershipCommand}" Style="{StaticResource VrcQuietButton}" Padding="10,4"/>
+                            <Button DockPanel.Dock="Right" Content="Check visible profiles" Command="{Binding RefreshProfileDetailsCommand}" Style="{StaticResource VrcQuietButton}" Padding="10,4"/>
+                            <TextBlock Text="{Binding FilteredUsers.Count, StringFormat='{}{0:N0} shown'}" VerticalAlignment="Center" FontWeight="SemiBold" ToolTip="{Binding TotalUsersFound, StringFormat='{}{0:N0} encounters'}"/>
+                        </DockPanel>
+                        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="0,1,0,0" Padding="12,7">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Invite to group" Command="{Binding InviteToGroupCommand}" Style="{StaticResource VrcPrimaryButton}"/>
+                                <TextBlock Text="{Binding SelectedCount, StringFormat='{}{0:N0} selected'}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <Button Content="Select all" Command="{Binding SelectAllCommand}" Style="{StaticResource VrcQuietButton}"/>
+                                <Button Content="Clear selection" Command="{Binding DeselectAllCommand}" Style="{StaticResource VrcQuietButton}" HorizontalAlignment="Left"/>
+                            </DockPanel>
+                        </Border>
+                        <Grid>
+                            <!-- Loading Indicator -->
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <ProgressBar Style="{StaticResource MaterialDesignCircularProgressBar}" Value="0" IsIndeterminate="True" Width="40" Height="40" Foreground="{DynamicResource VrcAccent}"/>
 
-                <TextBox Grid.Column="0" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="🔍 Search by name or user ID" Foreground="{DynamicResource VrcText}" CaretBrush="{DynamicResource VrcText}" Style="{StaticResource VrcTextBox}" Width="250" Margin="0,0,10,0"/>
+                            </StackPanel>
 
-                <CheckBox Grid.Column="1" Content="18+ Only" IsChecked="{Binding Only18Plus}" Foreground="{DynamicResource VrcText}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <!-- Empty State -->
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsLoading}" Value="False"/>
+                                                    <Condition Binding="{Binding FilteredUsers.Count}" Value="0"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <materialDesign:PackIcon Kind="TextBoxOutline" Foreground="{DynamicResource VrcSubtle}" Width="48" Height="48" Margin="0,0,0,10" HorizontalAlignment="Center"/>
+                                <TextBlock Text="No users found" FontSize="16" Foreground="{DynamicResource VrcSubtle}" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Check the Log files tab or adjust your filters." Foreground="{DynamicResource VrcSubtle}" FontSize="12" HorizontalAlignment="Center" Margin="0,5,0,0"/>
+                            </StackPanel>
 
-                <CheckBox Grid.Column="2" Content="Non-members only (cached)" IsChecked="{Binding HideAlreadyInGroup}" Foreground="{DynamicResource VrcText}" VerticalAlignment="Center" Margin="0,0,10,0" ToolTip="Unknown membership is not a non-member. Sync members once to build a complete snapshot."/>
+                            <!-- Users List -->
+                            <ListBox ItemsSource="{Binding FilteredUsers}" Padding="0" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" Visibility="{Binding IsLoading, Converter={StaticResource InverseBoolToVisConverter}}">
+                                    <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Padding="10,6" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="0,1,0,0">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
-                    <TextBlock Text="📊 " Foreground="{DynamicResource VrcSubtle}" VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding TotalUsersFound, StringFormat='{}{0} encounters'}" Foreground="{DynamicResource VrcSubtle}" VerticalAlignment="Center" Margin="0,0,15,0"/>
-                </StackPanel>
+                                                    <!-- Selection Checkbox -->
+                                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanInvite}" VerticalAlignment="Center" Margin="0,0,10,0"/>
 
-                <Button Grid.Column="4" Content="Rescan logs" Command="{Binding ScanGameLogCommand}" ToolTip="Read new encounters from every available VRChat output log" Style="{StaticResource VrcPrimaryButton}" Background="{DynamicResource VrcAccentFill}" Width="160" Height="36" Foreground="{DynamicResource VrcOnAccent}" AutomationProperties.Name="Read new encounters from every available VRChat output log"/>
-            </Grid>
+                                                    <!-- Avatar -->
+                                                    <Border Grid.Column="1" Width="34" Height="34" CornerRadius="17" Background="{DynamicResource VrcSurfaceRaised}" ClipToBounds="True">
+                                                        <Grid>
+                                                            <materialDesign:PackIcon Kind="AccountOutline" Foreground="{DynamicResource VrcSubtle}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            <Image Source="{Binding User.ProfilePicUrl}" Stretch="UniformToFill">
+                                                                <Image.Clip><EllipseGeometry RadiusX="17" RadiusY="17" Center="17,17"/></Image.Clip>
+                                                            </Image>
+                                                        </Grid>
+                                                    </Border>
+
+                                                    <!-- User Info -->
+                                                    <StackPanel Grid.Column="2" Margin="10,0,10,0" VerticalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="{Binding User.DisplayName}" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold" FontSize="13" Style="{StaticResource VrcQuietButton}" Padding="0" Height="20" MinHeight="20" Command="{Binding DataContext.OpenUserActionsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" ToolTip="{Binding User.Source}" AutomationProperties.Name="Review actions for this user"/>
+
+                                                            <!-- 18+ Badge -->
+                                                            <TextBlock Text="  18+" Foreground="{DynamicResource VrcSuccess}" FontSize="12" VerticalAlignment="Center" Visibility="{Binding User.IsAgeVerified, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+
+                                                            <!-- No User ID Warning -->
+                                                            <materialDesign:PackIcon Kind="AlertOutline" Foreground="{DynamicResource VrcSubtle}" Width="12" Height="12" VerticalAlignment="Center" Visibility="{Binding HasUserId, Converter={StaticResource InverseBoolToVisConverter}}"/>
+                                                        </StackPanel>
+
+                                                        <TextBlock Text="{Binding User.UserId}" FontFamily="Consolas" TextTrimming="CharacterEllipsis" ToolTip="{Binding User.UserId}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
+
+                                                    </StackPanel>
+
+                                                    <StackPanel Grid.Column="3" VerticalAlignment="Center" MinWidth="124" Margin="8,0" ToolTip="{Binding GroupStatus}">
+                                                        <TextBlock Text="{Binding Membership, StringFormat='Group · {0}'}" FontSize="12"/>
+                                                        <TextBlock Text="{Binding InviteState, StringFormat='Invite · {0}'}" FontSize="12" Foreground="{DynamicResource VrcMuted}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="0,0,14,0" VerticalAlignment="Center">
+                                                        <Ellipse Fill="{Binding TrustLevelBrush}" Width="8" Height="8" Margin="0,0,6,0"/>
+                                                        <TextBlock Text="{Binding TrustLevel}" FontSize="12"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="5" VerticalAlignment="Center" MinWidth="96">
+                                                        <TextBlock Text="Last seen" Foreground="{DynamicResource VrcSubtle}" FontSize="12"/>
+                                                        <TextBlock Text="{Binding LastSeenDisplay}" FontSize="12"/>
+                                                    </StackPanel>
+
+                                                    <!-- Quick Invite Button -->
+                                                    <Button Grid.Column="5" ToolTip="Quick invite to group" Style="{StaticResource VrcIconButton}" Foreground="{DynamicResource VrcAccent}" Width="32" Height="32" IsEnabled="{Binding HasUserId}" Command="{Binding DataContext.InviteToGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" Visibility="Collapsed" AutomationProperties.Name="Quick invite to group"><materialDesign:PackIcon Kind="EmailOutline" Foreground="{DynamicResource VrcSubtle}" Width="18" Height="18"/></Button>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </DockPanel>
+                </TabItem>
+                <TabItem Header="Invite history">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Margin="12,8" Style="{StaticResource VrcDescription}" Text="This group shares one history across the app. Sent invites are skipped. Check InFlight and Unknown entries in VRChat before taking further action. Failed invites can be retried manually. Older entries without a group ID remain unassigned."/>
+                        <DataGrid ItemsSource="{Binding InviteHistory}" IsReadOnly="True" AutoGenerateColumns="False" RowHeight="36" CanUserAddRows="False">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Recipient ID" Binding="{Binding UserId}" Width="*"/>
+                                <DataGridTextColumn Header="State" Binding="{Binding State}" Width="Auto"/>
+                                <DataGridTextColumn Header="Updated (UTC)" Binding="{Binding UpdatedUtc}" Width="Auto"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </TabItem>
+                <TabItem Header="Log files">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Margin="12,8" Style="{StaticResource VrcDescription}" Text="{Binding ScanSummary}"/>
+                        <DataGrid ItemsSource="{Binding LogFiles}" IsReadOnly="True" AutoGenerateColumns="False" RowHeight="40" CanUserAddRows="False" EnableRowVirtualization="True">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Log file" Binding="{Binding Name}" Width="*"/>
+                                <DataGridTextColumn Header="Modified" Binding="{Binding LastWriteTime, StringFormat=g}" Width="Auto"/>
+                                <DataGridTextColumn Header="Bytes" Binding="{Binding SizeBytes, StringFormat=N0}" Width="Auto"/>
+                                <DataGridTemplateColumn Header="Read status" Width="Auto">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock>
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="Readable"/>
+                                                        <Style.Triggers><DataTrigger Binding="{Binding ReadError}" Value="True">
+                                                            <Setter Property="Text" Value="Unreadable"/>
+                                                        </DataTrigger></Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Width="Auto">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="Open log" ToolTip="Read the full file in Notepad" Command="{Binding DataContext.OpenLogFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="Read the full file in Notepad"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </TabItem>
+            </TabControl>
         </Border>
-
-        <!-- Users List -->
-        <Border Grid.Row="2" Background="{DynamicResource VrcCanvas}" CornerRadius="8">
-            <Grid>
-                <!-- Loading Indicator -->
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <ProgressBar Style="{StaticResource MaterialDesignCircularProgressBar}" Value="0" IsIndeterminate="True" Width="40" Height="40" Foreground="{DynamicResource VrcAccent}"/>
-
-                </StackPanel>
-
-                <!-- Empty State -->
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <StackPanel.Style>
-                        <Style TargetType="StackPanel">
-                            <Setter Property="Visibility" Value="Collapsed"/>
-                            <Style.Triggers>
-                                <MultiDataTrigger>
-                                    <MultiDataTrigger.Conditions>
-                                        <Condition Binding="{Binding IsLoading}" Value="False"/>
-                                        <Condition Binding="{Binding FilteredUsers.Count}" Value="0"/>
-                                    </MultiDataTrigger.Conditions>
-                                    <Setter Property="Visibility" Value="Visible"/>
-                                </MultiDataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </StackPanel.Style>
-                    <materialDesign:PackIcon Kind="TextBoxOutline" Foreground="{DynamicResource VrcSubtle}" Width="48" Height="48" Margin="0,0,0,10" HorizontalAlignment="Center"/>
-                    <TextBlock Text="No users found" FontSize="16" Foreground="{DynamicResource VrcSubtle}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Check the log files above or adjust your filters." Foreground="{DynamicResource VrcSubtle}" FontSize="12" HorizontalAlignment="Center" Margin="0,5,0,0"/>
-                </StackPanel>
-
-                <!-- Users List -->
-                <ListBox ItemsSource="{Binding FilteredUsers}" Padding="10" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" Visibility="{Binding IsLoading, Converter={StaticResource InverseBoolToVisConverter}}">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="10" Margin="0,0,0,6" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-
-                                        <!-- Selection Checkbox -->
-                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanInvite}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-
-                                        <!-- Avatar -->
-                                        <Border Grid.Column="1" Width="40" Height="40" CornerRadius="20" Background="{DynamicResource VrcCanvas}" ClipToBounds="True">
-                                            <Grid>
-                                                <TextBlock Text="👤" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding User.ProfilePicUrl, Converter={StaticResource EmptyStringToVisibilityConverter}}"/>
-                                                <Image Source="{Binding User.ProfilePicUrl}" Stretch="UniformToFill"/>
-                                            </Grid>
-                                        </Border>
-
-                                        <!-- User Info -->
-                                        <StackPanel Grid.Column="2" Margin="10,0,10,0" VerticalAlignment="Center">
-                                            <StackPanel Orientation="Horizontal">
-                                                <Button Content="{Binding User.DisplayName}" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold" FontSize="14" Style="{StaticResource VrcQuietButton}" Padding="0" Height="Auto" Command="{Binding DataContext.OpenUserActionsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" ToolTip="Open user actions (including group ban); does not ban on click" AutomationProperties.Name="Open user actions (including group ban); does not ban on click"/>
-
-                                                <!-- 18+ Badge -->
-                                                <TextBlock Text=" 🔞" FontSize="12" VerticalAlignment="Center" Visibility="{Binding User.IsAgeVerified, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-
-                                                <!-- No User ID Warning -->
-                                                <materialDesign:PackIcon Kind="AlertOutline" Foreground="{DynamicResource VrcSubtle}" Width="12" Height="12" VerticalAlignment="Center" Visibility="{Binding HasUserId, Converter={StaticResource InverseBoolToVisConverter}}"/>
-                                            </StackPanel>
-
-                                            <TextBlock Text="{Binding User.UserId}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
-                                            <TextBlock Text="{Binding GroupStatus}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
-                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                                <TextBlock Text="Last seen:" Foreground="{DynamicResource VrcSubtle}" FontSize="12"/>
-                                                <TextBlock Text="{Binding LastSeenDisplay}" Foreground="{DynamicResource VrcSubtle}" FontSize="12"/>
-                                            </StackPanel>
-                                        </StackPanel>
-
-                                        <!-- Trust Level Badge -->
-                                        <Border Grid.Column="3" Background="{Binding TrustLevelBrush}" CornerRadius="4" Padding="8,4" VerticalAlignment="Center" Margin="0,0,10,0" Opacity="0.9">
-                                            <TextBlock Text="{Binding TrustLevel}" Foreground="{DynamicResource VrcText}" FontSize="12" FontWeight="Bold"/>
-                                        </Border>
-
-                                        <!-- Quick Invite Button -->
-                                        <Button Grid.Column="5" ToolTip="Quick invite to group" Style="{StaticResource VrcIconButton}" Foreground="{DynamicResource VrcAccent}" Width="32" Height="32" IsEnabled="{Binding HasUserId}" Command="{Binding DataContext.InviteToGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" Visibility="Collapsed" AutomationProperties.Name="Quick invite to group"><materialDesign:PackIcon Kind="EmailOutline" Foreground="{DynamicResource VrcSubtle}" Width="18" Height="18"/></Button>
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                </ListBox>
-            </Grid>
-        </Border>
-
-        <!-- Action Bar -->
-        <Border Grid.Row="3" Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="15" Margin="0,10,0,0" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <!-- Selection Controls -->
-                <Button Grid.Column="0" Content="Select All" Command="{Binding SelectAllCommand}" Style="{StaticResource VrcQuietButton}" Foreground="{DynamicResource VrcAccent}"/>
-                <Button Grid.Column="1" Content="Deselect All" Command="{Binding DeselectAllCommand}" Style="{StaticResource VrcQuietButton}" Foreground="{DynamicResource VrcAccent}"/>
-
-                <!-- Selected Count -->
-                <TextBlock Grid.Column="2" Text="{Binding SelectedCount, StringFormat='{}{0} selected'}" Foreground="{DynamicResource VrcSubtle}" VerticalAlignment="Center" HorizontalAlignment="Center" FontSize="13"/>
-
-                <!-- Invite Button -->
-                <Button Grid.Column="3" Content="Invite to Group" Command="{Binding InviteToGroupCommand}" Style="{StaticResource VrcPrimaryButton}" Background="{DynamicResource VrcSuccessFill}" Height="36" Padding="15,0" Foreground="{DynamicResource VrcOnAccent}"/>
-            </Grid>
-        </Border>
+        <TextBlock Grid.Row="4" Text="{Binding StatusMessage}" Style="{StaticResource VrcDescription}" Margin="0,6,0,0"/>
     </Grid>
 </UserControl>

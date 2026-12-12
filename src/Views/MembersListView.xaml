@@ -1,148 +1,168 @@
-<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" x:Class="VRCGroupTools.Views.MembersListView">
+<UserControl Foreground="{DynamicResource VrcText}" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" x:Class="VRCGroupTools.Views.MembersListView">
+    <UserControl.Resources>
+        <Style x:Key="CellText" TargetType="TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+        </Style>
+        <Style x:Key="IdCell" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="Foreground" Value="{DynamicResource VrcMuted}" />
+        </Style>
+    </UserControl.Resources>
     <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="Auto"/>
-        </Grid.ColumnDefinitions>
-
-        <!-- Main Content -->
-        <Grid Grid.Column="0">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
-
-            <StackPanel Orientation="Vertical" Margin="0,0,0,10">
-                <TextBlock Text="COMMUNITY" Style="{StaticResource VrcEyebrow}"/><TextBlock Text="Members" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcPageTitle}"/>
-                <TextBlock Text="Search your roster, inspect profiles and manage member access." Foreground="{DynamicResource VrcSubtle}" FontSize="12" Style="{StaticResource VrcDescription}" TextWrapping="Wrap"/>
-
-                <WrapPanel Orientation="Horizontal" Margin="0,10,0,0">
-                    <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource VrcPrimaryButton}" Background="{DynamicResource VrcAccentFill}" Height="36" Width="100" Foreground="{DynamicResource VrcOnAccent}"/>
-                    <Button Content="Load Cached" Command="{Binding LoadFromCacheCommand}" Style="{StaticResource VrcSecondaryButton}" Height="36" Width="120" Margin="10,0,0,6"/>
-                    <TextBox Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="🔍 Filter by name or userId" Width="220" Margin="10,0,0,6" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}" CaretBrush="{DynamicResource VrcText}"/>
-                    <Button Content="Lookup UUID" Command="{Binding LookupUuidCommand}" Margin="8,0,0,6" ToolTip="Direct user lookup, independent of loaded/cached member rows. Does not ban on lookup." AutomationProperties.Name="Direct user lookup, independent of loaded/cached member rows. Does not ban on lookup."/>
-                    <ComboBox ItemsSource="{Binding RoleFilters}" SelectedItem="{Binding SelectedRole}" Width="160" Margin="10,0,0,6" Style="{StaticResource VrcComboBox}" Foreground="{DynamicResource VrcText}"/>
-                    <TextBlock Text="{Binding Status}" Foreground="{DynamicResource VrcAccent}" Margin="15,8,0,0" FontSize="13"/>
-                </WrapPanel>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <DockPanel Margin="0,0,0,16">
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="14,0,0,0">
+                <Button Content="Load cached" Command="{Binding LoadFromCacheCommand}" Style="{StaticResource VrcSecondaryButton}" Margin="0,0,8,0" />
+                <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource VrcPrimaryButton}" />
             </StackPanel>
-
-            <!-- Members List -->
-            <Border Grid.Row="1" Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="0" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-                <DataGrid ItemsSource="{Binding FilteredMembers}" AutoGenerateColumns="False" HeadersVisibility="Column" CanUserAddRows="False" CanUserDeleteRows="False" IsReadOnly="True" Background="Transparent" RowBackground="{DynamicResource VrcSurface}" AlternatingRowBackground="{DynamicResource VrcSidebar}" Foreground="{DynamicResource VrcText}" GridLinesVisibility="None" BorderThickness="0">
-                    <DataGrid.Columns>
-                        <!-- Clickable Display Name -->
-                        <DataGridTemplateColumn Header="Display Name" Width="*">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource VrcAccent}" Cursor="Hand" TextDecorations="Underline" VerticalAlignment="Center" Margin="8,0">
-                                        <TextBlock.InputBindings>
-                                            <MouseBinding MouseAction="LeftClick" Command="{Binding DataContext.SelectMemberCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                                        </TextBlock.InputBindings>
-                                    </TextBlock>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="User ID" Binding="{Binding UserId}" Width="2*"/>
-                        <DataGridTextColumn Header="Joined" Binding="{Binding JoinedAt}" Width="*"/>
-                        <DataGridTextColumn Header="Roles" Binding="{Binding RoleSummary}" Width="*"/>
-                    </DataGrid.Columns>
-                </DataGrid>
+            <Border Style="{StaticResource VrcHeaderIcon}">
+                <materialDesign:PackIcon Kind="AccountMultipleOutline" Style="{StaticResource VrcHeaderGlyph}" />
+            </Border>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Members" Style="{StaticResource VrcPageTitle}" />
+                <TextBlock Text="Find members and manage their roles." Style="{StaticResource VrcDescription}" />
+            </StackPanel>
+        </DockPanel>
+        <Border Grid.Row="1" Style="{StaticResource VrcCompactCard}" Padding="14,9" Margin="0,0,0,12">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Left" Text="Name or user ID" Foreground="{DynamicResource VrcMuted}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="Look up ID" Command="{Binding LookupUuidCommand}" Margin="10,0" ToolTip="Direct user lookup, independent of loaded/cached member rows. Does not ban on lookup." AutomationProperties.Name="Direct user lookup, independent of loaded/cached member rows. Does not ban on lookup." />
+                    <TextBlock Text="Role" Foreground="{DynamicResource VrcMuted}" VerticalAlignment="Center" Margin="4,0,8,0" />
+                    <ComboBox ItemsSource="{Binding RoleFilters}" SelectedItem="{Binding SelectedRole}" Width="160" AutomationProperties.Name="Filter by role" MinHeight="34" Height="34" Padding="10,5" />
+                </StackPanel>
+                <TextBox Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Name or user ID" Style="{StaticResource VrcTextBox}" MinHeight="34" Height="34" Padding="10,5" VerticalContentAlignment="Center" />
+            </DockPanel>
+        </Border>
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Style="{StaticResource VrcCompactCard}" Padding="0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="16,5,14,5" MinHeight="34">
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
+                            <TextBlock Text="Select a name to view details" Visibility="{Binding ShowMemberPanel, Converter={StaticResource InverseBoolToVisConverter}}" Foreground="{DynamicResource VrcMuted}" FontSize="12" />
+                        </StackPanel>
+                        <TextBlock Text="Group members" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding FilteredMembers}" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeRows="False" RowHeight="38" ColumnHeaderHeight="34" AlternatingRowBackground="{DynamicResource VrcSurface}">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Display name" Width="1.3*" MinWidth="90" SortMemberPath="DisplayName">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource VrcAccent}" Cursor="Hand" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayName}" FontWeight="SemiBold">
+                                            <TextBlock.InputBindings>
+                                                <MouseBinding MouseAction="LeftClick" Command="{Binding DataContext.SelectMemberCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                            </TextBlock.InputBindings>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="User ID" Binding="{Binding UserId}" Width="2.5*" ElementStyle="{StaticResource IdCell}" />
+                            <DataGridTextColumn Header="Joined" Binding="{Binding JoinedAt}" Width="1.1*" ElementStyle="{StaticResource CellText}" />
+                            <DataGridTextColumn Header="Roles" Binding="{Binding RoleSummary}" Width="*" ElementStyle="{StaticResource CellText}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <Border Grid.Row="2" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="0,1,0,0" Padding="16,6" MinHeight="40">
+                        <TextBlock Text="{Binding Status}" ToolTip="{Binding Status}" Foreground="{DynamicResource VrcMuted}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </Border>
+                </Grid>
+            </Border>
+            <!-- Member Edit Panel -->
+            <Border Grid.Column="1" Width="325" Background="{DynamicResource VrcSurface}" CornerRadius="9" Margin="12,0,0,0" Padding="14,10" Visibility="{Binding ShowMemberPanel, Converter={StaticResource BooleanToVisibilityConverter}}" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <!-- Header with Close Button -->
+                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock Text="Member details" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
+                        <Button Content="✕" HorizontalAlignment="Right" Command="{Binding CloseMemberPanelCommand}" Style="{StaticResource VrcQuietButton}" Foreground="{DynamicResource VrcSubtle}" Width="32" Height="34" Padding="0" ToolTip="Close member details" AutomationProperties.Name="Close member details" />
+                    </Grid>
+                    <!-- Panel Content -->
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <!-- Loading -->
+                            <ProgressBar IsIndeterminate="True" Margin="0,20,0,0" Foreground="{DynamicResource VrcAccent}" Visibility="{Binding IsLoadingMember, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            <!-- Member Info -->
+                            <StackPanel Visibility="{Binding IsLoadingMember, Converter={StaticResource InverseBoolToVisConverter}}">
+                                <!-- Display Name -->
+                                <TextBlock Text="{Binding SelectedMember.DisplayName}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" HorizontalAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" />
+                                <!-- User ID -->
+                                <TextBlock Text="{Binding SelectedMember.UserId}" TextWrapping="Wrap" FontFamily="Consolas" TextAlignment="Center" Foreground="{DynamicResource VrcSubtle}" FontSize="12" HorizontalAlignment="Center" Margin="0,5,0,0" />
+                                <Button Content="View profile" Command="{Binding ViewFullProfileCommand}" Style="{StaticResource VrcPrimaryButton}" Height="34" Margin="0,10,0,0" />
+                                <!-- Joined Date -->
+                                <Border Background="{DynamicResource VrcCanvas}" CornerRadius="6" Padding="10" Margin="0,10,0,0">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                        <TextBlock Text="Joined" Margin="0,0,6,0" Foreground="{DynamicResource VrcSubtle}" FontSize="12" />
+                                        <TextBlock Text="{Binding SelectedMember.JoinedAt}" Foreground="{DynamicResource VrcMuted}" FontSize="12" />
+                                    </StackPanel>
+                                </Border>
+                                <!-- Current Roles -->
+                                <Border Background="{DynamicResource VrcCanvas}" CornerRadius="6" Padding="10" Margin="0,10,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Current roles" Foreground="{DynamicResource VrcSubtle}" FontSize="12" Margin="0,0,0,8" />
+                                        <ItemsControl ItemsSource="{Binding MemberRoles}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{DynamicResource VrcSurfaceRaised}" CornerRadius="12" Padding="8,4" Margin="0,0,0,5" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource VrcMuted}" VerticalAlignment="Center" />
+                                                            <Button Grid.Column="1" Content="✕" AutomationProperties.Name="Remove role" Command="{Binding DataContext.RemoveRoleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource VrcQuietButton}" Foreground="{DynamicResource VrcDanger}" Width="24" Height="34" Padding="0" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="No roles assigned" Foreground="{DynamicResource VrcSubtle}" FontSize="12" Visibility="{Binding MemberRoles.Count, Converter={StaticResource ZeroToVisibilityConverter}}" />
+                                    </StackPanel>
+                                </Border>
+                                <!-- Assign Role -->
+                                <Border Background="{DynamicResource VrcCanvas}" CornerRadius="6" Padding="10" Margin="0,10,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Assign role" Foreground="{DynamicResource VrcSubtle}" FontSize="12" Margin="0,0,0,8" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox ItemsSource="{Binding GroupRoles}" SelectedItem="{Binding SelectedRoleToAssign}" DisplayMemberPath="Name" Style="{StaticResource VrcComboBox}" Foreground="{DynamicResource VrcText}" />
+                                            <Button Grid.Column="1" Content="Add" Padding="10,5" AutomationProperties.Name="Add role" Command="{Binding AssignRoleCommand}" MinWidth="55" Height="36" Margin="8,0,0,0" Style="{StaticResource VrcPrimaryButton}" Background="{DynamicResource VrcSuccessFill}" Foreground="{DynamicResource VrcOnAccent}" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                                <!-- Moderation Actions -->
+                                <Border Background="{DynamicResource VrcCanvas}" CornerRadius="6" Padding="10" Margin="0,10,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Moderation" Foreground="{DynamicResource VrcSubtle}" FontSize="12" Margin="0,0,0,8" />
+                                        <Button Content="Issue warning" Command="{Binding WarnMemberCommand}" Height="36" Margin="0,0,0,8" Style="{StaticResource VrcSecondaryButton}" Foreground="{DynamicResource VrcWarning}" BorderBrush="{DynamicResource VrcWarning}" />
+                                        <Button Content="Kick from group" Command="{Binding KickMemberCommand}" Height="36" Margin="0,0,0,8" Style="{StaticResource VrcSecondaryButton}" Foreground="{DynamicResource VrcWarning}" BorderBrush="{DynamicResource VrcWarning}" />
+                                        <Button Content="Ban from group" Command="{Binding BanMemberCommand}" Height="36" Style="{StaticResource VrcPrimaryButton}" Background="{DynamicResource VrcDangerFill}" Foreground="{DynamicResource VrcOnAccent}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
             </Border>
         </Grid>
-
-        <!-- Member Edit Panel -->
-        <Border Grid.Column="1" Width="350" Background="{DynamicResource VrcSurface}" CornerRadius="12" Margin="20,0,0,0" Padding="15" Visibility="{Binding ShowMemberPanel, Converter={StaticResource BooleanToVisibilityConverter}}" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-
-                <!-- Header with Close Button -->
-                <Grid Grid.Row="0" Margin="0,0,0,10">
-                    <TextBlock Text="Edit Member" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
-                    <Button Content="✕" HorizontalAlignment="Right" Command="{Binding CloseMemberPanelCommand}" Style="{StaticResource VrcQuietButton}" Foreground="{DynamicResource VrcSubtle}" Width="30" Height="34"/>
-                </Grid>
-
-                <!-- Panel Content -->
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
-                        <!-- Loading -->
-                        <ProgressBar IsIndeterminate="True" Margin="0,20,0,0" Foreground="{DynamicResource VrcAccent}" Visibility="{Binding IsLoadingMember, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-
-                        <!-- Member Info -->
-                        <StackPanel Visibility="{Binding IsLoadingMember, Converter={StaticResource InverseBoolToVisConverter}}">
-                            <!-- Display Name -->
-                            <TextBlock Text="{Binding SelectedMember.DisplayName}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource VrcText}" HorizontalAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0"/>
-
-                            <!-- User ID -->
-                            <TextBlock Text="{Binding SelectedMember.UserId}" Foreground="{DynamicResource VrcSubtle}" FontSize="12" HorizontalAlignment="Center" Margin="0,5,0,0"/>
-
-                            <Button Content="View Full Profile" Command="{Binding ViewFullProfileCommand}" Style="{StaticResource VrcSecondaryButton}" Height="34" Margin="0,10,0,0" Foreground="{DynamicResource VrcAccent}" BorderBrush="{DynamicResource VrcAccent}"/>
-
-                            <!-- Joined Date -->
-                            <Border Background="{DynamicResource VrcCanvas}" CornerRadius="8" Padding="12" Margin="0,15,0,0">
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                    <TextBlock Text="Joined:" Foreground="{DynamicResource VrcSubtle}" FontSize="12"/>
-                                    <TextBlock Text="{Binding SelectedMember.JoinedAt}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Current Roles -->
-                            <Border Background="{DynamicResource VrcCanvas}" CornerRadius="8" Padding="12" Margin="0,15,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="Current Roles" Foreground="{DynamicResource VrcSubtle}" FontSize="12" Margin="0,0,0,8"/>
-                                    <ItemsControl ItemsSource="{Binding MemberRoles}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border Background="{DynamicResource VrcSurfaceRaised}" CornerRadius="12" Padding="8,4" Margin="0,0,0,5" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*"/>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                        </Grid.ColumnDefinitions>
-                                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource VrcMuted}" VerticalAlignment="Center"/>
-                                                        <Button Grid.Column="1" Content="✕" Command="{Binding DataContext.RemoveRoleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource VrcQuietButton}" Foreground="{DynamicResource VrcDanger}" Width="24" Height="34" Padding="0"/>
-                                                    </Grid>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <TextBlock Text="No roles assigned" Foreground="{DynamicResource VrcSubtle}" FontSize="12" Visibility="{Binding MemberRoles.Count, Converter={StaticResource ZeroToVisibilityConverter}}"/>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Assign Role -->
-                            <Border Background="{DynamicResource VrcCanvas}" CornerRadius="8" Padding="12" Margin="0,15,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="Assign Role" Foreground="{DynamicResource VrcSubtle}" FontSize="12" Margin="0,0,0,8"/>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <ComboBox ItemsSource="{Binding GroupRoles}" SelectedItem="{Binding SelectedRoleToAssign}" DisplayMemberPath="Name" Style="{StaticResource VrcComboBox}" Foreground="{DynamicResource VrcText}"/>
-                                        <Button Grid.Column="1" Content="+" Command="{Binding AssignRoleCommand}" Width="40" Height="40" Margin="10,0,0,0" Style="{StaticResource VrcPrimaryButton}" Background="{DynamicResource VrcSuccessFill}" Foreground="{DynamicResource VrcOnAccent}"/>
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Moderation Actions -->
-                            <Border Background="{DynamicResource VrcCanvas}" CornerRadius="8" Padding="12" Margin="0,15,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="Moderation Actions" Foreground="{DynamicResource VrcSubtle}" FontSize="12" Margin="0,0,0,8"/>
-
-                                    <Button Content="Issue Warning" Command="{Binding WarnMemberCommand}" Height="36" Margin="0,0,0,8" Style="{StaticResource VrcSecondaryButton}" Foreground="{DynamicResource VrcWarning}" BorderBrush="{DynamicResource VrcWarning}"/>
-
-                                    <Button Content="Kick from Group" Command="{Binding KickMemberCommand}" Height="36" Margin="0,0,0,8" Style="{StaticResource VrcSecondaryButton}" Foreground="{DynamicResource VrcWarning}" BorderBrush="{DynamicResource VrcWarning}"/>
-
-                                    <Button Content="Ban from Group" Command="{Binding BanMemberCommand}" Height="36" Style="{StaticResource VrcPrimaryButton}" Background="{DynamicResource VrcDangerFill}" Foreground="{DynamicResource VrcOnAccent}"/>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-                    </StackPanel>
-                </ScrollViewer>
-            </Grid>
-        </Border>
     </Grid>
 </UserControl>

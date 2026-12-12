@@ -1,4 +1,4 @@
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:d="http://schemas.microsoft.com/expression/blend/2008" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:vm="clr-namespace:VRCGroupTools.ViewModels" xmlns:converters="clr-namespace:VRCGroupTools.Converters" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" x:Class="VRCGroupTools.Views.UserProfileWindow" mc:Ignorable="d" Title="User Profile" Height="450" Width="400" WindowStartupLocation="CenterScreen" ResizeMode="NoResize" Background="{DynamicResource VrcCanvas}">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:d="http://schemas.microsoft.com/expression/blend/2008" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:vm="clr-namespace:VRCGroupTools.ViewModels" xmlns:converters="clr-namespace:VRCGroupTools.Converters" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" x:Class="VRCGroupTools.Views.UserProfileWindow" mc:Ignorable="d" Title="User Profile" SizeToContent="Height" Width="480" WindowStartupLocation="CenterScreen" ResizeMode="NoResize" Background="{DynamicResource VrcCanvas}">
 
     <Window.Resources>
         <converters:BoolToVisibilityConverter x:Key="BoolToVis"/>
@@ -13,7 +13,7 @@
             </StackPanel>
         </Grid>
 
-        <Border Padding="20">
+        <Border Padding="24">
             <StackPanel>
                 <!-- Header: Profile Pic & Name -->
                 <Grid Margin="0,0,0,20">
@@ -22,41 +22,59 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <Border Grid.Column="0" Width="80" Height="80" CornerRadius="40" ClipToBounds="True" BorderBrush="{DynamicResource VrcText}" BorderThickness="2" Margin="0,0,15,0">
-                         <Border.Background>
-                             <ImageBrush ImageSource="{Binding User.ProfilePicUrl}" Stretch="UniformToFill"/>
-                         </Border.Background>
+                    <Border Style="{StaticResource VrcHeaderIcon}" Width="54" Height="54">
+                        <Grid>
+                            <materialDesign:PackIcon Kind="AccountOutline" Style="{StaticResource VrcHeaderGlyph}"/>
+                            <Ellipse><Ellipse.Fill><ImageBrush ImageSource="{Binding User.ProfilePicUrl}" Stretch="UniformToFill"/></Ellipse.Fill></Ellipse>
+                        </Grid>
                     </Border>
 
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="{Binding User.DisplayName}" Foreground="{DynamicResource VrcText}" FontSize="24" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
 
-                        <Border Background="{Binding TrustRankBrush}" Padding="8,2" HorizontalAlignment="Left" CornerRadius="4" Margin="0,5,0,0">
-                            <TextBlock Text="{Binding TrustRank}" Foreground="{DynamicResource VrcText}" FontSize="12" FontWeight="Bold"/>
-                        </Border>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <Ellipse Width="9" Height="9" Fill="{Binding TrustRankBrush}" Margin="0,0,7,0"/>
+                            <TextBlock Text="{Binding TrustRank}" Foreground="{DynamicResource VrcMuted}"/>
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
 
-                <!-- 18+ Status -->
-                <Border Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="10" Margin="0,0,0,10" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Age Verified:" Foreground="{DynamicResource VrcMuted}" Width="100"/>
-                        <TextBlock Text="Yes (18+)" Foreground="{DynamicResource VrcSuccess}" FontWeight="Bold" Visibility="{Binding User.IsAgeVerified, Converter={StaticResource BoolToVis}}"/>
-                         <TextBlock Text="No" Foreground="{DynamicResource VrcText}" Visibility="{Binding User.IsAgeVerified, Converter={StaticResource InverseBoolToVis}}"/>
+                <Border Style="{StaticResource VrcCompactCard}">
+                    <StackPanel>
+                        <TextBlock Text="User ID" Style="{StaticResource VrcFieldLabel}"/>
+                        <TextBlock Text="{Binding UserId}" FontFamily="Consolas" TextWrapping="Wrap"/>
+                        <Separator Margin="0,10" Background="{DynamicResource VrcBorder}"/>
+                        <DockPanel>
+                            <TextBlock Text="Age verification" Foreground="{DynamicResource VrcMuted}"/>
+                            <TextBlock HorizontalAlignment="Right">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="Unknown"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding User.IsAgeVerified}" Value="True">
+                                                <Setter Property="Text" Value="Verified 18+"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource VrcSuccess}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding User.IsAgeVerified}" Value="False">
+                                                <Setter Property="Text" Value="Not verified"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </DockPanel>
+                        <Separator Margin="0,10" Background="{DynamicResource VrcBorder}"/>
+                        <TextBlock Text="Bio" Style="{StaticResource VrcFieldLabel}"/>
+                        <ScrollViewer MaxHeight="158" VerticalScrollBarVisibility="Auto">
+                            <TextBlock Text="{Binding User.Bio}" TextWrapping="Wrap"/>
+                        </ScrollViewer>
                     </StackPanel>
-                </Border>
-
-                <!-- Bio -->
-                <TextBlock Text="Bio" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,5"/>
-                <Border Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="10" Height="100" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-                    <ScrollViewer>
-                        <TextBlock Text="{Binding User.Bio}" Foreground="{DynamicResource VrcText}" TextWrapping="Wrap"/>
-                    </ScrollViewer>
                 </Border>
 
                 <!-- Buttons -->
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-                    <Button Content="Open Web Profile" Command="{Binding OpenWebProfileCommand}" Background="{DynamicResource VrcSurfaceRaised}" Foreground="{DynamicResource VrcText}" Padding="15,8" Margin="0,0,10,0" BorderThickness="0"/>
+                    <Button Content="Open web profile" Command="{Binding OpenWebProfileCommand}" Style="{StaticResource VrcPrimaryButton}"/>
                 </StackPanel>
             </StackPanel>
         </Border>

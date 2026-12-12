@@ -1,5 +1,30 @@
 # VRCGT interface redesign
 
+## Version 1.2.1 design review · 12 December 2026
+
+This patch builds on the 1.2.0 release. The Windows release workflow verifies the installer and portable archive and tests update staging from 1.2.0 before publication.
+
+### Review materials
+
+- Open `installer/Output/targets/index.html` for the 33 first-pass concepts. These illustrate layout, hierarchy and density. The working screens retain the app’s actual capabilities, including the read-only group overview.
+- Open `installer/Output/ui-review/index.html` for 127 WPF renders. Each thumbnail links to a 144 DPI image. The gallery includes all 17 workspace destinations in wide and compact windows, all five invitation modes, light and dark themes, dialog states, an expanded SQLite source, the post editor and ban search.
+- Compare `installer/Output/BadgeScanner-before.png` with `installer/Output/ui-review/BadgeScannerView-compact.png`. At 850 × 660 the results area now fits eight complete rows. The earlier view showed one. The scanner uses a 34-unit row, one strip for totals, an always-visible Group ID label, progress during scans and a footer for selection actions. The overflow menu contains the two actions for all unverified members.
+- Rerun `dotnet run --project tests/UiTests -c Release` from the repository root to regenerate the application gallery. Output is local and excluded from source control. The initial concepts remain separate.
+
+### What changed after inspection
+
+Three reviewers checked community management, operations and settings, and invitations. Corrections included contrast on dark surfaces, active group truncation, missing avatar fallbacks, compact switches, popup and editor spacing, and overly tall log rows. The app frame uses icons in place of sequence numbers. Long forms scroll as needed. A persistent caption keeps input labels clear of entered values.
+
+Scanner rows now append individually as results arrive. The selection count includes selections across filters and resets on cache reload. Kicked members appear in All and have their own total. Unknown results remain separate from unverified members. Test fixtures exercise 9,805 synthetic results, filter changes, selection, cache restoration and running controls.
+
+### Verification scope
+
+The local Release build and all ten offline suites passed across the review runs. The final UI run generated 127 full-size images with no reported render, navigation or binding failures. The gallery references 127 thumbnails and 127 full-size images, all present. The in-app browser blocked local file navigation, so interactive gallery filtering remains unverified.
+
+The updater suite passed 36 checks outside the restricted sandbox after two dummy replacement tests timed out in it. No candidate archive or installer was produced for this iteration. The NuGet vulnerability feed was unavailable during the build. There was no live login, moderation, publishing, invitation or update of the installed application.
+
+Graphify refreshed the local code graph with 5,012 nodes in 262 communities. Its HTML overview aggregates communities at this size. The local VRCGT global index entry was refreshed as well.
+
 ## Objective
 
 Redesign the complete Windows application as a coherent, readable group-management workspace. Preserve existing commands, authentication, shared invite history, moderation confirmations and publication approvals. The requested budget is a quality benchmark; no paid services or purchases are required.
@@ -85,7 +110,7 @@ graphify global add ./graphify-out/graph.json --as VRCGT
 
 Outputs live in the parent `graphify-out` directory: `graph.json`, `graph.html` and `GRAPH_REPORT.md`. The VRCGT entry is registered in the existing local global graph; other projects are retained. Code-only indexing skips prose/image content, and some top-level C# programs expose no symbols to the extractor. Relationships marked inferred are navigation hints, not proof of runtime behavior. This document records the design and test decisions separately from the code graph.
 
-## Release
+## Previous release · 1.2.0
 
 Version 1.2.0 synchronizes App.Version, project/package version, assembly/file versions, installer definition and changelog. The update suite explicitly checks the candidate from versions 1.1.18, 1.1.34 through 1.1.42, including archive, sidecar checksum and embedded executable version. Build/test results and package digests are retained under `installer/Output/1.2.0-verification` and in GitHub Actions.
 

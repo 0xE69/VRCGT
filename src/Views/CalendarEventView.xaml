@@ -1,371 +1,406 @@
 <UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" x:Class="VRCGroupTools.Views.CalendarEventView">
-    <Grid Margin="0,0,10,0">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="2*"/>
-            <ColumnDefinition Width="*"/>
-        </Grid.ColumnDefinitions>
-
-        <!-- Form -->
-        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="0,0,16,0">
-                <TextBlock Text="OPERATIONS" Style="{StaticResource VrcEyebrow}"/><TextBlock Text="Calendar events" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" Margin="0,0,0,4" Style="{StaticResource VrcPageTitle}"/>
-                <TextBlock Text="Prepare event details, review drafts and approve publication." TextWrapping="Wrap" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,20" Style="{StaticResource VrcDescription}"/>
-
-                <Border Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="16" Margin="0,0,0,16" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-                    <StackPanel>
-                        <TextBlock Text="Create Event" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" Margin="0,0,0,12"/>
-
-                        <TextBox Text="{Binding Draft.Name, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Event name" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}"/>
-
-                        <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding Draft.Category, Mode=TwoWay}" materialDesign:HintAssist.Hint="Category" Margin="0,10,0,0" Style="{StaticResource VrcComboBox}" Foreground="{DynamicResource VrcText}"/>
-
-                        <ComboBox ItemsSource="{Binding VisibilityOptions}" SelectedItem="{Binding Draft.Visibility, Mode=TwoWay}" materialDesign:HintAssist.Hint="Visibility (Public/Group)" Margin="0,10,0,0" Style="{StaticResource VrcComboBox}" Foreground="{DynamicResource VrcText}"/>
-
-                        <TextBlock Text="Languages" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,10,0,4"/>
-                        <!-- Selected Languages Tags -->
-                        <ItemsControl ItemsSource="{Binding SelectedLanguages}" Margin="0,0,0,6">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Background="{DynamicResource VrcAccentFill}" CornerRadius="12" Padding="10,4" Margin="0,0,6,6">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding Display}" Foreground="{DynamicResource VrcText}" VerticalAlignment="Center" FontSize="12"/>
-                                            <Button Content="✕" Command="{Binding DataContext.RemoveLanguageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource VrcQuietButton}" Foreground="{DynamicResource VrcText}" Width="20" Height="34" Padding="0" Margin="6,0,0,0" FontSize="12"/>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <!-- Language Search Box -->
-                        <Grid>
-                            <TextBox Text="{Binding LanguageSearchText, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="🔍 Type to search languages (e.g. English, Japanese...)" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}">
-                                <TextBox.InputBindings>
-                                    <KeyBinding Key="Return" Command="{Binding AddFirstLanguageMatchCommand}"/>
-                                </TextBox.InputBindings>
-                            </TextBox>
-                        </Grid>
-                        <!-- Language Suggestions Dropdown -->
-                        <Border Background="{DynamicResource VrcSurfaceRaised}" CornerRadius="12" Margin="0,2,0,0" MaxHeight="150" Visibility="{Binding ShowLanguageSuggestions, Converter={StaticResource BooleanToVisibilityConverter}}" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <ItemsControl ItemsSource="{Binding FilteredLanguages}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Padding="10,6" Cursor="Hand">
-                                                <Border.InputBindings>
-                                                    <MouseBinding MouseAction="LeftClick" Command="{Binding DataContext.AddLanguageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                                                </Border.InputBindings>
-                                                <Border.Style>
-                                                    <Style TargetType="Border">
-                                                        <Setter Property="Background" Value="Transparent"/>
-                                                        <Style.Triggers>
-                                                            <Trigger Property="IsMouseOver" Value="True">
-                                                                <Setter Property="Background" Value="{DynamicResource VrcSurfaceRaised}"/>
-                                                            </Trigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Border.Style>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="{Binding Display}" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold"/>
-                                                    <TextBlock Text="{Binding Code, StringFormat=' ({0})'}" Foreground="{DynamicResource VrcSubtle}" FontSize="12" VerticalAlignment="Center"/>
-                                                </StackPanel>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </Border>
-
-                        <TextBlock Text="Platforms" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,10,0,4"/>
-                        <WrapPanel Orientation="Horizontal">
-                            <CheckBox Content="Windows" IsChecked="{Binding DraftPlatformWindows}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>
-                            <CheckBox Content="Android" IsChecked="{Binding DraftPlatformAndroid}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}" Margin="12,0,0,6"/>
-                            <CheckBox Content="iOS" IsChecked="{Binding DraftPlatformIos}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}" Margin="12,0,0,6"/>
-                        </WrapPanel>
-
-                        <TextBox Text="{Binding DraftTagsText, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Tags (comma separated)" Margin="0,10,0,0" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}"/>
-
-                        <TextBlock Text="Exact event group (must match sidebar before publication)" Foreground="{DynamicResource VrcMuted}" Margin="0,10,0,4"/>
-                        <ComboBox ItemsSource="{Binding ManagedGroupIds}" SelectedItem="{Binding Draft.GroupId, Mode=TwoWay}"/>
-                        <TextBlock Text="Timezone for wall-clock dates/times below (24-hour HH:mm). DST gaps/folds must be corrected." Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" Margin="0,10,0,4"/>
-                        <ComboBox ItemsSource="{Binding AvailableTimeZones}" SelectedItem="{Binding Draft.TimeZoneId, Mode=TwoWay}"/>
-                        <TextBox Text="{Binding Draft.Description, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Description" Margin="0,10,0,0" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}" AcceptsReturn="True" Height="80" TextWrapping="Wrap"/>
-
-                        <Grid Margin="0,10,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Margin="0,0,8,0">
-                                <TextBlock Text="Start Time" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
-                                <DatePicker SelectedDate="{Binding StartDate, Mode=TwoWay}"/>
-                                <TextBox Text="{Binding StartClock, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,0"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                <TextBlock Text="End Time" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
-                                <DatePicker SelectedDate="{Binding EndDate, Mode=TwoWay}"/>
-                                <TextBox Text="{Binding EndClock, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,0"/>
-                            </StackPanel>
-                        </Grid>
-
-                        <CheckBox Content="Send Notification" IsChecked="{Binding Draft.SendNotification}" Foreground="{DynamicResource VrcText}" Margin="0,10,0,0" Style="{StaticResource VrcCheckBox}"/>
-
-                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <TextBox Text="{Binding Draft.ThumbnailPath, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Thumbnail (optional)" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}" Width="260" IsReadOnly="True"/>
-                            <Button Content="Browse" Command="{Binding BrowseEventThumbnailCommand}" Margin="8,0,0,0" Width="80" Style="{StaticResource VrcPrimaryButton}"/>
-                        </StackPanel>
-
-                        <TextBlock Text="Recurrence" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,10,0,4"/>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <CheckBox Content="Enable" IsChecked="{Binding Draft.Recurrence.Enabled}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>
-                            <ComboBox ItemsSource="{Binding RecurrenceTypes}" SelectedItem="{Binding DraftRecurrenceType, Mode=TwoWay}" materialDesign:HintAssist.Hint="Type" Width="160" Margin="8,0,0,0" Style="{StaticResource VrcComboBox}" Foreground="{DynamicResource VrcText}"/>
-                            <DatePicker SelectedDate="{Binding DraftRecurrenceUntil, Mode=TwoWay}" Width="150" Margin="8,0,0,0"/>
-                        </StackPanel>
-
-                        <!-- Weekly options -->
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6" Visibility="{Binding DraftRecurrenceType, Converter={StaticResource StringMatchToVisibility}, ConverterParameter=Weekly}">
-                            <ToggleButton Content="Sun" IsChecked="{Binding RecSun}" Width="44" Margin="0,0,4,0"/>
-                            <ToggleButton Content="Mon" IsChecked="{Binding RecMon}" Width="44" Margin="0,0,4,0"/>
-                            <ToggleButton Content="Tue" IsChecked="{Binding RecTue}" Width="44" Margin="0,0,4,0"/>
-                            <ToggleButton Content="Wed" IsChecked="{Binding RecWed}" Width="44" Margin="0,0,4,0"/>
-                            <ToggleButton Content="Thu" IsChecked="{Binding RecThu}" Width="44" Margin="0,0,4,0"/>
-                            <ToggleButton Content="Fri" IsChecked="{Binding RecFri}" Width="44" Margin="0,0,4,0"/>
-                            <ToggleButton Content="Sat" IsChecked="{Binding RecSat}" Width="44"/>
-                        </StackPanel>
-
-                        <!-- Monthly options -->
-                        <TextBox Text="{Binding DraftMonthDaysText, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Month days (e.g. 1,15,28)" Margin="0,0,0,6" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}" Visibility="{Binding DraftRecurrenceType, Converter={StaticResource StringMatchToVisibility}, ConverterParameter=Monthly}"/>
-
-                        <!-- Specific date options -->
-                        <StackPanel Visibility="{Binding DraftRecurrenceType, Converter={StaticResource StringMatchToVisibility}, ConverterParameter=SpecificDates}">
-                            <StackPanel Orientation="Horizontal">
-                                <DatePicker SelectedDate="{Binding DraftSpecificDate, Mode=TwoWay}" Width="150"/>
-                                <Button Content="Add" Command="{Binding AddSpecificDateCommand}" Width="60" Margin="8,0,0,0" Style="{StaticResource VrcPrimaryButton}"/>
-                            </StackPanel>
-                            <ListBox ItemsSource="{Binding DraftSpecificDates}" Height="80" Background="{DynamicResource VrcSurface}" Foreground="{DynamicResource VrcText}" BorderThickness="0" Margin="0,6,0,0">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Stretch">
-                                            <TextBlock Text="{Binding StringFormat=yyyy-MM-dd}" VerticalAlignment="Center"/>
-                                            <Button Content="Remove" Command="{Binding DataContext.RemoveSpecificDateCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Height="34" Margin="8,0,0,0" Style="{StaticResource VrcQuietButton}"/>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </StackPanel>
-
-                        <Button Content="Preview and approve ONE calendar event" Command="{Binding PublishEventCommand}" Margin="0,10,0,0"/>
-                        <TextBlock Text="Saving remains local only. Preview is a separate create action; approval does not create a news post or Discord message." Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap"/>
-                        <Button Content="Save local event draft" Command="{Binding SaveEventCommand}" Height="40" Margin="0,14,0,0" Background="{DynamicResource VrcAccentFill}" Foreground="{DynamicResource VrcOnAccent}" Style="{StaticResource VrcPrimaryButton}"/>
-                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <Button Content="Sync from VRChat" Command="{Binding SyncFromVrChatCommand}" Height="32" Width="150" Style="{StaticResource VrcPrimaryButton}"/>
-                            <Button Content="Refresh Recurrence" Command="{Binding RefreshCommand}" Height="32" Width="150" Margin="8,0,0,0" Style="{StaticResource VrcQuietButton}"/>
-                        </StackPanel>
-                    </StackPanel>
-                </Border><Expander Header="Scheduled post drafts" Foreground="{DynamicResource VrcText}" Margin="0,0,0,16" IsExpanded="False">
-                    <StackPanel Margin="8">
-                        <TextBlock Text="Checks prepare drafts, never publish. Existing schedules and executed-rule history are retained. Restart starts paused. Missed after-event drafts older than 24h are withheld. DST-ambiguous/invalid dates require correction." TextWrapping="Wrap" Foreground="{DynamicResource VrcMuted}"/>
-                        <WrapPanel Margin="0,8">
-                            <Button Content="New rule" Command="{Binding AddAutomationRuleCommand}" Margin="0,0,8,8"/>
-                            <Button Content="Save rule" Command="{Binding SaveAutomationRuleCommand}" Margin="0,0,8,8"/>
-                            <Button Content="Delete rule" Command="{Binding DeleteAutomationRuleCommand}" Margin="0,0,8,8"/>
-                        </WrapPanel>
-                        <ComboBox ItemsSource="{Binding AutomationRules}" SelectedItem="{Binding SelectedAutomationRule}" DisplayMemberPath="Name"/>
-                        <TextBox Text="{Binding SelectedAutomationRule.Name, UpdateSourceTrigger=PropertyChanged}" ToolTip="Rule name" Margin="0,6"/>
-                        <CheckBox Content="Prepare drafts automatically" IsChecked="{Binding SelectedAutomationRule.Enabled}"/>
-                        <TextBlock Text="Target group" Foreground="{DynamicResource VrcMuted}"/>
-                        <ComboBox ItemsSource="{Binding ManagedGroupIds}" SelectedItem="{Binding SelectedAutomationRule.FilterGroupId}"/>
-                        <ComboBox ItemsSource="{Binding TriggerTypes}" SelectedItem="{Binding SelectedAutomationRule.TriggerType}" Margin="0,6"/>
-                        <TextBlock Text="Offset (HH:mm:ss; before start or after end)" Foreground="{DynamicResource VrcMuted}"/>
-                        <TextBox Text="{Binding SelectedAutomationRule.TimeOffset}"/>
-                        <TextBox Text="{Binding SelectedAutomationRule.PostTitle, UpdateSourceTrigger=PropertyChanged}" ToolTip="Post title; supports {EventName} and {StartTime}" Margin="0,6"/>
-                        <TextBox Text="{Binding SelectedAutomationRule.PostBody, UpdateSourceTrigger=PropertyChanged}" ToolTip="Body; supports {EventName} and {Description}" AcceptsReturn="True" MinHeight="70" TextWrapping="Wrap"/>
-                        <WrapPanel Margin="0,8">
-                            <Button Content="Check due / refresh drafts" Command="{Binding PrepareDuePostsCommand}" Margin="0,0,8,8"/>
-                            <Button Content="Start local checks" Command="{Binding StartDraftChecksCommand}" Margin="0,0,8,8"/>
-                            <Button Content="Pause local checks" Command="{Binding PauseDraftChecksCommand}" Margin="0,0,8,8"/>
-                        </WrapPanel>
-                        <ItemsControl ItemsSource="{Binding PendingPosts}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border BorderBrush="{DynamicResource VrcSubtle}" BorderThickness="1" Padding="8" Margin="0,4">
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding GroupId}" TextWrapping="Wrap"/>
-                                            <TextBlock Text="{Binding DueUtc, StringFormat=Due UTC: {0:O}}"/>
-                                            <TextBlock Text="{Binding Title}" FontWeight="Bold" TextWrapping="Wrap"/>
-                                            <TextBox Text="{Binding Body, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"/>
-                                            <TextBlock Text="{Binding ImageId, StringFormat=Artwork reference: {0}}" TextWrapping="Wrap"/>
-                                            <Button Content="Open draft for review" Command="{Binding DataContext.ReviewScheduledPostCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                                            <TextBlock Text="Local draft; prior publication effects may already exist. Check durable history/status, then review this exact item." TextWrapping="Wrap" Foreground="{DynamicResource VrcMuted}"/>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Expander>
-                <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Foreground="{DynamicResource VrcWarning}" Margin="0,0,0,12"/>
-                <Expander Header="Publication history" Foreground="{DynamicResource VrcText}" Margin="0,0,0,16" IsExpanded="False">
-                    <StackPanel>
-                        <Button Content="Refresh publication history" Command="{Binding RefreshPublicationHistoryCommand}"/>
-                        <ItemsControl ItemsSource="{Binding PublicationHistory}"><ItemsControl.ItemTemplate><DataTemplate>
-                            <Border BorderBrush="{DynamicResource VrcSubtle}" BorderThickness="1" Padding="8" Margin="0,4"><StackPanel>
-                                <TextBlock Text="{Binding EffectKey}" TextWrapping="Wrap"/>
-                                <TextBlock Text="{Binding State}" FontWeight="Bold"/>
-                                <TextBlock Text="{Binding TargetId}" TextWrapping="Wrap"/>
-                                <TextBlock Text="{Binding Digest, StringFormat=Approved digest: {0}}" TextWrapping="Wrap"/>
-                            </StackPanel></Border>
-                        </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-                    </StackPanel>
-                </Expander>
-                <Expander Header="News drafts" Foreground="{DynamicResource VrcText}" Margin="0,0,0,16" IsExpanded="False">
-                    <StackPanel Margin="8">
-                        <Button Content="New draft" Command="{Binding NewNewsDraftCommand}"/>
-                        <TextBlock Text="Title"/>
-                        <TextBox Text="{Binding NewsTitle, UpdateSourceTrigger=PropertyChanged}"/>
-                        <TextBlock Text="Message"/>
-                        <TextBox Text="{Binding NewsBody, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90"/>
-                        <TextBlock Text="Audience"/>
-                        <ComboBox ItemsSource="{Binding NewsAudienceOptions}" SelectedItem="{Binding NewsAudience}"/>
-                        <CheckBox Content="Notify group members" IsChecked="{Binding NewsNotify}"/>
-                        <TextBlock Text="{Binding NewsArtworkReference, StringFormat=Old artwork reference: {0}}" TextWrapping="Wrap"/>
-                        <CheckBox Content="Remove previous artwork if no new image is selected" IsChecked="{Binding OmitReferencedArtwork}"/>
-                        <TextBlock Text="{Binding NewsImagePath, StringFormat=Local PNG: {0}}" TextWrapping="Wrap"/>
-                        <WrapPanel>
-                            <Button Content="Choose image" Command="{Binding BrowseNewsImageCommand}" Margin="0,8,8,8"/>
-                            <Button Content="Remove image" Command="{Binding ClearNewsImageCommand}" Margin="0,8,8,8"/>
-                            <Button Content="Save draft" Command="{Binding SaveNewsDraftCommand}" Margin="0,8,8,8"/>
-                            <Button Content="Review &amp; publish post" Command="{Binding PublishNewsCommand}" Margin="0,8,8,8"/>
-                        </WrapPanel>
-                    </StackPanel>
-                </Expander>
-
-
-                <Border Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="16" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-                    <StackPanel>
-                        <TextBlock Text="Templates" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" Margin="0,0,0,12"/>
-                        <TextBox Text="{Binding TemplateDraft.Name, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Template name" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}"/>
-                        <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding TemplateDraft.Category, Mode=TwoWay}" materialDesign:HintAssist.Hint="Category" Margin="0,10,0,0" Style="{StaticResource VrcComboBox}" Foreground="{DynamicResource VrcText}"/>
-                        <ComboBox ItemsSource="{Binding VisibilityOptions}" SelectedItem="{Binding TemplateDraft.Visibility, Mode=TwoWay}" materialDesign:HintAssist.Hint="Visibility" Margin="0,10,0,0" Style="{StaticResource VrcComboBox}" Foreground="{DynamicResource VrcText}"/>
-                        <TextBlock Text="Languages" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,10,0,4"/>
-                        <!-- Selected Template Languages Tags -->
-                        <ItemsControl ItemsSource="{Binding SelectedTemplateLanguages}" Margin="0,0,0,6">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Background="{DynamicResource VrcAccentFill}" CornerRadius="12" Padding="10,4" Margin="0,0,6,6">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding Display}" Foreground="{DynamicResource VrcText}" VerticalAlignment="Center" FontSize="12"/>
-                                            <Button Content="✕" Command="{Binding DataContext.RemoveTemplateLanguageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource VrcQuietButton}" Foreground="{DynamicResource VrcText}" Width="20" Height="34" Padding="0" Margin="6,0,0,0" FontSize="12"/>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <!-- Template Language Search Box -->
-                        <Grid>
-                            <TextBox Text="{Binding TemplateLanguageSearchText, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="🔍 Type to search languages..." Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}">
-                                <TextBox.InputBindings>
-                                    <KeyBinding Key="Return" Command="{Binding AddFirstTemplateLanguageMatchCommand}"/>
-                                </TextBox.InputBindings>
-                            </TextBox>
-                        </Grid>
-                        <!-- Template Language Suggestions Dropdown -->
-                        <Border Background="{DynamicResource VrcSurfaceRaised}" CornerRadius="12" Margin="0,2,0,0" MaxHeight="150" Visibility="{Binding ShowTemplateLanguageSuggestions, Converter={StaticResource BooleanToVisibilityConverter}}" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <ItemsControl ItemsSource="{Binding FilteredTemplateLanguages}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Padding="10,6" Cursor="Hand">
-                                                <Border.InputBindings>
-                                                    <MouseBinding MouseAction="LeftClick" Command="{Binding DataContext.AddTemplateLanguageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                                                </Border.InputBindings>
-                                                <Border.Style>
-                                                    <Style TargetType="Border">
-                                                        <Setter Property="Background" Value="Transparent"/>
-                                                        <Style.Triggers>
-                                                            <Trigger Property="IsMouseOver" Value="True">
-                                                                <Setter Property="Background" Value="{DynamicResource VrcSurfaceRaised}"/>
-                                                            </Trigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Border.Style>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="{Binding Display}" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold"/>
-                                                    <TextBlock Text="{Binding Code, StringFormat=' ({0})'}" Foreground="{DynamicResource VrcSubtle}" FontSize="12" VerticalAlignment="Center"/>
-                                                </StackPanel>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </Border>
-                        <TextBlock Text="Platforms" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,10,0,4"/>
-                        <WrapPanel Orientation="Horizontal">
-                            <CheckBox Content="Windows" IsChecked="{Binding TemplatePlatformWindows}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>
-                            <CheckBox Content="Android" IsChecked="{Binding TemplatePlatformAndroid}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}" Margin="12,0,0,6"/>
-                            <CheckBox Content="iOS" IsChecked="{Binding TemplatePlatformIos}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}" Margin="12,0,0,6"/>
-                        </WrapPanel>
-                        <TextBox Text="{Binding TemplateTagsText, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Tags (comma separated)" Margin="0,10,0,0" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}"/>
-                        <TextBox Text="{Binding TemplateDraft.Description, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Description" Margin="0,10,0,0" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}" AcceptsReturn="True" Height="60" TextWrapping="Wrap"/>
-                        <TextBox Text="{Binding TemplateDraft.Duration}" materialDesign:HintAssist.Hint="Duration (hh:mm:ss)" Margin="0,10,0,0" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}"/>
-                        <CheckBox Content="Send Notification" IsChecked="{Binding TemplateDraft.SendNotification}" Foreground="{DynamicResource VrcText}" Margin="0,10,0,0" Style="{StaticResource VrcCheckBox}"/>
-                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <TextBox Text="{Binding TemplateDraft.ThumbnailPath, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Thumbnail (optional)" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}" Width="260" IsReadOnly="True"/>
-                            <Button Content="Browse" Command="{Binding BrowseTemplateThumbnailCommand}" Margin="8,0,0,0" Width="80" Style="{StaticResource VrcPrimaryButton}"/>
-                        </StackPanel>
-                        <Button Content="Save Template" Command="{Binding SaveTemplateCommand}" Height="36" Margin="0,12,0,0" Style="{StaticResource VrcPrimaryButton}"/>
-                    </StackPanel>
-                </Border>
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+                <Button Content="Save local draft" Command="{Binding SaveEventCommand}" Style="{StaticResource VrcSecondaryButton}" Margin="0,0,8,0"/>
+                <Button Content="Review event" Command="{Binding PublishEventCommand}" Style="{StaticResource VrcPrimaryButton}"/>
             </StackPanel>
-        </ScrollViewer>
-
-        <!-- Lists -->
-        <StackPanel Grid.Column="1" Margin="10,0,0,0">
-            <TextBlock Text="Upcoming Events" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" Margin="0,0,0,8"/>
-            <ListBox ItemsSource="{Binding Events}" SelectedItem="{Binding SelectedEvent}" Background="{DynamicResource VrcSurface}" Foreground="{DynamicResource VrcText}" BorderThickness="0" Height="320">
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <Border Padding="10" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="0,0,0,1">
+            <Border Style="{StaticResource VrcHeaderIcon}">
+                <materialDesign:PackIcon Kind="CalendarMonthOutline" Style="{StaticResource VrcHeaderGlyph}"/>
+            </Border>
+            <StackPanel>
+                <TextBlock Text="Calendar events" Style="{StaticResource VrcPageTitle}"/>
+                <TextBlock Text="Schedule a group event and review its audience." Style="{StaticResource VrcDescription}"/>
+            </StackPanel>
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding StatusMessage}" TextWrapping="Wrap" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,10" Visibility="{Binding StatusMessage, Converter={StaticResource EmptyStringToVisibilityConverter}}" AutomationProperties.LiveSetting="Polite"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="0,0,4,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.55*"/>
+                        <ColumnDefinition Width="14"/>
+                        <ColumnDefinition Width="*" MinWidth="305"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12" >
                             <StackPanel>
-                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}"/>
-                                <TextBlock Text="{Binding Category}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
-                                <TextBlock Text="{Binding StartTime, StringFormat=yyyy-MM-dd HH:mm}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
-                                <WrapPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                    <Button Content="Open draft" Command="{Binding DataContext.EditEventCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Height="34" FontSize="12" Style="{StaticResource VrcQuietButton}"/>
-                                    <Button Content="Create Again" Command="{Binding DataContext.DuplicateEventCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Height="34" FontSize="12" Style="{StaticResource VrcQuietButton}"/>
-                                    <Button Content="Delete local" Command="{Binding DataContext.DeleteEventCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Height="34" FontSize="12" Foreground="{DynamicResource VrcDanger}" Style="{StaticResource VrcQuietButton}"/>
+                                <TextBlock Text="Event details" Style="{StaticResource VrcSectionTitle}" Margin="0,2,0,10"/>
+                                <TextBlock Text="Event name" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                <TextBox Text="{Binding Draft.Name, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Event name" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}"/>
+                                <UniformGrid Columns="2">
+                                    <StackPanel Margin="0,0,5,0">
+                                        <TextBlock Text="Category" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                        <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding Draft.Category, Mode=TwoWay}" AutomationProperties.Name="Category"  Style="{StaticResource VrcComboBox}" Foreground="{DynamicResource VrcText}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="5,0,0,0">
+                                        <TextBlock Text="Visibility" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                        <ComboBox ItemsSource="{Binding VisibilityOptions}" SelectedItem="{Binding Draft.Visibility, Mode=TwoWay}" AutomationProperties.Name="Visibility"  Style="{StaticResource VrcComboBox}" Foreground="{DynamicResource VrcText}"/>
+                                    </StackPanel>
+                                </UniformGrid>
+                                <TextBlock Text="Event group (must match the sidebar before publishing)" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                <ComboBox ItemsSource="{Binding ManagedGroupIds}" SelectedItem="{Binding Draft.GroupId, Mode=TwoWay}"/>
+                                <TextBlock Text="Description" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                <TextBox Text="{Binding Draft.Description, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Description"  Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}" AcceptsReturn="True" Height="80" TextWrapping="Wrap"/>
+                                <TextBlock Text="Search languages" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,10,0,4"/>
+                                <!-- Selected Languages Tags -->
+                                <ItemsControl ItemsSource="{Binding SelectedLanguages}" Margin="0,0,0,6">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource VrcAccentFill}" CornerRadius="12" Padding="10,4" Margin="0,0,6,6">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Display}" Foreground="{DynamicResource VrcOnAccent}" VerticalAlignment="Center" FontSize="12"/>
+                                                    <Button Content="✕" Command="{Binding DataContext.RemoveLanguageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource VrcQuietButton}" Foreground="{DynamicResource VrcOnAccent}" Width="20" Height="22" MinWidth="20" MinHeight="22" Padding="0" Margin="6,0,0,0" FontSize="12"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <!-- Language Search Box -->
+                                <Grid>
+                                    <TextBox Text="{Binding LanguageSearchText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Search languages" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}">
+                                        <TextBox.InputBindings>
+                                            <KeyBinding Key="Return" Command="{Binding AddFirstLanguageMatchCommand}"/>
+                                        </TextBox.InputBindings>
+                                    </TextBox>
+                                </Grid>
+                                <!-- Language Suggestions Dropdown -->
+                                <Border Background="{DynamicResource VrcSurfaceRaised}" CornerRadius="12" Margin="0,2,0,0" MaxHeight="150" Visibility="{Binding ShowLanguageSuggestions, Converter={StaticResource BooleanToVisibilityConverter}}" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl ItemsSource="{Binding FilteredLanguages}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Padding="10,6" Cursor="Hand">
+                                                        <Border.InputBindings>
+                                                            <MouseBinding MouseAction="LeftClick" Command="{Binding DataContext.AddLanguageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                                        </Border.InputBindings>
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Background" Value="Transparent"/>
+                                                                <Style.Triggers>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter Property="Background" Value="{DynamicResource VrcSurfaceRaised}"/>
+                                                                    </Trigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Display}" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold"/>
+                                                            <TextBlock Text="{Binding Code, StringFormat=' ({0})'}" Foreground="{DynamicResource VrcSubtle}" FontSize="12" VerticalAlignment="Center"/>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Border>
+
+                                <TextBlock Text="Platforms" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,10,0,4"/>
+                                <WrapPanel Orientation="Horizontal">
+                                    <CheckBox Content="Windows" IsChecked="{Binding DraftPlatformWindows}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>
+                                    <CheckBox Content="Android" IsChecked="{Binding DraftPlatformAndroid}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}" Margin="12,0,0,6"/>
+                                    <CheckBox Content="iOS" IsChecked="{Binding DraftPlatformIos}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}" Margin="12,0,0,6"/>
+                                </WrapPanel>
+                                <TextBlock Text="Tags, separated by commas" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                <TextBox Text="{Binding DraftTagsText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tags, separated by commas"  Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}"/>
+                                <TextBlock Text="Thumbnail (optional)" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                <DockPanel>
+                                    <Button Content="Browse" Command="{Binding BrowseEventThumbnailCommand}" Style="{StaticResource VrcSecondaryButton}" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                                    <TextBox Text="{Binding Draft.ThumbnailPath, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Thumbnail" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}"  IsReadOnly="True"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                        <Expander Header="Scheduled post drafts" Foreground="{DynamicResource VrcText}" Margin="0,0,0,16" IsExpanded="False">
+                            <StackPanel Margin="8">
+                                <TextBlock Text="Checks prepare drafts, never publish. Existing schedules and executed-rule history are retained. Restart starts paused. Missed after-event drafts older than 24h are withheld. DST-ambiguous/invalid dates require correction." TextWrapping="Wrap" Foreground="{DynamicResource VrcMuted}"/>
+                                <WrapPanel Margin="0,8">
+                                    <Button Content="New rule" Command="{Binding AddAutomationRuleCommand}" Margin="0,0,8,8"/>
+                                    <Button Content="Save rule" Command="{Binding SaveAutomationRuleCommand}" Margin="0,0,8,8"/>
+                                    <Button Content="Delete rule" Command="{Binding DeleteAutomationRuleCommand}" Margin="0,0,8,8"/>
+                                </WrapPanel>
+                                <ComboBox ItemsSource="{Binding AutomationRules}" SelectedItem="{Binding SelectedAutomationRule}" DisplayMemberPath="Name"/>
+                                <TextBox Text="{Binding SelectedAutomationRule.Name, UpdateSourceTrigger=PropertyChanged}" ToolTip="Rule name" Margin="0,6"/>
+                                <CheckBox Content="Prepare drafts automatically" IsChecked="{Binding SelectedAutomationRule.Enabled}"/>
+                                <TextBlock Text="Target group" Foreground="{DynamicResource VrcMuted}"/>
+                                <ComboBox ItemsSource="{Binding ManagedGroupIds}" SelectedItem="{Binding SelectedAutomationRule.FilterGroupId}"/>
+                                <ComboBox ItemsSource="{Binding TriggerTypes}" SelectedItem="{Binding SelectedAutomationRule.TriggerType}" Margin="0,6"/>
+                                <TextBlock Text="Offset (HH:mm:ss; before start or after end)" Foreground="{DynamicResource VrcMuted}"/>
+                                <TextBox Text="{Binding SelectedAutomationRule.TimeOffset}"/>
+                                <TextBlock Text="Post title" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                <TextBox Text="{Binding SelectedAutomationRule.PostTitle, UpdateSourceTrigger=PropertyChanged}" ToolTip="Post title; supports {EventName} and {StartTime}" Margin="0,6"/>
+                                <TextBlock Text="Post message" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                <TextBox Text="{Binding SelectedAutomationRule.PostBody, UpdateSourceTrigger=PropertyChanged}" ToolTip="Body; supports {EventName} and {Description}" AcceptsReturn="True" MinHeight="70" TextWrapping="Wrap"/>
+                                <WrapPanel Margin="0,8">
+                                    <Button Content="Check due / refresh drafts" Command="{Binding PrepareDuePostsCommand}" Margin="0,0,8,8"/>
+                                    <Button Content="Start local checks" Command="{Binding StartDraftChecksCommand}" Margin="0,0,8,8"/>
+                                    <Button Content="Pause local checks" Command="{Binding PauseDraftChecksCommand}" Margin="0,0,8,8"/>
+                                </WrapPanel>
+                                <ItemsControl ItemsSource="{Binding PendingPosts}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{DynamicResource VrcSubtle}" BorderThickness="1" Padding="8" Margin="0,4">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding GroupId}" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding DueUtc, StringFormat=Due UTC: {0:O}}"/>
+                                                    <TextBlock Text="{Binding Title}" FontWeight="Bold" TextWrapping="Wrap"/>
+                                                    <TextBox Text="{Binding Body, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding ImageId, StringFormat=Artwork reference: {0}}" TextWrapping="Wrap"/>
+                                                    <Button Content="Open draft for review" Command="{Binding DataContext.ReviewScheduledPostCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                                    <TextBlock Text="Local draft; prior publication effects may already exist. Check durable history/status, then review this exact item." TextWrapping="Wrap" Foreground="{DynamicResource VrcMuted}"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Expander>
+                        <Expander Header="Publication history" Foreground="{DynamicResource VrcText}" Margin="0,0,0,16" IsExpanded="False">
+                            <StackPanel>
+                                <Button Content="Refresh publication history" Command="{Binding RefreshPublicationHistoryCommand}"/>
+                                <ItemsControl ItemsSource="{Binding PublicationHistory}"><ItemsControl.ItemTemplate><DataTemplate>
+                                            <Border BorderBrush="{DynamicResource VrcSubtle}" BorderThickness="1" Padding="8" Margin="0,4"><StackPanel>
+                                                    <TextBlock Text="{Binding EffectKey}" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding State}" FontWeight="Bold"/>
+                                                    <TextBlock Text="{Binding TargetId}" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Digest, StringFormat=Approved digest: {0}}" TextWrapping="Wrap"/>
+                                                </StackPanel></Border>
+                                        </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                            </StackPanel>
+                        </Expander>
+                        <Expander Header="News drafts" Foreground="{DynamicResource VrcText}" Margin="0,0,0,16" IsExpanded="False">
+                            <StackPanel Margin="8">
+                                <Button Content="New draft" Command="{Binding NewNewsDraftCommand}"/>
+                                <TextBlock Text="Title"/>
+                                <TextBox Text="{Binding NewsTitle, UpdateSourceTrigger=PropertyChanged}"/>
+                                <TextBlock Text="Message"/>
+                                <TextBox Text="{Binding NewsBody, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90"/>
+                                <TextBlock Text="Audience"/>
+                                <ComboBox ItemsSource="{Binding NewsAudienceOptions}" SelectedItem="{Binding NewsAudience}"/>
+                                <CheckBox Content="Notify group members" IsChecked="{Binding NewsNotify}"/>
+                                <TextBlock Text="{Binding NewsArtworkReference, StringFormat=Old artwork reference: {0}}" TextWrapping="Wrap"/>
+                                <CheckBox Content="Remove previous artwork if no new image is selected" IsChecked="{Binding OmitReferencedArtwork}"/>
+                                <TextBlock Text="{Binding NewsImagePath, StringFormat=Local PNG: {0}}" TextWrapping="Wrap"/>
+                                <WrapPanel>
+                                    <Button Content="Choose image" Command="{Binding BrowseNewsImageCommand}" Margin="0,8,8,8"/>
+                                    <Button Content="Remove image" Command="{Binding ClearNewsImageCommand}" Margin="0,8,8,8"/>
+                                    <Button Content="Save draft" Command="{Binding SaveNewsDraftCommand}" Margin="0,8,8,8"/>
+                                    <Button Content="Review &amp; publish post" Command="{Binding PublishNewsCommand}" Margin="0,8,8,8"/>
                                 </WrapPanel>
                             </StackPanel>
-                        </Border>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-
-            <TextBlock Text="Templates" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" Margin="0,12,0,8"/>
-            <ListBox ItemsSource="{Binding Templates}" SelectedItem="{Binding SelectedTemplate}" Background="{DynamicResource VrcSurface}" Foreground="{DynamicResource VrcText}" BorderThickness="0" Height="200">
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <Border Padding="10" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="0,0,0,1">
+                        </Expander>
+                        <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12" >
                             <StackPanel>
-                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}"/>
-                                <TextBlock Text="{Binding Category}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                    <Button Content="Create" Command="{Binding DataContext.CreateFromTemplateCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Height="34" FontSize="12" Style="{StaticResource VrcQuietButton}"/>
-                                    <Button Content="Delete" Command="{Binding DataContext.DeleteTemplateCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Height="34" FontSize="12" Foreground="{DynamicResource VrcDanger}" Style="{StaticResource VrcQuietButton}"/>
-                                </StackPanel>
+                                <TextBlock Text="Create a template" Style="{StaticResource VrcSectionTitle}" Margin="0,2,0,10"/>
+                                <TextBlock Text="Template name" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                <TextBox Text="{Binding TemplateDraft.Name, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Template name" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}"/>
+                                <UniformGrid Columns="2">
+                                    <StackPanel Margin="0,0,5,0">
+                                        <TextBlock Text="Category" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                        <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding TemplateDraft.Category, Mode=TwoWay}" AutomationProperties.Name="Category"  Style="{StaticResource VrcComboBox}" Foreground="{DynamicResource VrcText}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="5,0,0,0">
+                                        <TextBlock Text="Visibility" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                        <ComboBox ItemsSource="{Binding VisibilityOptions}" SelectedItem="{Binding TemplateDraft.Visibility, Mode=TwoWay}" AutomationProperties.Name="Visibility"  Style="{StaticResource VrcComboBox}" Foreground="{DynamicResource VrcText}"/>
+                                    </StackPanel>
+                                </UniformGrid>
+                                <TextBlock Text="Search languages" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,10,0,4"/>
+                                <!-- Selected Template Languages Tags -->
+                                <ItemsControl ItemsSource="{Binding SelectedTemplateLanguages}" Margin="0,0,0,6">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource VrcAccentFill}" CornerRadius="12" Padding="10,4" Margin="0,0,6,6">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Display}" Foreground="{DynamicResource VrcOnAccent}" VerticalAlignment="Center" FontSize="12"/>
+                                                    <Button Content="✕" Command="{Binding DataContext.RemoveTemplateLanguageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource VrcQuietButton}" Foreground="{DynamicResource VrcOnAccent}" Width="20" Height="22" MinWidth="20" MinHeight="22" Padding="0" Margin="6,0,0,0" FontSize="12"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <!-- Template Language Search Box -->
+                                <Grid>
+                                    <TextBox Text="{Binding TemplateLanguageSearchText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Search languages" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}">
+                                        <TextBox.InputBindings>
+                                            <KeyBinding Key="Return" Command="{Binding AddFirstTemplateLanguageMatchCommand}"/>
+                                        </TextBox.InputBindings>
+                                    </TextBox>
+                                </Grid>
+                                <!-- Template Language Suggestions Dropdown -->
+                                <Border Background="{DynamicResource VrcSurfaceRaised}" CornerRadius="12" Margin="0,2,0,0" MaxHeight="150" Visibility="{Binding ShowTemplateLanguageSuggestions, Converter={StaticResource BooleanToVisibilityConverter}}" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl ItemsSource="{Binding FilteredTemplateLanguages}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Padding="10,6" Cursor="Hand">
+                                                        <Border.InputBindings>
+                                                            <MouseBinding MouseAction="LeftClick" Command="{Binding DataContext.AddTemplateLanguageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                                        </Border.InputBindings>
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Background" Value="Transparent"/>
+                                                                <Style.Triggers>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter Property="Background" Value="{DynamicResource VrcSurfaceRaised}"/>
+                                                                    </Trigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Display}" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold"/>
+                                                            <TextBlock Text="{Binding Code, StringFormat=' ({0})'}" Foreground="{DynamicResource VrcSubtle}" FontSize="12" VerticalAlignment="Center"/>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Border>
+                                <TextBlock Text="Platforms" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,10,0,4"/>
+                                <WrapPanel Orientation="Horizontal">
+                                    <CheckBox Content="Windows" IsChecked="{Binding TemplatePlatformWindows}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>
+                                    <CheckBox Content="Android" IsChecked="{Binding TemplatePlatformAndroid}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}" Margin="12,0,0,6"/>
+                                    <CheckBox Content="iOS" IsChecked="{Binding TemplatePlatformIos}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}" Margin="12,0,0,6"/>
+                                </WrapPanel>
+                                <TextBlock Text="Tags, separated by commas" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                <TextBox Text="{Binding TemplateTagsText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tags, separated by commas"  Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}"/>
+                                <TextBlock Text="Description" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                <TextBox Text="{Binding TemplateDraft.Description, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Description"  Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}" AcceptsReturn="True" Height="60" TextWrapping="Wrap"/>
+                                <TextBlock Text="Duration (hh:mm:ss)" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                <TextBox Text="{Binding TemplateDraft.Duration}" AutomationProperties.Name="Duration (hh:mm:ss)"  Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}"/>
+                                <CheckBox Content="Send Notification" IsChecked="{Binding TemplateDraft.SendNotification}" Foreground="{DynamicResource VrcText}" Margin="0,10,0,0" Style="{StaticResource VrcCheckBox}"/>
+                                <TextBlock Text="Thumbnail (optional)" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                <DockPanel>
+                                    <Button Content="Browse" Command="{Binding BrowseTemplateThumbnailCommand}" Style="{StaticResource VrcSecondaryButton}" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                                    <TextBox Text="{Binding TemplateDraft.ThumbnailPath, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Thumbnail" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}"  IsReadOnly="True"/>
+                                </DockPanel>
+                                <Button Content="Save Template" Command="{Binding SaveTemplateCommand}" Height="36" Margin="0,12,0,0" Style="{StaticResource VrcPrimaryButton}"/>
                             </StackPanel>
                         </Border>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-        </StackPanel>
-    </Grid>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12" >
+                            <StackPanel>
+                                <TextBlock Text="Schedule" Style="{StaticResource VrcSectionTitle}" Margin="0,2,0,10"/>
+                                <TextBlock Text="Starts" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                <DockPanel>
+                                    <TextBox Text="{Binding StartClock, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Start time" Width="84" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                                    <DatePicker Height="34" Padding="8,4" Style="{StaticResource MaterialDesignOutlinedDatePicker}" SelectedDate="{Binding StartDate, Mode=TwoWay}" VerticalAlignment="Center" AutomationProperties.Name="Start date"/>
+                                </DockPanel>
+                                <TextBlock Text="Ends" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                <DockPanel>
+                                    <TextBox Text="{Binding EndClock, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="End time" Width="84" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                                    <DatePicker Height="34" Padding="8,4" Style="{StaticResource MaterialDesignOutlinedDatePicker}" SelectedDate="{Binding EndDate, Mode=TwoWay}" VerticalAlignment="Center" AutomationProperties.Name="End date"/>
+                                </DockPanel>
+                                <TextBlock Text="Time zone" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                <ComboBox ItemsSource="{Binding AvailableTimeZones}" SelectedItem="{Binding Draft.TimeZoneId, Mode=TwoWay}"/>
+                                <TextBlock Text="Use 24-hour local times. Adjust skipped or repeated hours during daylight saving changes." Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,6,0,4"/>
+                                <CheckBox Content="Notify members" IsChecked="{Binding Draft.SendNotification}" Foreground="{DynamicResource VrcText}" Margin="0,10,0,0" Style="{StaticResource VrcCheckBox}"/>
+                                <TextBlock Text="Review and approve one event before publishing. Saving a draft is local only. No news or Discord message is sent." Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,8,0,4"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12" >
+                            <StackPanel>
+                                <TextBlock Text="Recurrence" Style="{StaticResource VrcSectionTitle}" Margin="0,2,0,10"/>
+                                <CheckBox Content="Repeat this event" IsChecked="{Binding Draft.Recurrence.Enabled}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>
+                                <TextBlock Text="Frequency" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                <ComboBox ItemsSource="{Binding RecurrenceTypes}" SelectedItem="{Binding DraftRecurrenceType, Mode=TwoWay}"   Style="{StaticResource VrcComboBox}" Foreground="{DynamicResource VrcText}"/>
+                                <TextBlock Text="Repeat until" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,9,0,4"/>
+                                <DatePicker Height="34" Padding="8,4" Style="{StaticResource MaterialDesignOutlinedDatePicker}" SelectedDate="{Binding DraftRecurrenceUntil, Mode=TwoWay}" Margin="0,0,0,6"/>
+                                <!-- Weekly options -->
+                                <WrapPanel Margin="0,0,0,6" Visibility="{Binding DraftRecurrenceType, Converter={StaticResource StringMatchToVisibility}, ConverterParameter=Weekly}">
+                                    <ToggleButton Content="Sun" IsChecked="{Binding RecSun}" Width="46" Padding="4" Margin="0,0,4,0"/>
+                                    <ToggleButton Content="Mon" IsChecked="{Binding RecMon}" Width="46" Padding="4" Margin="0,0,4,0"/>
+                                    <ToggleButton Content="Tue" IsChecked="{Binding RecTue}" Width="46" Padding="4" Margin="0,0,4,0"/>
+                                    <ToggleButton Content="Wed" IsChecked="{Binding RecWed}" Width="46" Padding="4" Margin="0,0,4,0"/>
+                                    <ToggleButton Content="Thu" IsChecked="{Binding RecThu}" Width="46" Padding="4" Margin="0,0,4,0"/>
+                                    <ToggleButton Content="Fri" IsChecked="{Binding RecFri}" Width="46" Padding="4" Margin="0,0,4,0"/>
+                                    <ToggleButton Content="Sat" IsChecked="{Binding RecSat}" Width="46" Padding="4"/>
+                                </WrapPanel>
+
+                                <TextBlock Text="Days of month, e.g. 1,15,28" Style="{StaticResource VrcFieldLabel}" Visibility="{Binding DraftRecurrenceType, Converter={StaticResource StringMatchToVisibility}, ConverterParameter=Monthly}"/>
+                                <TextBox Text="{Binding DraftMonthDaysText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Days of month" ToolTip="Days of month, e.g. 1,15,28" Margin="0,0,0,6" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}" Visibility="{Binding DraftRecurrenceType, Converter={StaticResource StringMatchToVisibility}, ConverterParameter=Monthly}"/>
+
+                                <!-- Specific date options -->
+                                <StackPanel Visibility="{Binding DraftRecurrenceType, Converter={StaticResource StringMatchToVisibility}, ConverterParameter=SpecificDates}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <DatePicker Height="34" Padding="8,4" Style="{StaticResource MaterialDesignOutlinedDatePicker}" SelectedDate="{Binding DraftSpecificDate, Mode=TwoWay}" Width="150"/>
+                                        <Button Content="Add" Command="{Binding AddSpecificDateCommand}" Width="60" Margin="8,0,0,0" Style="{StaticResource VrcPrimaryButton}"/>
+                                    </StackPanel>
+                                    <ListBox ItemsSource="{Binding DraftSpecificDates}" Height="80" Background="{DynamicResource VrcSurface}" Foreground="{DynamicResource VrcText}" BorderThickness="0" Margin="0,6,0,0">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Stretch">
+                                                    <TextBlock Text="{Binding StringFormat=yyyy-MM-dd}" VerticalAlignment="Center"/>
+                                                    <Button Content="Remove" Command="{Binding DataContext.RemoveSpecificDateCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Height="34" Margin="8,0,0,0" Style="{StaticResource VrcQuietButton}"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </StackPanel>
+
+                                <Button Content="Refresh recurrence" Command="{Binding RefreshCommand}" Style="{StaticResource VrcQuietButton}"/>
+                            </StackPanel>
+                        </Border>
+                        <Button Content="Sync from VRChat" Command="{Binding SyncFromVrChatCommand}" Style="{StaticResource VrcSecondaryButton}" Margin="0,0,0,12"/>
+                        <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12" >
+                            <StackPanel>
+                                <TextBlock Text="Upcoming events" Style="{StaticResource VrcSectionTitle}" Margin="0,2,0,10"/>
+                                <TextBlock Text="No upcoming events yet." Foreground="{DynamicResource VrcMuted}" Visibility="{Binding Events.Count, Converter={StaticResource ZeroToVisibilityConverter}}"/>
+                                <ListBox ItemsSource="{Binding Events}" SelectedItem="{Binding SelectedEvent}" Background="{DynamicResource VrcSurface}" Foreground="{DynamicResource VrcText}" BorderThickness="0" MaxHeight="250" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Padding="10" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="0,0,0,1">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}"/>
+                                                    <TextBlock Text="{Binding Category}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
+                                                    <TextBlock Text="{Binding StartTime, StringFormat=yyyy-MM-dd HH:mm}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
+                                                    <WrapPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                        <Button Content="Open draft" Command="{Binding DataContext.EditEventCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Height="32" MinHeight="32" Padding="8,4" FontSize="12" Style="{StaticResource VrcQuietButton}"/>
+                                                        <Button Content="Create again" Command="{Binding DataContext.DuplicateEventCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Height="32" MinHeight="32" Padding="8,4" FontSize="12" Style="{StaticResource VrcQuietButton}"/>
+                                                        <Button Content="Delete local" Command="{Binding DataContext.DeleteEventCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Height="32" MinHeight="32" Padding="8,4" FontSize="12" Foreground="{DynamicResource VrcDanger}" Style="{StaticResource VrcQuietButton}"/>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12" >
+                            <StackPanel>
+                                <TextBlock Text="Templates" Style="{StaticResource VrcSectionTitle}" Margin="0,2,0,10"/>
+                                <TextBlock Text="No templates yet." Foreground="{DynamicResource VrcMuted}" Visibility="{Binding Templates.Count, Converter={StaticResource ZeroToVisibilityConverter}}"/>
+                                <ListBox ItemsSource="{Binding Templates}" SelectedItem="{Binding SelectedTemplate}" Background="{DynamicResource VrcSurface}" Foreground="{DynamicResource VrcText}" BorderThickness="0" MaxHeight="250" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Padding="10" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="0,0,0,1">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}"/>
+                                                    <TextBlock Text="{Binding Category}" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                        <Button Content="Create" Command="{Binding DataContext.CreateFromTemplateCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Height="32" MinHeight="32" Padding="8,4" FontSize="12" Style="{StaticResource VrcQuietButton}"/>
+                                                        <Button Content="Delete" Command="{Binding DataContext.DeleteTemplateCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Height="32" MinHeight="32" Padding="8,4" FontSize="12" Foreground="{DynamicResource VrcDanger}" Style="{StaticResource VrcQuietButton}"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
 </UserControl>

@@ -41,6 +41,12 @@ internal static class Program
                 var modelName = type.Name switch { "MembersListView" => "MembersListViewModel", "ModerationDialogView" => "ModerationDialogViewModel", _ => type.Name + "Model" };
                 var modelType = assembly.GetType("VRCGroupTools.ViewModels." + modelName);
                 if (modelType != null) view.DataContext = services.GetService(modelType);
+                if (view is BadgeScannerView)
+                {
+                    var empty = new Border { Padding = new Thickness(22), Background = (Brush)app.FindResource("VrcCanvas"), Child = view };
+                    Render(empty, 850, 660, Path.Combine(output, "BadgeScanner-empty.png"));
+                    empty.Child = null;
+                }
                 FixtureData.Populate(view.DataContext);
                 foreach (var (width, height, label) in new[] { (1160, 810, "wide"), (850, 660, "compact"), (1160, 810, "light") })
                 {
@@ -48,6 +54,21 @@ internal static class Program
                     var host = new UserControl { DataContext = main.InviterHubVM, Content = view };
                     var frame = new Border { Padding = new Thickness(22), Background = (Brush)app.FindResource("VrcCanvas"), Child = host };
                     Render(frame, width, height, Path.Combine(output, type.Name + "-" + label + ".png"));
+                    if (view is BadgeScannerView scanner && label == "compact") VerifyScanner(scanner, frame, output);
+                    if (label == "compact" && view.DataContext is GroupPostsViewModel posts)
+                    {
+                        posts.ShowCreatePanel = true;
+                        Render(frame, width, height, Path.Combine(output, "GroupPosts-editor-compact.png"));
+                        posts.ShowCreatePanel = false;
+                    }
+                    if (label == "compact" && view is BansListView)
+                    {
+                        var tabs = Descendants(view).OfType<TabControl>().First();
+                        var previous = tabs.SelectedIndex;
+                        tabs.SelectedIndex = 1;
+                        Render(frame, width, height, Path.Combine(output, "BansList-search-compact.png"));
+                        tabs.SelectedIndex = previous;
+                    }
                     results.Add(new { view = type.Name, size = label, bindingErrors = errors.Messages.Distinct().ToArray() });
                     if (errors.Messages.Count > 0) { failed++; Console.WriteLine("FAIL bindings " + type.Name + ": " + string.Join("\n", errors.Messages)); }
                     frame.Child = null; host.Content = null;
@@ -74,6 +95,7 @@ internal static class Program
             {
                 errors.Messages.Clear(); main.SelectModuleCommand.Execute(module); Pump();
                 Render(panel, 1480, 920, Path.Combine(output, "Workspace-" + module + ".png"));
+                Render(panel, 1100, 740, Path.Combine(output, "Compact-" + module + ".png"));
                 if (main.CurrentModule != module || errors.Messages.Count > 0) throw new Exception("Navigation/binding failure: " + module + " " + string.Join("\n", errors.Messages));
             }
             main.CurrentModule = "InviterHub";
@@ -86,6 +108,12 @@ internal static class Program
             var bulkView = Descendants(panel).OfType<BulkInviterView>().Single();
             Descendants(bulkView).OfType<Expander>().Single().IsExpanded = true;
             Descendants(bulkView).OfType<TabControl>().Single().SelectedIndex = 1;
+            // Let the expander animate to its full height before measuring or bringing items into view.
+            var expansion = new DispatcherFrame();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            timer.Tick += (_, _) => { timer.Stop(); expansion.Continue = false; };
+            timer.Start();
+            Dispatcher.PushFrame(expansion);
             Render(panel, 1100, 740, Path.Combine(output, "Hub-SQLite-expanded-compact.png"));
             var start = Descendants(bulkView).OfType<Button>().Single(b => b.Command == main.InviterHubVM!.BulkInviterVM!.StartSqliteCommand);
             start.BringIntoView(); Pump();
@@ -104,7 +132,7 @@ internal static class Program
             ("LoginWindow", () => new LoginWindow(false)),
             ("LoginWindow-email", () => { var window = new LoginWindow(false); var vm = (LoginViewModel)window.DataContext; vm.AvailableAuthTypes = ["emailotp", "totp", "otp"]; vm.SelectedAuthType = "emailotp"; vm.ShowTwoFactor = true; return window; }),
             ("BulkAccountLoginWindow", () => new BulkAccountLoginWindow((IVRChatApiService)services.GetService(typeof(IVRChatApiService))!)),
-            ("UpdatePromptWindow", () => new UpdatePromptWindow { CurrentVersion = "1.1.42", LatestVersion = "1.2.0" }),
+            ("UpdatePromptWindow", () => new UpdatePromptWindow { CurrentVersion = "1.2.0", LatestVersion = App.Version }),
             ("UpdateProgressWindow", () => { var window = new UpdateProgressWindow(new CancellationTokenSource()); window.Report(new UpdateProgress("Downloading update", 40 * 1048576L, 70 * 1048576L)); return window; }),
             ("UserProfileWindow", () => new UserProfileWindow(new UserProfileViewModel(new UserDetails { UserId = "usr_22222222-2222-2222-2222-000000000001", DisplayName = "Morgan", Bio = "World explorer. Community host. Always up for an adventure.", IsAgeVerified = true }))),
             ("PublicationApprovalWindow", () => new PublicationApprovalWindow("Account: Alex\nGroup: Aurora Collective\nAction: Publish one group post\nAudience: Group members\nNotification: Off\n\nFriday world discovery\nJoin us for a community meetup and discover a new favorite world together.")),
@@ -134,10 +162,51 @@ internal static class Program
         }
         File.WriteAllText(Path.Combine(output, "review.json"), JsonSerializer.Serialize(results, new JsonSerializerOptions { WriteIndented = true }));
         var files = RenderedPaths.Select(Path.GetFileName).Order().ToArray();
-        File.WriteAllText(Path.Combine(output, "index.html"), "<!doctype html><meta charset='utf-8'><title>VRCGT interface review</title><style>body{background:#10141e;color:#f1f5fc;font:14px Segoe UI;margin:32px}section{margin-bottom:36px}img{max-width:100%;border:1px solid #344157;border-radius:12px}h1{font-size:30px}a{color:#b6aeff}</style><h1>VRCGT · Interface review</h1><p>Actual WPF renders with isolated synthetic data. No live requests.</p>" + string.Join("", files.Select(f => $"<section><h2>{f}</h2><a href='{f}'><img loading='lazy' src='{f}'></a></section>")));
+        WriteGallery(output, files);
         Console.WriteLine($"Render pass: {files.Length} images; {failed} construction/render failures. Output: {output}");
         app.Shutdown(); Dispatcher.CurrentDispatcher.InvokeShutdown(); return failed == 0 ? 0 : 1;
     }
+    private static void WriteGallery(string output, string?[] files)
+    {
+        var html = new System.Text.StringBuilder("""
+            <!doctype html><html lang="en"><meta charset="utf-8"><title>VRCGT · Interface review</title>
+            <style>
+            *{box-sizing:border-box}body{background:#10141e;color:#f1f5fc;font:14px 'Segoe UI',sans-serif;margin:0}
+            header{padding:22px 4vw}h1{font-size:26px;margin:0 0 6px}p{color:#b5c1d5;margin:0}
+            nav{background:#141925;padding:14px 4vw;position:sticky;top:0;display:flex;flex-wrap:wrap;gap:8px;border-block:1px solid #344157}
+            input,button{font:inherit;color:inherit;background:#232d3e;border:1px solid #344157;border-radius:7px;padding:7px 13px}
+            button{cursor:pointer}button[aria-pressed=true]{background:#6658d9;color:white}
+            main{padding:20px 4vw;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,580px),1fr));gap:26px}
+            section{min-width:0}img{display:block;max-width:100%;border:1px solid #344157;border-radius:10px}
+            img:hover{border-color:#b4adff}h2{font-size:14px;font-weight:500;color:#b5c1d5;margin:0 0 10px}
+            </style>
+            <header><h1>VRCGT · Interface review</h1><p>Native WPF renders with synthetic data. Open any screen at full resolution.</p></header>
+            <nav><input type="search" placeholder="Find a page" aria-label="Find a page"><button aria-pressed="true">All</button>
+            <button>Workspace</button><button>Compact</button><button>Light</button><button>Inviter hub</button><button>Dialogs</button></nav>
+            <main>
+            """);
+        foreach (var file in files.OfType<string>())
+        {
+            string name = Path.GetFileNameWithoutExtension(file);
+            string category = name.StartsWith("Hub-") ? "Inviter hub" : name.EndsWith("-light") ? "Light" :
+                name.StartsWith("Compact-") || name.EndsWith("-compact") ? "Compact" :
+                name.Contains("Window") && !name.StartsWith("MainWindow") || name is "HistoryInviteConfirmation" or "ModerationDialogView" ? "Dialogs" : "Workspace";
+            html.Append($"<section data-kind='{category}'><h2>{name.Replace("-", " · ")}</h2><a href='{file}'><img loading='lazy' alt='{name}' src='thumb/{file}'></a></section>");
+        }
+        html.Append("""
+            </main><script>
+            const search=document.querySelector('input'), buttons=[...document.querySelectorAll('button')];
+            function show(){const filter=buttons.find(b=>b.getAttribute('aria-pressed')==='true').textContent;
+              for(const page of document.querySelectorAll('section'))
+                page.hidden=(filter!=='All'&&page.dataset.kind!==filter)||!page.textContent.toLowerCase().includes(search.value.toLowerCase());
+              window.scrollTo(0,0)}
+            for(const b of buttons)b.onclick=()=>{for(const el of buttons)el.setAttribute('aria-pressed',el===b);show()};
+            search.oninput=show;
+            </script></html>
+            """);
+        File.WriteAllText(Path.Combine(output, "index.html"), html.ToString());
+    }
+
     public static void Pump()
     {
         var frame = new DispatcherFrame(); Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => frame.Continue = false)); Dispatcher.PushFrame(frame);
@@ -166,9 +235,23 @@ internal static class Program
         // 144 DPI verifies vector output and produces reviewable high-resolution images.
         var bindingFailures = new List<string>(); VerifyBindings(view, bindingFailures);
         if (bindingFailures.Count > 0) throw new Exception(string.Join("; ", bindingFailures.Distinct()));
+        if (Application.Current.FindResource("VrcCanvas") is SolidColorBrush canvas && canvas.Color.R < 100)
+        {
+            var darkText = Descendants(view).OfType<TextBlock>().Where(t => t.Visibility == Visibility.Visible &&
+                t.ActualWidth > 0 && t.ActualHeight > 0 && !string.IsNullOrWhiteSpace(t.Text) &&
+                t.Foreground is SolidColorBrush brush && brush.Color == Colors.Black).Select(t => t.Text).Distinct().Take(4).ToArray();
+            if (darkText.Length > 0) Console.WriteLine($"REVIEW foreground {Path.GetFileName(path)} {string.Join(", ", darkText)}");
+        }
         var bitmap = new RenderTargetBitmap(width * 3 / 2, height * 3 / 2, 144, 144, PixelFormats.Pbgra32); bitmap.Render(view);
         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap)); using var stream = File.Create(path); encoder.Save(stream);
         RenderedPaths.Add(path);
+        var thumbnails = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(path)!, "thumb"));
+        var preview = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        preview.Render(view);
+        var small = new PngBitmapEncoder();
+        small.Frames.Add(BitmapFrame.Create(preview));
+        using var file = File.Create(Path.Combine(thumbnails.FullName, Path.GetFileName(path)));
+        small.Save(file);
     }
     private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
     {
@@ -178,6 +261,61 @@ internal static class Program
             foreach (var nested in Descendants(child)) yield return nested;
         }
     }
+    private static void VerifyScanner(BadgeScannerView scanner, FrameworkElement frame, string output)
+    {
+        var model = (BadgeScannerViewModel)scanner.DataContext;
+        var grid = Descendants(scanner).OfType<DataGrid>().Single();
+        var rows = (int)((grid.ActualHeight - grid.ColumnHeaderHeight) / grid.RowHeight);
+        if (rows < 8 || grid.Columns.Sum(c => c.ActualWidth) > grid.ActualWidth ||
+            Descendants(grid).OfType<DataGridRow>().Count() > 50)
+            throw new Exception($"Scanner compact layout or virtualization failed ({rows} rows)");
+        if (model.SelectedCount != 0 || model.ScannedMembers != 9805 ||
+            model.UnknownCount != 891 || model.KickedCount != 1)
+            throw new Exception("Scanner cache restored stale selections or inconsistent counts");
+        void Filter(string name)
+        {
+            var tab = Descendants(scanner).OfType<RadioButton>().Single(b => Equals(b.Content, name));
+            tab.SetCurrentValue(RadioButton.IsCheckedProperty, true);
+            Pump();
+        }
+        var status = model.StatusMessage;
+        Filter("Not verified");
+        if (model.FilteredResults.Count != model.UnverifiedCount || model.UnverifiedCount == 0 ||
+            model.FilteredResults.Any(r => r.IsAgeVerified != false || r.WasKicked))
+            throw new Exception("Incorrect unverified filter");
+        var checkbox = Descendants(grid).OfType<CheckBox>().First(c => c.DataContext == model.FilteredResults[0]);
+        checkbox.SetCurrentValue(CheckBox.IsCheckedProperty, true);
+        Pump();
+        if (model.SelectedCount != 1) throw new Exception("Checkbox did not update selection");
+        Render(frame, 850, 660, Path.Combine(output, "BadgeScanner-selected.png"));
+        Filter("Verified");
+        if (model.SelectedCount != 1 || model.FilteredResults.Count != model.VerifiedCount)
+            throw new Exception("Changing tabs lost scanner selection or filtered incorrectly");
+        model.UnselectAllCommand.Execute(null);
+        model.SelectAllUnverifiedCommand.Execute(null);
+        if (model.SelectedCount != model.UnverifiedCount) throw new Exception("Bulk selection count");
+        model.UnselectAllCommand.Execute(null);
+        Filter("Unknown");
+        if (model.FilteredResults.Count != model.UnknownCount || model.SelectedCount != 0)
+            throw new Exception("Incorrect unknown filter or stale selection");
+        Filter("All");
+        model.IsScanning = true;
+        model.TotalMembers = 18157;
+        model.ProgressPercent = model.ScannedMembers * 100d / model.TotalMembers;
+        model.StatusMessage = "Scanning group members…";
+        Render(frame, 850, 660, Path.Combine(output, "BadgeScanner-running.png"));
+        var buttons = Descendants(scanner).OfType<Button>();
+        if (buttons.Single(b => b.Command == model.StartScanCommand).Visibility != Visibility.Collapsed ||
+            buttons.Single(b => b.Command == model.StopScanCommand).Visibility != Visibility.Visible ||
+            buttons.Single(b => b.Command == model.LoadFromCacheCommand).IsEnabled)
+            throw new Exception("Scanner controls did not switch to the running state");
+        model.IsScanning = false;
+        model.StatusMessage = status;
+        model.TotalMembers = model.ScannedMembers;
+        model.ProgressPercent = 100;
+        Console.WriteLine($"PASS scanner filters, selection, busy controls, cache, {rows} full compact rows");
+    }
+
     private static void VerifyInteractiveStates(UserControl view)
     {
         var buttons = Descendants(view).OfType<Button>().ToArray();

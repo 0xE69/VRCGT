@@ -13,20 +13,21 @@ public sealed class BulkAccountLoginWindow : Window
     public BulkAccountLoginWindow(IVRChatApiService api)
     {
         var vm = new BulkAccountLoginViewModel(api);
-        Title = "Add Bulk Inviter account"; Width = 510; SizeToContent = SizeToContent.Height;
+        Title = "Add Bulk Inviter account"; Width = 480; SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; ResizeMode = ResizeMode.NoResize;
         SetResourceReference(BackgroundProperty, "VrcCanvas"); SetResourceReference(ForegroundProperty, "VrcText");
         var panel = new StackPanel { Margin = new(24) }; Content = panel;
-        panel.Children.Add(new TextBlock { Text = "Add VRChat account", FontSize = 26, FontWeight = FontWeights.SemiBold });
-        panel.Children.Add(new TextBlock { Text = "This account is used only by Bulk Inviter. Your main login stays active.", TextWrapping = TextWrapping.Wrap, Margin = new(0,8,0,16) });
-        var login = new StackPanel(); panel.Children.Add(login);
+        panel.Children.Add(DialogLayout.Header(MaterialDesignThemes.Wpf.PackIconKind.AccountPlusOutline,
+            "Add VRChat account", "Bulk Inviter uses this account alongside your main login."));
+        var form = new StackPanel(); panel.Children.Add(DialogLayout.Card(form));
+        var login = new StackPanel(); form.Children.Add(login);
         login.Children.Add(new TextBlock { Text = "Username" }); var username = new TextBox { Margin = new(0,4,0,10) }; login.Children.Add(username);
         login.Children.Add(new TextBlock { Text = "Password" }); var password = new PasswordBox { Margin = new(0,4,0,12) }; login.Children.Add(password);
-        var signIn = new Button { Content = "Sign in" }; login.Children.Add(signIn);
-        var verification = new StackPanel { Visibility = Visibility.Collapsed }; panel.Children.Add(verification);
+        var signIn = new Button { Content = "Sign in" }; signIn.SetResourceReference(StyleProperty, "VrcPrimaryButton"); login.Children.Add(signIn);
+        var verification = new StackPanel { Visibility = Visibility.Collapsed }; form.Children.Add(verification);
         verification.Children.Add(new TextBlock { Text = "Verification method" }); var types = new ComboBox { Margin = new(0,4,0,10) }; verification.Children.Add(types);
         verification.Children.Add(new TextBlock { Text = "Verification code" }); var code = new TextBox { Margin = new(0,4,0,12) }; verification.Children.Add(code);
-        var verify = new Button { Content = "Verify account" }; verification.Children.Add(verify);
+        var verify = new Button { Content = "Verify account" }; verify.SetResourceReference(StyleProperty, "VrcPrimaryButton"); verification.Children.Add(verify);
         panel.Children.Add(_remember);
         var status = new TextBlock { Text = vm.Status, TextWrapping = TextWrapping.Wrap, Margin = new(0,8,0,10) }; panel.Children.Add(status);
         var cancel = new Button { Content = "Cancel", HorizontalAlignment = HorizontalAlignment.Right }; panel.Children.Add(cancel);

@@ -12,26 +12,24 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Header -->
-        <StackPanel Grid.Row="0" Margin="0,0,0,20">
-            <TextBlock FontSize="24" FontWeight="Bold" Margin="0,0,0,10">
-                <Run Text="{Binding ActionTypeDisplay, Mode=OneWay}"/>
-                <Run Text=" User "/>
-            </TextBlock>
-            <TextBlock FontSize="14" Foreground="{DynamicResource VrcMuted}">
-                <Run Text=" Target: "/>
-                <Run Text="{Binding TargetDisplayName, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}"/>
-            </TextBlock>
-        </StackPanel>
+        <DockPanel Margin="0,0,0,18">
+                <Border Style="{StaticResource VrcHeaderIcon}">
+                    <materialDesign:PackIcon Kind="ShieldOutline" Style="{StaticResource VrcHeaderGlyph}"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ActionTypeDisplay}" Style="{StaticResource VrcPageTitle}" FontSize="22"/>
+                    <TextBlock Text="{Binding TargetDisplayName}" Style="{StaticResource VrcDescription}"/>
+                </StackPanel>
+            </DockPanel>
 
         <!-- Content -->
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel>
 
-                <!-- Infraction History Card -->
+                <!-- Infraction history Card -->
                 <Border Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="15" Margin="0,0,0,15" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
                     <StackPanel>
-                        <TextBlock Text="Infraction History" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <TextBlock Text="Infraction history" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10"/>
 
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -41,18 +39,18 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                                <TextBlock Text="Total Warnings" Foreground="{DynamicResource VrcWarning}" FontSize="12" Margin="0,0,0,3"/>
-                                <TextBlock Text="{Binding InfractionHistory.TotalWarnings}" FontSize="20" FontWeight="Bold"/>
+                                <TextBlock Text="Warnings" Foreground="{DynamicResource VrcWarning}" FontSize="12" Margin="0,0,0,3"/>
+                                <TextBlock Text="{Binding InfractionHistory.TotalWarnings}" FontSize="18" FontWeight="SemiBold"/>
                             </StackPanel>
 
                             <StackPanel Grid.Column="1" Margin="0,0,10,0">
-                                <TextBlock Text="Total Kicks" Foreground="{DynamicResource VrcWarning}" FontSize="12" Margin="0,0,0,3"/>
-                                <TextBlock Text="{Binding InfractionHistory.TotalKicks}" FontSize="20" FontWeight="Bold"/>
+                                <TextBlock Text="Kicks" Foreground="{DynamicResource VrcWarning}" FontSize="12" Margin="0,0,0,3"/>
+                                <TextBlock Text="{Binding InfractionHistory.TotalKicks}" FontSize="18" FontWeight="SemiBold"/>
                             </StackPanel>
 
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="Total Bans" Foreground="{DynamicResource VrcDanger}" FontSize="12" Margin="0,0,0,3"/>
-                                <TextBlock Text="{Binding InfractionHistory.TotalBans}" FontSize="20" FontWeight="Bold"/>
+                                <TextBlock Text="Bans" Foreground="{DynamicResource VrcDanger}" FontSize="12" Margin="0,0,0,3"/>
+                                <TextBlock Text="{Binding InfractionHistory.TotalBans}" FontSize="18" FontWeight="SemiBold"/>
                             </StackPanel>
                         </Grid>
 
@@ -60,7 +58,7 @@
 
                         <!-- For Selected Reason -->
                         <StackPanel Visibility="{Binding ShowReasonSpecificCounts, Converter={StaticResource BooleanToVisibilityConverter}}">
-                            <TextBlock Text="For Selected Reason:" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,0,0,5"/>
+                            <TextBlock Text="For this reason" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,0,0,5"/>
                             <TextBlock Foreground="{DynamicResource VrcMuted}" FontSize="12">
                                 <Run Text=" Warnings: "/>
                                 <Run Text="{Binding InfractionHistory.WarningsForReason}" FontWeight="SemiBold"/>
@@ -73,7 +71,7 @@
 
                         <StackPanel Margin="0,5,0,0">
                             <TextBlock Foreground="{DynamicResource VrcMuted}" FontSize="12">
-                                <Run Text=" Active Warnings (Last 30 Days): "/>
+                                <Run Text=" Active warnings in 30 days "/>
                                 <Run Text="{Binding InfractionHistory.WarningsLastMonth}" Foreground="{Binding WarningCountColor}" FontWeight="SemiBold"/>
                             </TextBlock>
                         </StackPanel>
@@ -94,7 +92,7 @@
                         <TextBlock Text="Duration *" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
                         <ComboBox ItemsSource="{Binding AvailableDurations}" SelectedItem="{Binding SelectedDuration}" DisplayMemberPath="Label" FontSize="13" Style="{StaticResource VrcComboBox}"/>
 
-                        <TextBlock Text="⏰ Expires At:" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,10,0,5" Visibility="{Binding ShowExpirationDate, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                        <TextBlock Text="Expires" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,10,0,5" Visibility="{Binding ShowExpirationDate, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                         <TextBlock Text="{Binding ExpirationDateDisplay}" Foreground="{DynamicResource VrcSuccess}" FontSize="12" Visibility="{Binding ShowExpirationDate, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                     </StackPanel>
                 </Border>
@@ -102,8 +100,8 @@
                 <!-- Description -->
                 <Border Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="15" Margin="0,0,0,15" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
                     <StackPanel>
-                        <TextBlock Text="Additional Description (Optional)" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                        <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" Height="100" VerticalScrollBarVisibility="Auto" materialDesign:HintAssist.Hint="Add any additional context or notes..." Style="{StaticResource VrcTextBox}"/>
+                        <TextBlock Text="More details (optional)" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" Height="80" VerticalScrollBarVisibility="Auto" materialDesign:HintAssist.Hint="Add any additional context or notes..." Style="{StaticResource VrcTextBox}"/>
                         <TextBlock Text="{Binding Description.Length}" Foreground="{DynamicResource VrcSubtle}" FontSize="12" HorizontalAlignment="Right" Margin="0,5,0,0"/>
                     </StackPanel>
                 </Border>
@@ -111,7 +109,7 @@
                 <!-- Recent History -->
                 <Border Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="15" Visibility="{Binding HasRecentActions, Converter={StaticResource BooleanToVisibilityConverter}}" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
                     <StackPanel>
-                        <TextBlock Text="Recent Actions" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <TextBlock Text="Recent actions" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
                         <ItemsControl ItemsSource="{Binding InfractionHistory.RecentActions}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -138,10 +136,17 @@
         <!-- Footer Buttons -->
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
             <Button Content="Cancel" Command="{Binding CancelCommand}" Width="100" Height="36" Margin="0,0,10,0" Style="{StaticResource VrcSecondaryButton}"/>
-            <Button Content="{Binding ConfirmButtonText}" Command="{Binding ConfirmCommand}" Width="120" Height="36" Style="{StaticResource VrcPrimaryButton}">
-                <Button.Background>
-                    <SolidColorBrush Color="{Binding ConfirmButtonColor}"/>
-                </Button.Background>
+            <Button Content="{Binding ConfirmButtonText}" Command="{Binding ConfirmCommand}" MinWidth="120" Height="36">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource VrcDangerButton}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ActionType}" Value="warning">
+                                <Setter Property="Background" Value="{DynamicResource VrcWarningFill}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource VrcWarningFill}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
             </Button>
         </StackPanel>
     </Grid>

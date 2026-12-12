@@ -1,123 +1,181 @@
-<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" x:Class="VRCGroupTools.Views.BulkInviterView" Background="Transparent">
+<UserControl Foreground="{DynamicResource VrcText}" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" x:Class="VRCGroupTools.Views.BulkInviterView" Background="Transparent">
+    <UserControl.Resources>
+        <Style x:Key="ResultCell" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
+        </Style>
+    </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <StackPanel Margin="0,0,0,12">
-            <TextBlock Text="BULK INVITATIONS" Style="{StaticResource VrcEyebrow}"/><TextBlock Text="Bulk inviter" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcPageTitle}"/>
-            <TextBlock Text="Queue users from a list or SQLite. Each sending account has its own timer." Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" Margin="0,4,0,0" Style="{StaticResource VrcDescription}"/>
-        </StackPanel>
-        <Expander Grid.Row="1" Header="Sending accounts" Foreground="{DynamicResource VrcText}" Background="{DynamicResource VrcCanvas}" Margin="0,0,0,10" Padding="10" Expanded="Accounts_Expanded">
-            <StackPanel Margin="0,8,0,0">
-                <TextBlock Text="Each selected account sends different users from one queue, with its own timer." Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                <WrapPanel>
-                    <Button Content="Add VRChat account" Command="{Binding AddAccountCommand}" Margin="0,0,8,0"/>
-                    <Button Content="Load saved accounts" Command="{Binding LoadAccountsCommand}" Margin="0,0,8,0"/>
-                    <Button Content="Select all ready" Command="{Binding SelectReadyAccountsCommand}" Margin="0,0,8,0" Padding="10,3"/>
-                    <Button Content="Clear selection" Command="{Binding ClearAccountSelectionCommand}" Padding="10,3"/>
-                </WrapPanel>
-                <DataGrid ItemsSource="{Binding Accounts}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" MaxHeight="120" RowHeight="40" ColumnHeaderHeight="36" HeadersVisibility="Column" Background="{DynamicResource VrcCanvas}" Foreground="{DynamicResource VrcMuted}" RowBackground="{DynamicResource VrcSurface}" Margin="0,10,0,8">
-                    <DataGrid.CellStyle><Style TargetType="DataGridCell">
-                        <Setter Property="Padding" Value="4,0"/><Setter Property="BorderThickness" Value="0"/>
-                        <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/>
-                        <Setter Property="Background" Value="Transparent"/>
-                    </Style></DataGrid.CellStyle>
-                    <DataGrid.ColumnHeaderStyle><Style TargetType="DataGridColumnHeader">
-                        <Setter Property="Padding" Value="8,0"/><Setter Property="VerticalContentAlignment" Value="Center"/>
-                        <Setter Property="Background" Value="{DynamicResource VrcCanvas}"/><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/>
-                        <Setter Property="BorderThickness" Value="0"/>
-                    </Style></DataGrid.ColumnHeaderStyle>
-                    <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="Use" Width="60">
-                            <DataGridTemplateColumn.CellTemplate><DataTemplate>
-                                <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding DataContext.CanEditSource, RelativeSource={RelativeSource AncestorType=UserControl}}" HorizontalAlignment="Center"/>
-                            </DataTemplate></DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Account" Binding="{Binding Label}" IsReadOnly="True" Width="2*">
-                            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock">
-                                <Setter Property="ToolTip" Value="{Binding AccountId}"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-                            </Style></DataGridTextColumn.ElementStyle>
-                        </DataGridTextColumn>
-                        <DataGridTextColumn Header="Sent" Binding="{Binding Sent}" IsReadOnly="True" Width="65"/>
-                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" IsReadOnly="True" Width="3*"/>
-                        <DataGridTemplateColumn Width="105">
-                            <DataGridTemplateColumn.CellTemplate><DataTemplate>
-                                <Button Content="Remove" IsEnabled="{Binding CanRemove}" Padding="8,0" Height="34" MinHeight="0" Command="{Binding DataContext.RemoveAccountCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                            </DataTemplate></DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                    </DataGrid.Columns>
-                </DataGrid>
-                <TextBlock Text="{Binding AccountStatus}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" FontSize="12"/>
+
+        <DockPanel Margin="0,0,0,14">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                <Button Content="Stop" Command="{Binding StopCommand}" IsEnabled="{Binding CanStop}"
+                        Style="{StaticResource VrcDangerButton}" Visibility="{Binding CanStop, Converter={StaticResource BooleanToVisibilityConverter}}"/>
             </StackPanel>
-        </Expander>
-        <Border Grid.Row="2" Background="{DynamicResource VrcCanvas}" CornerRadius="8" Padding="14" Margin="0,0,0,10">
-            <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <TabControl Margin="0,0,14,0" Height="255" IsEnabled="{Binding CanEditSource}">
-                    <TabItem Header="Text list">
-                        <Grid Margin="8">
-                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                            <DockPanel Margin="0,0,0,6">
-                                <Button DockPanel.Dock="Right" Content="Load text file" Command="{Binding LoadFromFileCommand}"/>
-                                <TextBlock Text="{Binding ParsedIdCount, StringFormat='{}{0} user IDs'}" Foreground="{DynamicResource VrcMuted}" VerticalAlignment="Center"/>
-                            </DockPanel>
-                            <TextBox Grid.Row="1" Text="{Binding UserIdsText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Background="{DynamicResource VrcCanvas}" Foreground="{DynamicResource VrcText}" FontFamily="Consolas" Padding="8"/>
-                            <Button Grid.Row="2" Content="Run text list" Command="{Binding RunBulkCommand}" Margin="0,8,0,0"/>
-                        </Grid>
-                    </TabItem>
-                    <TabItem Header="SQLite database">
-                        <StackPanel Margin="8">
-                            <Button Content="Select SQLite database" Command="{Binding SelectDatabaseCommand}" HorizontalAlignment="Left"/>
-                            <TextBlock Text="{Binding DatabasePath}" ToolTip="{Binding DatabasePath}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource VrcMuted}" Margin="0,5,0,8"/>
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <StackPanel Margin="0,0,8,0">
-                                    <TextBlock Text="Table" Foreground="{DynamicResource VrcMuted}"/>
-                                    <ComboBox ItemsSource="{Binding Tables}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedTable}" Foreground="{DynamicResource VrcMuted}"/>
+            <Border Style="{StaticResource VrcHeaderIcon}">
+                <materialDesign:PackIcon Kind="EmailMultipleOutline" Style="{StaticResource VrcHeaderGlyph}"/>
+            </Border>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Bulk invites" Style="{StaticResource VrcPageTitle}"/>
+                <TextBlock Text="Choose a source and review the accounts sending invitations." Style="{StaticResource VrcDescription}"/>
+            </StackPanel>
+        </DockPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.9*"/>
+                        <ColumnDefinition Width="*" MinWidth="218"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource VrcCompactCard}" Padding="12,0,12,12" Margin="0,0,12,0">
+                        <TabControl x:Name="SourceTabs" IsEnabled="{Binding CanEditSource}" Background="Transparent" BorderThickness="0" Padding="0">
+                            <TabItem Header="Text list">
+                                <Grid Margin="0,10,0,0">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*" MinHeight="102"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right" Content="Load text file" Command="{Binding LoadFromFileCommand}"/>
+                                        <TextBlock Text="One VRChat user ID per line" VerticalAlignment="Center" Foreground="{DynamicResource VrcMuted}"/>
+                                    </DockPanel>
+                                    <TextBox Grid.Row="1" Text="{Binding UserIdsText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
+                                             VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" FontFamily="Consolas" Padding="8"
+                                             MaxHeight="148" VerticalContentAlignment="Top" AutomationProperties.Name="VRChat user IDs"/>
+                                    <DockPanel Grid.Row="2" Margin="0,10,0,0">
+                                        <Button DockPanel.Dock="Right" Content="Run text list" Command="{Binding RunBulkCommand}" Style="{StaticResource VrcPrimaryButton}"/>
+                                        <TextBlock Text="{Binding ParsedIdCount, StringFormat='{}{0:N0} user IDs'}" Foreground="{DynamicResource VrcMuted}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </Grid>
+                            </TabItem>
+                            <TabItem Header="SQLite database">
+                                <StackPanel Margin="0,10,0,0">
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="Choose file" Command="{Binding SelectDatabaseCommand}" Margin="8,0,0,0"/>
+                                        <TextBox IsReadOnly="True" Text="{Binding DatabasePath, Mode=OneWay}" ToolTip="{Binding DatabasePath}"
+                                                 AutomationProperties.Name="SQLite database path" Padding="10,5" MinHeight="34"/>
+                                    </DockPanel>
+                                    <UniformGrid Columns="2" Margin="0,8,0,0">
+                                        <StackPanel Margin="0,0,6,0">
+                                            <TextBlock Text="Table" Style="{StaticResource VrcFieldLabel}"/>
+                                            <ComboBox ItemsSource="{Binding Tables}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedTable}" AutomationProperties.Name="Table"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="6,0,0,0">
+                                            <TextBlock Text="User ID column" Style="{StaticResource VrcFieldLabel}"/>
+                                            <ComboBox ItemsSource="{Binding Columns}" SelectedItem="{Binding SelectedColumn}" AutomationProperties.Name="User ID column"/>
+                                        </StackPanel>
+                                    </UniformGrid>
+                                    <TextBlock Text="Checks existing and new IDs every 60 seconds while VRCGT is open. Previously invited users are skipped."
+                                               Style="{StaticResource VrcDescription}" FontSize="12" LineHeight="16" Margin="0,9,0,8"/>
+                                    <Button Content="Start SQLite monitoring" Command="{Binding StartSqliteCommand}" Style="{StaticResource VrcPrimaryButton}" HorizontalAlignment="Right"/>
                                 </StackPanel>
-                                <StackPanel Grid.Column="1">
-                                    <TextBlock Text="User-ID column" Foreground="{DynamicResource VrcMuted}"/>
-                                    <ComboBox ItemsSource="{Binding Columns}" SelectedItem="{Binding SelectedColumn}" Foreground="{DynamicResource VrcMuted}"/>
-                                </StackPanel>
-                            </Grid>
-                            <TextBlock Text="Scans every 60 seconds and queues new users. Existing invite history is always checked. Runs while VRCGT is open." TextWrapping="Wrap" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,8,0,8"/>
-                            <Button Content="Start SQLite monitoring" Command="{Binding StartSqliteCommand}"/>
+                            </TabItem>
+                        </TabControl>
+                    </Border>
+                    <Border Grid.Column="1" Style="{StaticResource VrcCompactCard}">
+                        <StackPanel>
+                            <TextBlock Text="Recipient filters" Style="{StaticResource VrcSectionTitle}" Margin="0,0,0,6"/>
+                            <StackPanel IsEnabled="{Binding CanEditSource}">
+                                <CheckBox Content="Verified 18+ only" IsChecked="{Binding Only18Plus}"/>
+                                <CheckBox Content="Skip New Users" IsChecked="{Binding SkipNewUsers}"/>
+                                <CheckBox Content="Skip Users" IsChecked="{Binding SkipUsers}"/>
+                                <CheckBox Content="Skip Known Users" IsChecked="{Binding SkipKnown}"/>
+                            </StackPanel>
+                            <Border BorderBrush="{DynamicResource VrcBorder}" BorderThickness="0,1,0,0" Margin="0,9,0,0" Padding="0,9,0,0">
+                                <TextBlock Text="{Binding PacingDescription}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource VrcMuted}"/>
+                            </Border>
                         </StackPanel>
-                    </TabItem>
-                </TabControl>
-                <StackPanel Grid.Column="1">
-                    <TextBlock Text="Filters" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold" Margin="0,0,0,10"/>
-                    <StackPanel IsEnabled="{Binding CanEditSource}">
-                        <CheckBox Content="Only invite 18+ verified" IsChecked="{Binding Only18Plus}" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,8"/>
-                        <CheckBox Content="Skip new users" IsChecked="{Binding SkipNewUsers}" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,8"/>
-                        <CheckBox Content="Skip users" IsChecked="{Binding SkipUsers}" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,8"/>
-                        <CheckBox Content="Skip known users" IsChecked="{Binding SkipKnown}" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,8"/>
-                    </StackPanel>
-                    <Button Content="Stop" Command="{Binding StopCommand}" IsEnabled="{Binding CanStop}" Margin="0,8,0,8"/>
-                    <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" FontSize="12"/>
-                </StackPanel>
-                <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0">
-                    <TextBlock Text="{Binding PacingDescription}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" FontSize="12"/>
-                    <TextBlock Text="{Binding ScanStatus}" Foreground="{DynamicResource VrcAccent}" TextWrapping="Wrap" FontSize="12" Margin="0,5,0,0"/>
-                </StackPanel>
+                    </Border>
+                </Grid>
+
+                <Border Grid.Row="1" Style="{StaticResource VrcCompactCard}" Padding="0" Margin="0,0,0,12">
+                    <Expander Background="Transparent" Expanded="Accounts_Expanded" HorizontalContentAlignment="Stretch">
+                        <Expander.Header>
+                            <TextBlock Text="Sending accounts" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold"/>
+                        </Expander.Header>
+                        <StackPanel Margin="14,0,14,10">
+                            <WrapPanel>
+                                <Button Content="Add VRChat account" Command="{Binding AddAccountCommand}" Margin="0,0,8,0"/>
+                                <Button Content="Load saved accounts" Command="{Binding LoadAccountsCommand}" Margin="0,0,8,0"/>
+                                <Button Style="{StaticResource VrcQuietButton}" Content="Select all ready" Command="{Binding SelectReadyAccountsCommand}" Margin="0,0,8,0" Padding="10,3"/>
+                                <Button Style="{StaticResource VrcQuietButton}" Content="Clear selection" Command="{Binding ClearAccountSelectionCommand}" Padding="10,3"/>
+                            </WrapPanel>
+                            <DataGrid ItemsSource="{Binding Accounts}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" MaxHeight="120" RowHeight="36" ColumnHeaderHeight="36" HeadersVisibility="Column" Background="{DynamicResource VrcCanvas}" Foreground="{DynamicResource VrcMuted}" RowBackground="{DynamicResource VrcSurface}" Margin="0,10,0,8">
+                                <DataGrid.CellStyle><Style TargetType="DataGridCell">
+                                    <Setter Property="Padding" Value="4,0"/><Setter Property="BorderThickness" Value="0"/>
+                                    <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/>
+                                    <Setter Property="Background" Value="Transparent"/>
+                                </Style></DataGrid.CellStyle>
+                                <DataGrid.ColumnHeaderStyle><Style TargetType="DataGridColumnHeader">
+                                    <Setter Property="Padding" Value="8,0"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+                                    <Setter Property="Background" Value="{DynamicResource VrcCanvas}"/><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/>
+                                    <Setter Property="BorderThickness" Value="0"/>
+                                </Style></DataGrid.ColumnHeaderStyle>
+                                <DataGrid.Columns>
+                                    <DataGridTemplateColumn Header="Use" Width="60">
+                                        <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                            <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding DataContext.CanEditSource, RelativeSource={RelativeSource AncestorType=UserControl}}" HorizontalAlignment="Center"/>
+                                        </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="Account" Binding="{Binding Label}" IsReadOnly="True" Width="2*">
+                                        <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource ResultCell}">
+                                            <Setter Property="ToolTip" Value="{Binding AccountId}"/>
+                                        </Style></DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                    <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="Sent" Binding="{Binding Sent}" IsReadOnly="True" Width="65"/>
+                                    <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="Status" Binding="{Binding Status}" IsReadOnly="True" Width="3*"/>
+                                    <DataGridTemplateColumn Width="86">
+                                        <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                            <Button Content="Remove" Style="{StaticResource VrcQuietButton}" Foreground="{DynamicResource VrcDanger}" IsEnabled="{Binding CanRemove}" Padding="8,0" Height="34" MinHeight="0" Command="{Binding DataContext.RemoveAccountCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                        </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBlock Text="{Binding AccountStatus}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" FontSize="12"/>
+                        </StackPanel>
+                    </Expander>
+                </Border>
+
+                <Border Grid.Row="2" Style="{StaticResource VrcCompactCard}" Padding="0">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Margin="14,10,14,8">
+                            <DockPanel>
+                                <TextBlock Text="Results" Style="{StaticResource VrcSectionTitle}" Margin="0,0,14,0"/>
+                                <TextBlock Text="{Binding SummaryText}" TextWrapping="Wrap" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                            </DockPanel>
+                            <TextBlock Text="{Binding StatusText}" Style="{StaticResource VrcDescription}" FontSize="12"/>
+                            <TextBlock Text="{Binding ScanStatus}" Style="{StaticResource VrcDescription}" FontSize="12">
+                                <TextBlock.Visibility>
+                                    <Binding ElementName="SourceTabs" Path="SelectedIndex" Converter="{StaticResource CountGreaterThanZeroToVisibilityConverter}"/>
+                                </TextBlock.Visibility>
+                            </TextBlock>
+                        </StackPanel>
+                        <DataGrid ItemsSource="{Binding Results}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  MinHeight="95" MaxHeight="400" RowHeight="36" ColumnHeaderHeight="34" EnableRowVirtualization="True">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="Sender" Binding="{Binding Sender}" Width="*" MinWidth="76"/>
+                                <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="Name" Binding="{Binding DisplayName}" Width="1.1*" MinWidth="84"/>
+                                <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="User ID" Binding="{Binding UserId}" Width="2*" MinWidth="104"/>
+                                <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="Trust" Binding="{Binding TrustLevel}" Width="96"/>
+                                <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="18+" Binding="{Binding IsAgeVerified}" Width="61"/>
+                                <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="Result" Binding="{Binding OutcomeDisplay}" Width="96"/>
+                                <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="Detail" Binding="{Binding Detail}" Width="1.4*" MinWidth="76"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Border>
             </Grid>
-        </Border>
-        <TextBlock Grid.Row="3" Text="{Binding SummaryText}" Foreground="{DynamicResource VrcText}" Margin="0,0,0,10"/>
-        <DataGrid Grid.Row="4" ItemsSource="{Binding Results}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" Background="{DynamicResource VrcCanvas}" Foreground="{DynamicResource VrcMuted}" RowBackground="{DynamicResource VrcSurface}" AlternatingRowBackground="{DynamicResource VrcSidebar}" EnableRowVirtualization="True">
-            <DataGrid.Columns>
-                <DataGridTextColumn Header="Sender" Binding="{Binding Sender}" Width="100"/>
-                <DataGridTextColumn Header="Name" Binding="{Binding DisplayName}" Width="*"/>
-                <DataGridTextColumn Header="User ID" Binding="{Binding UserId}" Width="190"/>
-                <DataGridTextColumn Header="Trust" Binding="{Binding TrustLevel}" Width="95"/>
-                <DataGridTextColumn Header="18+" Binding="{Binding IsAgeVerified}" Width="65"/>
-                <DataGridTextColumn Header="Result" Binding="{Binding OutcomeDisplay}" Width="90"/>
-                <DataGridTextColumn Header="Detail" Binding="{Binding Detail}" Width="2*"/>
-            </DataGrid.Columns>
-        </DataGrid>
+        </ScrollViewer>
     </Grid>
 </UserControl>

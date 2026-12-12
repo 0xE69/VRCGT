@@ -59,6 +59,19 @@ public class PreviewProxy : DispatchProxy
         if (name == "get_IsLoggedIn") return true;
         if (name == "get_CurrentUserProfilePicUrl") return null;
         var result = method.ReturnType;
+        if (name == "LoadAsync" && result == typeof(Task<List<MemberScanResult>>))
+        {
+            string[] names = ["LunaEcho", "PixelWillow", "NeonKestrel", "MapleVox", "RiverNine", "Lyra",
+                "MoonlitFox", "Skylar", "Milo", "EchoBloom", "Rin", "Solstice", "Juno", "Nova", "Avery", "Orion"];
+            return Task.FromResult(Enumerable.Range(0, 9805).Select(i => new MemberScanResult
+            {
+                DisplayName = i < names.Length ? names[i] : $"Member {i + 1}",
+                UserId = $"usr_22222222-2222-2222-2222-{i + 1:000000000000}",
+                IsAgeVerified = (i % 11) switch { 2 or 5 or 8 => false, 4 => null, _ => true },
+                WasKicked = i == 10,
+                IsSelected = i == 2
+            }).ToList());
+        }
         if (result == typeof(void)) return null;
         if (result == typeof(Task)) return Task.CompletedTask;
         if (result.IsGenericType && result.GetGenericTypeDefinition() == typeof(Task<>))
@@ -84,6 +97,12 @@ static class FixtureData
     public static void Populate(object? model)
     {
         if (model == null) return;
+        if (model is BadgeScannerViewModel scanner)
+        {
+            scanner.GroupId = "grp_11111111-1111-1111-1111-111111111111";
+            scanner.LoadFromCacheCommand.Execute(null);
+            return;
+        }
         var values = new Dictionary<string, object>
         {
             ["Name"] = "Aurora Collective", ["MemberCount"] = 9805, ["OnlineCount"] = 248,
@@ -108,6 +127,15 @@ static class FixtureData
                 catch (Exception ex) { Console.WriteLine("FIXTURE " + prop.Name + ": " + ex.GetBaseException().Message); break; }
             }
         }
+        if (model is AuditLogViewModel audit)
+        {
+            audit.HasLoadedLogs = true;
+            audit.TotalLogCount = audit.FilteredLogs.Count;
+            audit.StatusMessage = "Audit logs are up to date.";
+        }
+        if (model is FriendInviterViewModel friends) friends.StatusMessage = $"Loaded {friends.Friends.Count} friends";
+        if (model is GameLogViewModel game) game.TotalUsersFound = game.SeenUsers.Count;
+        if (model is UserSearchViewModel search) search.HasSearched = true;
         if (model is GroupPostsViewModel posts) { posts.CanLoadMore = false; posts.Status = "4 posts · Group announcements"; }
         if (model is GroupJoinRequestsViewModel requests) { requests.TotalRequests = requests.JoinRequests.Count; }
     }
@@ -125,6 +153,11 @@ static class FixtureData
             object? value = null;
             if (prop.PropertyType == typeof(string)) value = prop.Name switch
             {
+                "EventType" when parent is AuditLogViewModel => new[] { "group.user.join", "group.role.update", "group.instance.create", "group.user.leave" }[index % 4],
+                "Description" when parent is AuditLogViewModel => new[] { "Joined the group", "Updated a member’s role", "Opened an instance", "Left the group" }[index % 4],
+                "FormattedTime" when parent is AuditLogViewModel => $"14:{54 - index * 12:00}",
+                "Name" when parent is InstanceCreatorViewModel => new[] { "Aurora Observatory", "Moonlit Arcade", "Rainy Rooftop", "Orchard Cafe" }[index % 4],
+                "Id" or "WorldId" when parent is InstanceCreatorViewModel => $"wrld_33333333-3333-3333-3333-{index:000000000000}",
                 "DisplayName" or "Name" or "ActorName" or "ActorDisplayName" or "TargetName" or "UserName" => names[index % names.Length],
                 "Title" => new[] { "Friday world discovery", "Welcome to Aurora", "Community guidelines", "This week's meetups" }[index % 4],
                 "Text" or "Description" or "Body" or "Summary" => "Come explore with the community. Meet familiar faces, discover a new favorite world and share the experience together.",

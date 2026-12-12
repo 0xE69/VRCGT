@@ -1,135 +1,178 @@
-<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" x:Class="VRCGroupTools.Views.GroupPostsView">
-
-    <Grid Margin="0">
+<UserControl Foreground="{DynamicResource VrcText}" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" x:Class="VRCGroupTools.Views.GroupPostsView">
+    <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-
-        <!-- Header -->
-        <Border Grid.Row="0" Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="16" Margin="0,0,0,15" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <StackPanel Grid.Column="0">
-                    <TextBlock Text="COMMUNITY" Style="{StaticResource VrcEyebrow}"/><TextBlock Text="Group posts" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcPageTitle}"/>
-                    <TextBlock Text="{Binding Status}" Foreground="{DynamicResource VrcAccent}" FontSize="12" Margin="0,5,0,0"/>
-                </StackPanel>
-
-                <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="Refresh" Command="{Binding LoadPostsCommand}" Style="{StaticResource VrcSecondaryButton}" Foreground="{DynamicResource VrcText}" Height="36" Margin="0,0,10,6"/>
-                    <Button Content="Load Cached" Command="{Binding LoadFromCacheCommand}" Style="{StaticResource VrcSecondaryButton}" Foreground="{DynamicResource VrcText}" Height="36" Margin="0,0,10,6"/>
-                    <Button Content="New Post" Command="{Binding ToggleCreatePanelCommand}" Style="{StaticResource VrcPrimaryButton}" Background="{DynamicResource VrcAccentFill}" Height="36" Foreground="{DynamicResource VrcOnAccent}"/>
-                </WrapPanel>
-            </Grid>
-        </Border>
-
-        <!-- Create/Edit Panel -->
-        <Border Grid.Row="1" Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="16" Margin="0,0,0,15" Visibility="{Binding ShowCreatePanel, Converter={StaticResource BooleanToVisibilityConverter}}" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-            <StackPanel>
-                <TextBlock FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" Margin="0,0,0,15">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Text" Value="Create New Post"/>
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsEditMode}" Value="True">
-                                    <Setter Property="Text" Value="Edit Post"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
-
-                <TextBox Text="{Binding PostTitle, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Post Title" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}" CaretBrush="{DynamicResource VrcText}" Margin="0,0,0,10"/>
-
-                <TextBox Text="{Binding PostText, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Post Content" Style="{StaticResource VrcTextBox}" Foreground="{DynamicResource VrcText}" CaretBrush="{DynamicResource VrcText}" AcceptsReturn="True" TextWrapping="Wrap" Height="100" Margin="0,0,0,10"/>
-
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,15">
-                    <StackPanel Margin="0,0,20,0">
-                        <TextBlock Text="Visibility" Foreground="{DynamicResource VrcSubtle}" FontSize="12" Margin="0,0,0,5"/>
-                        <ComboBox ItemsSource="{Binding VisibilityOptions}" SelectedItem="{Binding PostVisibility}" Width="120" Style="{StaticResource VrcComboBox}" Foreground="{DynamicResource VrcText}"/>
-                    </StackPanel>
-                    <CheckBox Content="Send Notification" IsChecked="{Binding SendNotification}" Foreground="{DynamicResource VrcText}" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
-                </StackPanel>
-
-                <StackPanel Orientation="Horizontal">
-                    <Button Command="{Binding CreatePostCommand}" Style="{StaticResource VrcPrimaryButton}" Background="{DynamicResource VrcAccentFill}" Height="36" Width="120" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}" Foreground="{DynamicResource VrcOnAccent}">
-                        <Button.Content>
-                            <TextBlock>
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Text" Value="Create Post"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsEditMode}" Value="True">
-                                                <Setter Property="Text" Value="Update Post"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </Button.Content>
-                    </Button>
-                    <Button Content="Cancel" Command="{Binding CancelEditCommand}" Style="{StaticResource VrcSecondaryButton}" Foreground="{DynamicResource VrcText}" Height="36" Margin="10,0,0,0"/>
-                    <ProgressBar IsIndeterminate="True" Width="24" Height="24" Margin="15,0,0,0" Style="{StaticResource MaterialDesignCircularProgressBar}" Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-                </StackPanel>
+        <DockPanel Margin="0,0,0,16">
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="14,0,0,0">
+                <Button Content="Load cached" Command="{Binding LoadFromCacheCommand}" Style="{StaticResource VrcSecondaryButton}" Margin="0,0,8,0" />
+                <Button Content="New post" Command="{Binding ToggleCreatePanelCommand}" Style="{StaticResource VrcPrimaryButton}" Visibility="{Binding ShowCreatePanel, Converter={StaticResource InverseBoolToVisConverter}}" />
             </StackPanel>
-        </Border>
-
-        <!-- Posts List -->
-        <Border Grid.Row="2" Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="10" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
+            <Border Style="{StaticResource VrcHeaderIcon}">
+                <materialDesign:PackIcon Kind="TextBoxOutline" Style="{StaticResource VrcHeaderGlyph}" />
+            </Border>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Group posts" Style="{StaticResource VrcPageTitle}" />
+                <TextBlock Text="Share updates and review published posts." Style="{StaticResource VrcDescription}" />
+            </StackPanel>
+        </DockPanel>
+        <Border Grid.Row="1" Style="{StaticResource VrcCompactCard}" Padding="0" Visibility="{Binding ShowCreatePanel, Converter={StaticResource InverseBoolToVisConverter}}">
             <Grid>
-                <!-- Loading Spinner -->
-                <ProgressBar IsIndeterminate="True" Width="50" Height="50" Style="{StaticResource MaterialDesignCircularProgressBar}" Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-
-                <!-- Posts ScrollViewer -->
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding Posts}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="{DynamicResource VrcCanvas}" CornerRadius="6" Padding="15" Margin="0,0,0,10">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-
-                                        <StackPanel Grid.Column="0">
-                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                                <materialDesign:PackIcon Kind="AccountMultipleOutline" Width="18" Height="18" Foreground="{DynamicResource VrcMuted}" Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="{Binding Visibility}"/>
-                                                <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" TextWrapping="Wrap"/>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <DockPanel Margin="16,5,14,5" MinHeight="34">
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <Button Content="Refresh" Command="{Binding LoadPostsCommand}" Style="{StaticResource VrcQuietButton}" />
+                    </StackPanel>
+                    <TextBlock Text="Recent posts" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </DockPanel>
+                <Grid Grid.Row="1">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Border Background="{DynamicResource VrcSurfaceRaised}" Padding="16,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2.3*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="84" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Post" Style="{StaticResource VrcFieldLabel}" Margin="0" />
+                            <TextBlock Text="Visibility" Grid.Column="1" Style="{StaticResource VrcFieldLabel}" Margin="0" />
+                            <TextBlock Text="Published" Grid.Column="2" Style="{StaticResource VrcFieldLabel}" Margin="0" />
+                        </Grid>
+                    </Border>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding Posts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource VrcBorder}" BorderThickness="0,0,0,1" Padding="16,10">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="2.3*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="84" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Margin="0,0,14,0">
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" MaxHeight="51" LineHeight="17" Foreground="{DynamicResource VrcMuted}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text}" Margin="0,4,0,0" />
                                             </StackPanel>
-
-                                            <TextBlock Text="{Binding Text}" Foreground="{DynamicResource VrcMuted}" FontSize="13" TextWrapping="Wrap" MaxHeight="60" TextTrimming="CharacterEllipsis" Margin="0,0,0,8"/>
-
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding CreatedAt}" Foreground="{DynamicResource VrcSubtle}" FontSize="12"/>
-                                                <TextBlock Text="•" Foreground="{DynamicResource VrcSubtle}" Margin="8,0"/>
-                                                <TextBlock Text="{Binding Visibility}" Foreground="{DynamicResource VrcAccent}" FontSize="12"/>
+                                            <TextBlock Grid.Column="1" Foreground="{DynamicResource VrcMuted}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="{Binding Visibility}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Visibility}" Value="group">
+                                                                <Setter Property="Text" Value="Group members" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Visibility}" Value="public">
+                                                                <Setter Property="Text" Value="Everyone" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Grid.Column="2" Text="{Binding CreatedAt}" Foreground="{DynamicResource VrcMuted}" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12" />
+                                            <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right">
+                                                <Button ToolTip="Edit" Command="{Binding DataContext.EditPostCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" Style="{StaticResource VrcIconButton}" Foreground="{DynamicResource VrcAccent}" Width="36" Height="36" AutomationProperties.Name="Edit">
+                                                    <materialDesign:PackIcon Kind="PencilOutline" Foreground="{DynamicResource VrcSubtle}" Width="18" Height="18" />
+                                                </Button>
+                                                <Button ToolTip="Delete" Command="{Binding DataContext.DeletePostAsyncCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}" Style="{StaticResource VrcIconButton}" Foreground="{DynamicResource VrcDanger}" Width="36" Height="36" AutomationProperties.Name="Delete">
+                                                    <materialDesign:PackIcon Kind="DeleteOutline" Foreground="{DynamicResource VrcSubtle}" Width="18" Height="18" />
+                                                </Button>
                                             </StackPanel>
-                                        </StackPanel>
-
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
-                                            <Button ToolTip="Edit" Command="{Binding DataContext.EditPostCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" Style="{StaticResource VrcIconButton}" Foreground="{DynamicResource VrcAccent}" Width="36" Height="36" AutomationProperties.Name="Edit"><materialDesign:PackIcon Kind="PencilOutline" Foreground="{DynamicResource VrcSubtle}" Width="18" Height="18"/></Button>
-                                            <Button ToolTip="Delete" Command="{Binding DataContext.DeletePostAsyncCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}" Style="{StaticResource VrcIconButton}" Foreground="{DynamicResource VrcDanger}" Width="36" Height="36" AutomationProperties.Name="Delete"><materialDesign:PackIcon Kind="DeleteOutline" Foreground="{DynamicResource VrcSubtle}" Width="18" Height="18"/></Button>
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
-
-                <!-- Empty State -->
-                <TextBlock Text="No posts yet. Click 'Refresh' to load posts or 'New Post' to create one." Foreground="{DynamicResource VrcSubtle}" FontSize="14" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding Posts.Count, Converter={StaticResource ZeroToVisibilityConverter}}"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <TextBlock Grid.Row="1" Text="No posts to show. Refresh or create a new post." HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource VrcMuted}" Visibility="{Binding Posts.Count, Converter={StaticResource ZeroToVisibilityConverter}}" />
+                    <ProgressBar Grid.Row="1" IsIndeterminate="True" VerticalAlignment="Top" Height="3" Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                </Grid>
+                <Border Grid.Row="2" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="0,1,0,0" Padding="16,6" MinHeight="40">
+                    <DockPanel>
+                        <Button Content="Load more" Command="{Binding LoadMoreCommand}" Style="{StaticResource VrcQuietButton}" DockPanel.Dock="Right" Visibility="{Binding CanLoadMore, Converter={StaticResource BooleanToVisibilityConverter}}" IsEnabled="{Binding IsLoading, Converter={StaticResource InverseBooleanConverter}}" />
+                        <TextBlock Text="{Binding Status}" ToolTip="{Binding Status}" Foreground="{DynamicResource VrcMuted}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                </Border>
             </Grid>
         </Border>
-
-        <!-- Load More Button -->
-        <Button Grid.Row="3" Content="Load More Posts" Command="{Binding LoadMoreCommand}" Style="{StaticResource VrcSecondaryButton}" Foreground="{DynamicResource VrcText}" HorizontalAlignment="Center" Height="36" Margin="0,15,0,0" Visibility="{Binding CanLoadMore, Converter={StaticResource BooleanToVisibilityConverter}}" IsEnabled="{Binding IsLoading, Converter={StaticResource InverseBooleanConverter}}"/>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="{Binding ShowCreatePanel, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <Border Style="{StaticResource VrcCompactCard}" Padding="18" VerticalAlignment="Top">
+                <StackPanel>
+                    <TextBlock FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" Margin="0,0,0,15">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="New post" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsEditMode}" Value="True">
+                                        <Setter Property="Text" Value="Edit post" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="Title" Style="{StaticResource VrcFieldLabel}" />
+                    <TextBox Text="{Binding PostTitle, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Post title" Style="{StaticResource VrcTextBox}" MinHeight="34" Height="34" Padding="10,5" VerticalContentAlignment="Center" Margin="0,0,0,12" />
+                    <TextBlock Text="Message" Style="{StaticResource VrcFieldLabel}" />
+                    <TextBox Text="{Binding PostText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Post message" Style="{StaticResource VrcTextBox}" VerticalContentAlignment="Top" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Height="150" Margin="0,0,0,12" />
+                    <TextBlock Text="Visibility" Style="{StaticResource VrcFieldLabel}" />
+                    <StackPanel Orientation="Horizontal">
+                        <ComboBox ItemsSource="{Binding VisibilityOptions}" SelectedItem="{Binding PostVisibility}" Width="175" AutomationProperties.Name="Post visibility" Style="{StaticResource VrcComboBox}" Margin="0,0,18,0">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock>
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="{Binding}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding}" Value="group">
+                                                        <Setter Property="Text" Value="Group members" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding}" Value="public">
+                                                        <Setter Property="Text" Value="Everyone" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <CheckBox Content="Send notification" IsChecked="{Binding SendNotification}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,18,0,12">
+                        <Button Command="{Binding CreatePostCommand}" Style="{StaticResource VrcPrimaryButton}" Background="{DynamicResource VrcAccentFill}" MinWidth="110" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}" Foreground="{DynamicResource VrcOnAccent}">
+                            <Button.Content>
+                                <TextBlock>
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="Create post" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsEditMode}" Value="True">
+                                                    <Setter Property="Text" Value="Update post" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Button.Content>
+                        </Button>
+                        <Button Content="Cancel" Command="{Binding CancelEditCommand}" Style="{StaticResource VrcSecondaryButton}" Foreground="{DynamicResource VrcText}" Margin="10,0,0,0" />
+                        <ProgressBar IsIndeterminate="True" Width="24" Height="24" Margin="15,0,0,0" Style="{StaticResource MaterialDesignCircularProgressBar}" Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding Status}" ToolTip="{Binding Status}" Foreground="{DynamicResource VrcMuted}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Border>
+        </ScrollViewer>
     </Grid>
 </UserControl>

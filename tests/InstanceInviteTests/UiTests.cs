@@ -12,7 +12,7 @@ static class UiTests
 {
     public static Task WiredViewAndDependencyInjection()
     {
-        var completion = new TaskCompletionSource();
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
             try
@@ -46,6 +46,9 @@ static class UiTests
                 ApiTests.Assert(buttons.Any(b => b.Content?.ToString() == "Invite to Current Instance" && b.Command == vm.InviteToCurrentInstanceCommand), "Compiled Friend Manager lacks current-instance action binding");
                 ApiTests.Assert(buttons.Any(b => b.Command == vm.InviteToCurrentInstanceCancelCommand), "Cancellation control is missing");
                 ApiTests.Assert(buttons.Any(b => b.Command == vm.InviteToGroupCommand), "Existing group action must remain");
+                view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+                app.Shutdown();
+                app.Dispatcher.InvokeShutdown();
                 completion.SetResult();
             }
             catch (Exception ex) { completion.SetException(ex); }

@@ -1,36 +1,90 @@
-<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" x:Class="VRCGroupTools.Views.GroupInfoView">
- <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-  <StackPanel Margin="0,0,8,0">
-   <Grid Margin="0,0,0,24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <StackPanel><TextBlock Text="COMMUNITY" Style="{StaticResource VrcEyebrow}"/><TextBlock Text="Group overview" Style="{StaticResource VrcPageTitle}"/><TextBlock Text="A clear view of your community, its members and activity." Style="{StaticResource VrcDescription}"/></StackPanel>
-    <WrapPanel Grid.Column="1" VerticalAlignment="Center" Margin="20,0,0,0"><Button Content="Load cached" Command="{Binding LoadFromCacheCommand}" Style="{StaticResource VrcSecondaryButton}" Margin="0,0,8,0"/><Button Content="Refresh group" Command="{Binding RefreshCommand}" Style="{StaticResource VrcPrimaryButton}"/></WrapPanel>
-   </Grid>
-   <TextBlock Text="Refreshing group details…" Foreground="{DynamicResource VrcAccent}" Margin="0,0,0,12" Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-   <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource VrcDanger}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-   <Border CornerRadius="16" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1" ClipToBounds="True" Margin="0,0,0,20">
-    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#24335D" Offset="0"/><GradientStop Color="#1A2036" Offset="0.55"/><GradientStop Color="#30294C" Offset="1"/></LinearGradientBrush></Border.Background>
-    <Grid MinHeight="218">
-     <Image Source="{Binding BannerUrl, Converter={StaticResource OptionalImageUrlConverter}}" Stretch="UniformToFill" Opacity="0.18"/>
-     <Canvas ClipToBounds="True" IsHitTestVisible="False"><Ellipse Width="340" Height="340" Stroke="#7682C7" StrokeThickness="1" Canvas.Left="660" Canvas.Top="-150" Opacity="0.3"/><Ellipse Width="260" Height="260" Stroke="#7682C7" StrokeThickness="1" Canvas.Left="700" Canvas.Top="-110" Opacity="0.3"/></Canvas>
-     <Grid Margin="28"><Grid.ColumnDefinitions><ColumnDefinition Width="94"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-      <Border Width="76" Height="76" VerticalAlignment="Center" CornerRadius="18" Background="#3B4365" BorderBrush="#687398" BorderThickness="1">
-       <Grid><TextBlock Text="{Binding Name, Converter={StaticResource InitialsConverter}}" FontSize="25" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/><Image Source="{Binding IconUrl, Converter={StaticResource OptionalImageUrlConverter}}" Stretch="UniformToFill"/></Grid>
-      </Border>
-      <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="YOUR MANAGED GROUP" FontSize="12" Foreground="#C3C9E7" Margin="0,0,0,9"/>
-       <TextBlock Text="{Binding Name}" FontSize="32" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap"/>
-       <TextBlock Text="{Binding GroupId}" FontFamily="Consolas" FontSize="12" Foreground="#C3C9E7" TextTrimming="CharacterEllipsis" ToolTip="{Binding GroupId}" Margin="0,8,0,12"/>
-       <TextBlock><Hyperlink NavigateUri="{Binding GroupUrl}" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#D1CBFF"><Run Text=" View group on VRChat  ↗ "/></Hyperlink></TextBlock>
-      </StackPanel>
-     </Grid>
-    </Grid>
-   </Border>
-   <UniformGrid Columns="4" Margin="0,0,0,20">
-    <Border Style="{StaticResource VrcCard}" Margin="0,0,10,0"><StackPanel><TextBlock Text="TOTAL MEMBERS" Style="{StaticResource VrcEyebrow}" Foreground="{DynamicResource VrcMuted}"/><TextBlock Text="{Binding MemberCount, StringFormat={}{0:N0}}" FontSize="31" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}"/><TextBlock Text="People in your community" Style="{StaticResource VrcDescription}" FontSize="12"/></StackPanel></Border>
-    <Border Style="{StaticResource VrcCard}" Margin="0,0,10,0"><StackPanel><TextBlock Text="ONLINE NOW" Style="{StaticResource VrcEyebrow}" Foreground="{DynamicResource VrcMuted}"/><TextBlock Text="{Binding OnlineCount, StringFormat={}{0:N0}}" FontSize="31" FontWeight="SemiBold" Foreground="{DynamicResource VrcSuccess}"/><TextBlock Text="Current group activity" Style="{StaticResource VrcDescription}" FontSize="12"/></StackPanel></Border>
-    <Border Style="{StaticResource VrcCard}" Margin="0,0,10,0"><StackPanel><TextBlock Text="ESTABLISHED" Style="{StaticResource VrcEyebrow}" Foreground="{DynamicResource VrcMuted}"/><TextBlock Text="{Binding CreatedAt}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" TextWrapping="Wrap" Margin="0,9,0,8"/><TextBlock Text="Group creation date" Style="{StaticResource VrcDescription}" FontSize="12"/></StackPanel></Border>
-    <Border Style="{StaticResource VrcCard}"><StackPanel><TextBlock Text="YOUR MEMBERSHIP" Style="{StaticResource VrcEyebrow}" Foreground="{DynamicResource VrcMuted}"/><TextBlock Text="{Binding JoinedAt}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" TextWrapping="Wrap" Margin="0,9,0,8"/><TextBlock Text="Date you joined" Style="{StaticResource VrcDescription}" FontSize="12"/></StackPanel></Border>
-   </UniformGrid>
-   <Border Style="{StaticResource VrcCard}" Padding="26"><StackPanel><TextBlock Text="About this group" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" Margin="0,0,0,12"/><TextBlock Text="{Binding Description}" FontSize="14" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" LineHeight="24"/></StackPanel></Border>
-  </StackPanel>
- </ScrollViewer>
+<UserControl Foreground="{DynamicResource VrcText}" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" x:Class="VRCGroupTools.Views.GroupInfoView">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+            <DockPanel Margin="0,0,0,16">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Button Content="Load cached" Command="{Binding LoadFromCacheCommand}" Style="{StaticResource VrcSecondaryButton}" Margin="0,0,8,0" />
+                    <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource VrcPrimaryButton}" />
+                </StackPanel>
+                <Border Style="{StaticResource VrcHeaderIcon}">
+                    <materialDesign:PackIcon Kind="AccountGroupOutline" Style="{StaticResource VrcHeaderGlyph}" />
+                </Border>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Group info" Style="{StaticResource VrcPageTitle}" />
+                    <TextBlock Text="Review your group profile and activity." Style="{StaticResource VrcDescription}" />
+                </StackPanel>
+            </DockPanel>
+            <TextBlock Text="Refreshing group details…" Foreground="{DynamicResource VrcAccent}" Margin="0,0,0,12" Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
+            <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource VrcDanger}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="{Binding ErrorMessage, Converter={StaticResource EmptyStringToVisibilityConverter}}" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.5*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource VrcCompactCard}" VerticalAlignment="Top" Padding="0" Margin="0,0,14,0">
+                    <StackPanel>
+                        <Border Background="{DynamicResource VrcAccentSurface}" CornerRadius="9,9,0,0">
+                            <Grid Height="115">
+                                <Border Opacity=".23" CornerRadius="9,9,0,0">
+                                    <Border.Background>
+                                        <ImageBrush ImageSource="{Binding BannerUrl, Converter={StaticResource OptionalImageUrlConverter}}" Stretch="UniformToFill" />
+                                    </Border.Background>
+                                </Border>
+                                <Grid Margin="18,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="62" Height="62" CornerRadius="12" Background="{DynamicResource VrcSurface}" Margin="0,0,14,0">
+                                        <Grid>
+                                            <TextBlock Text="{Binding Name, Converter={StaticResource InitialsConverter}}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource VrcAccent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <Image Source="{Binding IconUrl, Converter={StaticResource OptionalImageUrlConverter}}" Stretch="UniformToFill">
+                                                <Image.Clip>
+                                                    <RectangleGeometry Rect="0,0,62,62" RadiusX="12" RadiusY="12" />
+                                                </Image.Clip>
+                                            </Image>
+                                        </Grid>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name}" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                        <TextBlock Margin="0,4,0,0">
+                                            <Hyperlink NavigateUri="{Binding GroupUrl}" RequestNavigate="Hyperlink_RequestNavigate" Foreground="{DynamicResource VrcText}" TextDecorations="None">
+                                                <Run Text="Open on VRChat  ↗" />
+                                            </Hyperlink>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                        <StackPanel Margin="18,16,18,20">
+                            <TextBlock Text="About this group" Style="{StaticResource VrcSectionTitle}" Margin="0,0,0,8" />
+                            <TextBlock Text="{Binding Description}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" LineHeight="21" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="1" Style="{StaticResource VrcCompactCard}" VerticalAlignment="Top" Padding="18,16">
+                    <StackPanel>
+                        <TextBlock Text="Group details" Style="{StaticResource VrcSectionTitle}" Margin="0,0,0,16" />
+                        <UniformGrid Columns="2">
+                            <StackPanel>
+                                <TextBlock Text="Members" Style="{StaticResource VrcFieldLabel}" />
+                                <TextBlock Text="{Binding MemberCount, StringFormat={}{0:N0}}" FontSize="19" FontWeight="SemiBold" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="Online now" Style="{StaticResource VrcFieldLabel}" />
+                                <TextBlock Text="{Binding OnlineCount, StringFormat={}{0:N0}}" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource VrcSuccess}" />
+                            </StackPanel>
+                        </UniformGrid>
+                        <Border Height="1" Background="{DynamicResource VrcBorder}" Margin="0,14" />
+                        <TextBlock Text="Created" Style="{StaticResource VrcFieldLabel}" />
+                        <TextBlock Text="{Binding CreatedAt}" TextWrapping="Wrap" Margin="0,0,0,14" />
+                        <TextBlock Text="You joined" Style="{StaticResource VrcFieldLabel}" />
+                        <TextBlock Text="{Binding JoinedAt}" TextWrapping="Wrap" Margin="0,0,0,14" />
+                        <TextBlock Text="Group ID" Style="{StaticResource VrcFieldLabel}" />
+                        <TextBlock Text="{Binding GroupId}" TextTrimming="CharacterEllipsis" FontFamily="Consolas" FontSize="12" ToolTip="{Binding GroupId}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
 </UserControl>

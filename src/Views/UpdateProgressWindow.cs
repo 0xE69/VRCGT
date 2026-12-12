@@ -7,8 +7,8 @@ namespace VRCGroupTools.Views;
 
 public sealed class UpdateProgressWindow : Window
 {
-    private readonly TextBlock _status = new() { Text = "Preparing download…", TextWrapping = TextWrapping.Wrap, Margin = new(0, 16, 0, 12) };
-    private readonly ProgressBar _bar = new() { Height = 16, IsIndeterminate = true, Maximum = 100 };
+    private readonly TextBlock _status = new() { Text = "Preparing download…", TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 12) };
+    private readonly ProgressBar _bar = new() { Height = 6, IsIndeterminate = true, Maximum = 100 };
     private readonly Button _cancel = new() { Content = "Cancel update", Margin = new(0, 20, 0, 0), Padding = new(16, 8, 16, 8), HorizontalAlignment = HorizontalAlignment.Right };
     private bool _finished;
     public UpdateProgressWindow(CancellationTokenSource cancellation)
@@ -17,8 +17,14 @@ public sealed class UpdateProgressWindow : Window
         ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterScreen;
         SetResourceReference(BackgroundProperty, "VrcCanvas"); SetResourceReference(ForegroundProperty, "VrcText");
         var panel = new StackPanel { Margin = new(24) };
-        panel.Children.Add(new TextBlock { Text = "Downloading VRC Group Tools", FontSize = 24, FontWeight = FontWeights.SemiBold });
-        panel.Children.Add(_status); panel.Children.Add(_bar); panel.Children.Add(_cancel); Content = panel;
+        panel.Children.Add(DialogLayout.Header(MaterialDesignThemes.Wpf.PackIconKind.DownloadOutline,
+            "Updating VRCGT", "Keep VRCGT open while the update downloads."));
+        _bar.SetResourceReference(ForegroundProperty, "VrcAccentFill");
+        _bar.SetResourceReference(BackgroundProperty, "VrcBorder");
+        _bar.SetResourceReference(StyleProperty, "VrcProgress");
+        panel.Children.Add(_status);
+        panel.Children.Add(_bar);
+        panel.Children.Add(_cancel); Content = panel;
         void Cancel() { cancellation.Cancel(); _cancel.IsEnabled = false; _status.Text = "Cancelling update…"; }
         _cancel.Click += (_, _) => Cancel();
         Closing += (_, e) => { if (!_finished) { e.Cancel = true; Cancel(); } };

@@ -9,7 +9,7 @@ static class GroupUiTests
 {
     public static Task RunAsync(IVRChatApiService api, ISettingsService settings, GroupInviteLedger ledger)
     {
-        var done = new TaskCompletionSource();
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
             try
@@ -39,7 +39,9 @@ static class GroupUiTests
                 var scan = buttons.Single(b => b.Command == vm.ScanGameLogCommand);
                 Check(scan.TranslatePoint(new Point(), view).X + scan.ActualWidth <= view.ActualWidth, "Scan action is clipped by nonmember filter");
                 view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+                // Purge WPF weak event handlers on their owning STA before test completion.
                 app.Shutdown();
+                app.Dispatcher.InvokeShutdown();
                 done.SetResult();
             }
             catch (Exception ex) { done.SetException(ex); }

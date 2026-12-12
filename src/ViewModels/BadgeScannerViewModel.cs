@@ -21,6 +21,7 @@ public partial class BadgeScannerViewModel : ObservableObject
     private string _groupId = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChangeScan))]
     private bool _isScanning;
 
     [ObservableProperty]
@@ -30,15 +31,19 @@ public partial class BadgeScannerViewModel : ObservableObject
     private int _totalMembers;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UnknownCount))]
     private int _scannedMembers;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UnknownCount))]
     private int _verifiedCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UnknownCount))]
     private int _unverifiedCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UnknownCount))]
     private int _kickedCount;
 
     [ObservableProperty]
@@ -48,13 +53,22 @@ public partial class BadgeScannerViewModel : ObservableObject
     private string _filterMode = "All";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChangeScan))]
     private bool _isKicking;
 
     [ObservableProperty]
-    private ObservableCollection<MemberScanResult> _allResults = new();
+    [NotifyPropertyChangedFor(nameof(CanChangeScan))]
+    private bool _isLoading;
 
     [ObservableProperty]
-    private ObservableCollection<MemberScanResult> _filteredResults = new();
+    private int _selectedCount;
+
+    public int UnknownCount => Math.Max(0, ScannedMembers - VerifiedCount - UnverifiedCount - KickedCount);
+
+    public bool CanChangeScan => !IsScanning && !IsKicking && !IsLoading;
+
+    public ObservableCollection<MemberScanResult> AllResults { get; } = new();
+    public ObservableCollection<MemberScanResult> FilteredResults { get; } = new();
 
     public BadgeScannerViewModel()
     {
@@ -69,21 +83,53 @@ public partial class BadgeScannerViewModel : ObservableObject
         ApplyFilter();
     }
 
+    private bool MatchesFilter(MemberScanResult row) => FilterMode switch
+    {
+        "Verified" => !row.WasKicked && row.IsAgeVerified == true,
+        "Unverified" => !row.WasKicked && row.IsAgeVerified == false,
+        "Unknown" => !row.WasKicked && row.IsAgeVerified == null,
+        _ => true
+    };
+
     private void ApplyFilter()
     {
         FilteredResults.Clear();
-        var filtered = FilterMode switch
-        {
-            "Verified" => AllResults.Where(r => r.IsAgeVerified == true),
-            "Unverified" => AllResults.Where(r => r.IsAgeVerified == false),
-            "Unknown" => AllResults.Where(r => r.IsAgeVerified == null),
-            _ => AllResults
-        };
+        foreach (var row in AllResults.Where(MatchesFilter))
+            FilteredResults.Add(row);
+    }
 
-        foreach (var item in filtered)
-        {
-            FilteredResults.Add(item);
-        }
+    private void ResetResults()
+    {
+        foreach (var row in AllResults)
+            row.PropertyChanged -= ResultChanged;
+        AllResults.Clear();
+        FilteredResults.Clear();
+        SelectedCount = 0;
+    }
+
+    private void AddResult(MemberScanResult row)
+    {
+        // Cached rows must never restore a previous moderation selection.
+        row.IsSelected = false;
+        row.PropertyChanged += ResultChanged;
+        AllResults.Add(row);
+        if (MatchesFilter(row))
+            FilteredResults.Add(row);
+    }
+
+    private void ResultChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MemberScanResult.IsSelected) && sender is MemberScanResult row)
+            SelectedCount += row.IsSelected ? 1 : -1;
+    }
+
+    private void MarkKicked(MemberScanResult row)
+    {
+        row.IsSelected = false;
+        row.WasKicked = true;
+        KickedCount++;
+        if (row.IsAgeVerified == true) VerifiedCount--;
+        if (row.IsAgeVerified == false) UnverifiedCount--;
     }
 
     [RelayCommand]
@@ -99,8 +145,7 @@ public partial class BadgeScannerViewModel : ObservableObject
 
         IsScanning = true;
         _cancellationTokenSource = new CancellationTokenSource();
-        AllResults.Clear();
-        FilteredResults.Clear();
+        ResetResults();
         VerifiedCount = 0;
         UnverifiedCount = 0;
         KickedCount = 0;
@@ -192,19 +237,22 @@ public partial class BadgeScannerViewModel : ObservableObject
 
                 System.Windows.Application.Current.Dispatcher.Invoke(() =>
                 {
-                    AllResults.Add(result);
+                    AddResult(result);
                     VerifiedCount = verified;
                     UnverifiedCount = unverified;
-                    StatusMessage = $"Scanned {ScannedMembers}/{TotalMembers} - {verified} verified, {unverified} unverified";
-                    ApplyFilter();
+                    StatusMessage = $"Scanned {ScannedMembers:N0} of {TotalMembers:N0} members";
                 });
             }
 
             if (!_cancellationTokenSource.Token.IsCancellationRequested)
             {
                 await _cacheService.SaveAsync($"badge_scan_{cleanGroupId}", AllResults.ToList());
-                StatusMessage = $"Scan complete! {verified} verified, {unverified} unverified out of {TotalMembers} members";
+                StatusMessage = $"Scan complete · {ScannedMembers:N0} members";
             }
+        }
+        catch (OperationCanceledException) when (_cancellationTokenSource.IsCancellationRequested)
+        {
+            StatusMessage = "Scan cancelled";
         }
         catch (Exception ex)
         {
@@ -236,30 +284,35 @@ public partial class BadgeScannerViewModel : ObservableObject
 
         var cleanGroupId = NormalizeGroupId(GroupId);
         StatusMessage = "Loading cached scan results...";
-        var cached = await _cacheService.LoadAsync<List<MemberScanResult>>($"badge_scan_{cleanGroupId}");
-        if (cached == null || cached.Count == 0)
+        IsLoading = true;
+        try
         {
-            StatusMessage = "No cached scan results found";
-            return;
+            var cached = await _cacheService.LoadAsync<List<MemberScanResult>>($"badge_scan_{cleanGroupId}");
+            if (cached == null || cached.Count == 0)
+            {
+                StatusMessage = "No cached scan results found";
+                return;
+            }
+
+            ResetResults();
+            foreach (var item in cached)
+                AddResult(item);
+
+            TotalMembers = ScannedMembers = AllResults.Count;
+            VerifiedCount = AllResults.Count(r => !r.WasKicked && r.IsAgeVerified == true);
+            UnverifiedCount = AllResults.Count(r => !r.WasKicked && r.IsAgeVerified == false);
+            KickedCount = AllResults.Count(r => r.WasKicked);
+            ProgressPercent = 100;
+            StatusMessage = $"Loaded {AllResults.Count:N0} cached results";
         }
-
-        AllResults.Clear();
-        FilteredResults.Clear();
-
-        foreach (var item in cached)
+        catch (Exception ex)
         {
-            AllResults.Add(item);
+            StatusMessage = $"Could not load cached results. {ex.Message}";
         }
-
-        TotalMembers = AllResults.Count;
-        ScannedMembers = AllResults.Count;
-        VerifiedCount = AllResults.Count(r => r.IsAgeVerified == true);
-        UnverifiedCount = AllResults.Count(r => r.IsAgeVerified == false);
-        KickedCount = AllResults.Count(r => r.WasKicked);
-        ProgressPercent = TotalMembers > 0 ? 100 : 0;
-        ApplyFilter();
-
-        StatusMessage = $"Loaded {AllResults.Count} cached results";
+        finally
+        {
+            IsLoading = false;
+        }
     }
 
     private static string NormalizeGroupId(string groupId)
@@ -282,7 +335,7 @@ public partial class BadgeScannerViewModel : ObservableObject
         {
             result.IsSelected = true;
         }
-        StatusMessage = $"Selected {AllResults.Count(r => r.IsSelected)} unverified members";
+        StatusMessage = $"{SelectedCount:N0} selected across all filters";
     }
 
     [RelayCommand]
@@ -340,13 +393,7 @@ public partial class BadgeScannerViewModel : ObservableObject
         
         foreach (var member in FilteredResults)
         {
-            var status = member.IsAgeVerified switch
-            {
-                true => "Verified",
-                false when member.WasKicked => "Kicked",
-                false => "Not Verified",
-                _ => "Unknown"
-            };
+            var status = member.VerificationStatus;
             sb.AppendLine($"{member.DisplayName} | {member.UserId} | {status}");
         }
 
@@ -392,11 +439,8 @@ public partial class BadgeScannerViewModel : ObservableObject
                 var success = await _apiService.KickGroupMemberAsync(cleanGroupId, member.UserId);
                 if (success)
                 {
-                    member.WasKicked = true;
-                    member.IsSelected = false;
+                    MarkKicked(member);
                     kicked++;
-                    KickedCount++;
-                    UnverifiedCount--;
                     Console.WriteLine($"[BADGE-SCAN] Kicked: {member.DisplayName} ({member.UserId})");
                 }
                 else
@@ -451,10 +495,8 @@ public partial class BadgeScannerViewModel : ObservableObject
                 var success = await _apiService.KickGroupMemberAsync(cleanGroupId, member.UserId);
                 if (success)
                 {
-                    member.WasKicked = true;
+                    MarkKicked(member);
                     kicked++;
-                    KickedCount++;
-                    UnverifiedCount--;
                     Console.WriteLine($"[BADGE-SCAN] Kicked: {member.DisplayName} ({member.UserId})");
                 }
                 else
@@ -539,21 +581,13 @@ public partial class MemberScanResult : ObservableObject
     private bool _isSelected;
     
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VerificationStatus))]
     private bool _wasKicked;
 
-    public string VerificationStatus => IsAgeVerified switch
+    public string VerificationStatus => WasKicked ? "Kicked" : IsAgeVerified switch
     {
-        true => "✓ Verified",
-        false when WasKicked => "✗ Kicked",
-        false => "✗ Not Verified",
-        _ => "? Unknown"
-    };
-
-    public string StatusColor => IsAgeVerified switch
-    {
-        true => "#4CAF50",
-        false when WasKicked => "#FF9800",
-        false => "#F44336",
-        _ => "#9E9E9E"
+        true => "Verified 18+",
+        false => "Not verified",
+        _ => "Unknown"
     };
 }

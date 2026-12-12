@@ -1,22 +1,53 @@
 <UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" x:Class="VRCGroupTools.Views.OpenInstanceAnnouncementsView" DataContextChanged="ContextChanged" Unloaded="ViewUnloaded">
- <Border Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="20" Margin="0,0,0,15" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-  <StackPanel>
-   <TextBlock Text="Discovered open group instances → Discord (opt-in)" Foreground="{DynamicResource VrcText}" FontWeight="Bold"/>
-   <TextBlock Text="{Binding GroupId}" Foreground="{DynamicResource VrcText}" Margin="0,8"/>
-   <TextBlock Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" Text="Separate from audit notifications. Only freshly verified group-public instances are advertised; members/plus/private/unknown are withheld. Once per full instance and destination, including restarts. No closure notifications. No mentions. Checks only prepare previews, NEVER send. Review and approve EACH message explicitly; destination channel/server and exact content are shown before sending. Checks every 2 minutes; launch/logout/group switch starts paused."/>
-   <CheckBox Content="Enable local announcement drafts for this exact group (not permission to send)" IsChecked="{Binding OptIn}" Foreground="{DynamicResource VrcText}" Margin="0,12"/>
-   <TextBlock Text="Discord webhook URL (masked; encrypted for this Windows user; never exported)" Foreground="{DynamicResource VrcMuted}"/>
-   <PasswordBox x:Name="WebhookSecret" Margin="0,6" AutomationProperties.Name="Open-instance Discord webhook secret"/>
-   <WrapPanel Margin="0,10">
-    <Button Content="Save encrypted destination" Click="SaveClicked" Margin="0,0,8,8"/>
-    <Button Content="Start checks" Command="{Binding StartCommand}" Margin="0,0,8,8"/>
-    <Button Content="Pause" Command="{Binding PauseCommand}" Margin="0,0,8,8"/>
-    <Button Content="Disable for group" Command="{Binding DisableCommand}" Margin="0,0,8,8"/>
-    <Button Content="Review ready messages (approve each)" Command="{Binding ReviewReadyCommand}" Margin="0,0,8,8"/>
-    <Button Content="Refresh status" Command="{Binding RefreshStatusCommand}" Margin="0,0,8,8"/>
-   </WrapPanel>
-   <ItemsControl ItemsSource="{Binding Ready}"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding Content}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" Margin="0,6"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-   <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="{DynamicResource VrcMuted}"/>
-  </StackPanel>
- </Border>
+    <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12" VerticalAlignment="Top">
+        <StackPanel>
+            <TextBlock Text="Instance announcements" Style="{StaticResource VrcSectionTitle}" Margin="0,2,0,10"/>
+            <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource VrcBorder}" Padding="0,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="1.4*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                        <TextBlock Text="Group" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock Text="Drafts apply to this group only." Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding GroupId}" FontFamily="Consolas" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource VrcBorder}" Padding="0,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                        <TextBlock Text="Prepare local drafts" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock Text="Checks run every two minutes. Review and approve each message before it is sent." Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <ToggleButton Style="{StaticResource VrcSwitch}" IsChecked="{Binding OptIn}" AutomationProperties.Name="Prepare local drafts for this group"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <TextBlock Text="Discord webhook URL" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" />
+            <DockPanel Margin="0,0,0,6">
+                <Button DockPanel.Dock="Right" Content="Save destination" Click="SaveClicked" Margin="12,0,0,0"/>
+                <PasswordBox x:Name="WebhookSecret" AutomationProperties.Name="Open-instance Discord webhook secret"/>
+            </DockPanel>
+            <TextBlock Text="Encrypted for this Windows user and excluded from exports. Checks pause on launch, logout and group changes." Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" />
+            <WrapPanel Margin="0,6,0,8">
+                <Button Content="Start checks" Command="{Binding StartCommand}" Style="{StaticResource VrcSecondaryButton}" Margin="0,0,8,6"/>
+                <Button Content="Pause" Command="{Binding PauseCommand}" Style="{StaticResource VrcSecondaryButton}" Margin="0,0,8,6"/>
+                <Button Content="Refresh status" Command="{Binding RefreshStatusCommand}" Style="{StaticResource VrcSecondaryButton}" Margin="0,0,8,6"/>
+                <Button Content="Disable for group" Command="{Binding DisableCommand}" Style="{StaticResource VrcSecondaryButton}" Margin="0,0,8,6"/>
+                <Button Content="Review messages" Command="{Binding ReviewReadyCommand}" Style="{StaticResource VrcPrimaryButton}" Margin="0,0,8,6"/>
+            </WrapPanel>
+            <TextBlock DockPanel.Dock="Top" Text="{Binding Status}" TextWrapping="Wrap" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,10" Visibility="{Binding Status, Converter={StaticResource EmptyStringToVisibilityConverter}}" AutomationProperties.LiveSetting="Polite"/>
+            <ItemsControl ItemsSource="{Binding Ready}"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding Content}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" Margin="0,6"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+            <TextBlock Text="Only freshly verified group-public instances qualify. Each destination receives at most one message per instance. No mentions or closure messages. Confirm the server, channel and text for each draft." Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,6,0,2"/>
+        </StackPanel>
+    </Border>
 </UserControl>
