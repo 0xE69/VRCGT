@@ -48,6 +48,14 @@
       </Expander>
      </StackPanel>
      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel><TextBlock Text="COMMUNITY" Style="{StaticResource VrcEyebrow}" Foreground="{DynamicResource VrcSubtle}" Margin="11,12,0,5"/>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="Dashboard" HorizontalContentAlignment="Stretch" Height="34" Margin="0,0,0,1" Padding="11,0" ToolTip="Dashboard" AutomationProperties.Name="Dashboard">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="Dashboard"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><materialDesign:PackIcon Kind="ViewDashboardOutline" Width="17" Height="17" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Dashboard" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="ActivityCentre" HorizontalContentAlignment="Stretch" Height="34" Margin="0,0,0,1" Padding="11,0" ToolTip="Activity centre" AutomationProperties.Name="Activity centre">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="ActivityCentre"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><materialDesign:PackIcon Kind="Pulse" Width="17" Height="17" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Activity centre" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
 <Button Command="{Binding SelectModuleCommand}" CommandParameter="GroupInfo" HorizontalContentAlignment="Stretch" Height="34" Margin="0,0,0,1" Padding="11,0" ToolTip="Group info" AutomationProperties.Name="Group info">
  <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="GroupInfo"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
  <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><materialDesign:PackIcon Kind="AccountGroupOutline" Width="17" Height="17" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Group info" FontSize="13" VerticalAlignment="Center"/></Grid>
@@ -146,6 +154,14 @@
                 <Setter Property="HorizontalScrollBarVisibility" Value="Auto"/>
                 <Style.Triggers>
                     <!-- Let Group info use the available width after zoom and scroll only inside its page. -->
+                    <DataTrigger Binding="{Binding CurrentModule}" Value="Dashboard">
+                        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+                        <Setter Property="VerticalScrollBarVisibility" Value="Disabled"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding CurrentModule}" Value="ActivityCentre">
+                        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+                        <Setter Property="VerticalScrollBarVisibility" Value="Disabled"/>
+                    </DataTrigger>
                     <DataTrigger Binding="{Binding CurrentModule}" Value="GroupInfo">
                         <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
                         <Setter Property="VerticalScrollBarVisibility" Value="Disabled"/>
@@ -156,6 +172,12 @@
         <ContentControl Content="{Binding}" Foreground="{DynamicResource VrcText}">
  <ContentControl.LayoutTransform><ScaleTransform ScaleX="{Binding AppSettingsVM.UiZoom}" ScaleY="{Binding AppSettingsVM.UiZoom}"/></ContentControl.LayoutTransform>
                         <ContentControl.Resources>
+                            <DataTemplate x:Key="Dashboard">
+                                <views:DashboardView DataContext="{Binding DashboardVM}"/>
+                            </DataTemplate>
+                            <DataTemplate x:Key="ActivityCentre">
+                                <views:ActivityCentreView DataContext="{Binding ActivityCentreVM}"/>
+                            </DataTemplate>
                             <DataTemplate x:Key="GroupInfo">
                                 <views:GroupInfoView DataContext="{Binding GroupInfoVM}"/>
                             </DataTemplate>
@@ -218,6 +240,16 @@
                                 <Setter Property="Width" Value="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource ViewportSizeConverter}, ConverterParameter=800}"/>
                                 <Setter Property="ContentTemplate" Value="{StaticResource GroupInfo}"/>
                                 <Style.Triggers>
+                                    <DataTrigger Binding="{Binding CurrentModule}" Value="Dashboard">
+                                        <Setter Property="Width" Value="Auto"/>
+                                        <Setter Property="Height" Value="Auto"/>
+                                        <Setter Property="ContentTemplate" Value="{StaticResource Dashboard}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding CurrentModule}" Value="ActivityCentre">
+                                        <Setter Property="Width" Value="Auto"/>
+                                        <Setter Property="Height" Value="Auto"/>
+                                        <Setter Property="ContentTemplate" Value="{StaticResource ActivityCentre}"/>
+                                    </DataTrigger>
                                     <DataTrigger Binding="{Binding CurrentModule}" Value="GroupInfo">
                                         <Setter Property="Width" Value="Auto"/>
                                         <Setter Property="Height" Value="Auto"/>

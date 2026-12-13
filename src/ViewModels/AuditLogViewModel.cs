@@ -83,11 +83,31 @@ public partial class AuditLogViewModel : ObservableObject
         StartDate = DateTime.Now.AddDays(-30);
     }
 
+    public bool Paused { get; private set; }
+    public bool StartFailed { get; private set; }
+    private string? _activeGroup;
+    public void ClearGroup()
+    {
+        _activeGroup = null;
+        _auditLogService.StopPolling();
+        IsPollingActive = false;
+        OnNewLogsReceived(this, []);
+    }
+    public void Pause()
+    {
+        Paused = true;
+        StartFailed = false;
+        _auditLogService.StopPolling();
+        IsPollingActive = false;
+        StatusMessage = "Polling paused for this session.";
+    }
+
     public async Task InitializeAsync()
     {
         Console.WriteLine("[AUDIT-VM] InitializeAsync() called");
         IsLoading = true;
         StatusMessage = "Initializing audit logs...";
+        StartFailed = false;
         
         try
         {
@@ -96,9 +116,17 @@ public partial class AuditLogViewModel : ObservableObject
             
             if (!string.IsNullOrEmpty(groupId))
             {
-                StatusMessage = $"Loading audit logs for group {groupId}...";
-                Console.WriteLine($"[AUDIT-VM] Starting polling for group: {groupId}");
-                await _auditLogService.StartPollingAsync(groupId);
+                if (_activeGroup != groupId)
+                {
+                    _activeGroup = groupId;
+                    OnNewLogsReceived(this, []);
+                }
+                if (Paused)
+                {
+                    await _auditLogService.LoadPausedGroupAsync(groupId);
+                    StatusMessage = "Polling paused for this session.";
+                }
+                else await _auditLogService.StartPollingAsync(groupId);
                 IsPollingActive = _auditLogService.IsPolling;
                 Console.WriteLine($"[AUDIT-VM] Polling started: {IsPollingActive}");
             }
@@ -110,6 +138,7 @@ public partial class AuditLogViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            StartFailed = true;
             StatusMessage = $"✗ Error: {ex.Message}";
             Console.WriteLine($"[AUDIT-VM] ERROR: {ex}");
         }
@@ -305,6 +334,7 @@ public partial class AuditLogViewModel : ObservableObject
     [RelayCommand]
     private async Task FetchHistoryAsync()
     {
+        if (string.IsNullOrEmpty(_apiService.CurrentGroupId)) return;
         if (IsFetchingHistory) return;
 
         Console.WriteLine("[AUDIT-VM] FetchHistoryAsync() called - fetching historical logs");
@@ -340,6 +370,7 @@ public partial class AuditLogViewModel : ObservableObject
     [RelayCommand]
     private async Task RefreshAsync()
     {
+        if (string.IsNullOrEmpty(_apiService.CurrentGroupId)) return;
         if (IsLoading) return;
 
         Console.WriteLine("[AUDIT-VM] RefreshAsync() called");
@@ -374,30 +405,15 @@ public partial class AuditLogViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void TogglePolling()
+    private async Task TogglePollingAsync()
     {
-        Console.WriteLine($"[AUDIT-VM] TogglePolling() called - currently polling: {IsPollingActive}");
-        if (IsPollingActive)
+        if (_auditLogService.IsPolling || IsPollingActive)
         {
-            _auditLogService.StopPolling();
-            StatusMessage = "⏸ Polling paused";
+            Pause();
+            return;
         }
-        else
-        {
-            var groupId = _apiService.CurrentGroupId;
-            Console.WriteLine($"[AUDIT-VM] Starting polling for group: {groupId}");
-            if (!string.IsNullOrEmpty(groupId))
-            {
-                _ = _auditLogService.StartPollingAsync(groupId);
-                StatusMessage = "▶ Polling resumed";
-            }
-            else
-            {
-                StatusMessage = "⚠ Cannot start polling - no group selected";
-            }
-        }
-        IsPollingActive = _auditLogService.IsPolling;
-        Console.WriteLine($"[AUDIT-VM] Polling is now: {(IsPollingActive ? "ACTIVE" : "STOPPED")}");
+        Paused = false;
+        await InitializeAsync();
     }
 
     [RelayCommand]

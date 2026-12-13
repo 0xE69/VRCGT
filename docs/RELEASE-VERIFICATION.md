@@ -1,18 +1,20 @@
 # Release verification
 
-## Version 1.2.4
+## Version 1.2.5
 
 The Windows workflow verifies the installer, portable package and ten offline test suites. Pull requests run the checks before publication. The [build results](https://github.com/0xE69/VRCGT/actions/workflows/build.yml) record each run. The [release feed](https://github.com/0xE69/VRCGT/releases) lists downloadable versions.
 
 | Area | What the checks cover |
 | --- | --- |
+| Dashboard | Hourly readings, prior-day comparison, audit event deduplication, failed request counts, read-only operation and group changes during a refresh. |
+| Activity centre | The suite stops an empty SQLite run alongside pending join requests and mocked audit polling. It verifies cancellation, navigation and independent resume. Security tests cover an audit response received after Stop. |
 | Membership | SQLite role additions, role removals and row removals survive reopening the database. An interrupted member request reports an incomplete result to callers requiring a complete roster. |
 | Group info | The UI suite uses a simulated statistics provider. A second preview reads synthetic history points from a local JSON file and renders the chart, figures and scan date. [Sample chart](images/member-history.png) |
-| Interface | The standard gallery contains 142 renders across 18 workspace routes and associated dialogs. The optional sample chart adds a 143rd image. [Reproduce the interface review](INTERFACE-REDESIGN.md) |
+| Interface | The standard gallery contains 154 renders across 20 workspace routes and associated dialogs. The optional sample chart adds a 155th image. [Reproduce the interface review](INTERFACE-REDESIGN.md) |
 | Staff & safety | Offline logs and SQLite fixtures cover roles and individual overrides, duplicated events, unfinished visits, conflicting openers, staff coverage, room timelines, CSV safety, avatar ID matches and group isolation. |
 | Auto closer | Offline instance and audit responses cover multiple openers, duplicate names, mismatched worlds and groups, denied access, manual closure, group changes and whitelist persistence. |
 | Bulk inviter | The WPF test starts an empty SQLite monitor, changes pages, returns to the running tab and checks Stop and group changes. Set `VRCGT_TEST_BACKGROUND_SCAN=1` to wait for a second scan on Group info. |
-| Updates | The candidate tests check discovery and staging with installed-version fixtures for 1.1.18, 1.1.34 through 1.1.42 and 1.2.0 through 1.2.3. The original 1.1.18 updater also runs separately against the candidate. |
+| Updates | The candidate tests check discovery and staging with installed-version fixtures for 1.1.18, 1.1.34 through 1.1.42 and 1.2.0 through 1.2.4. The original 1.1.18 updater also runs separately against the candidate. |
 
 These checks exercise offline transports, temporary data and disposable updater targets. Live VRChat operations, Discord delivery and replacement of a user's installed copy require separate verification.
 
@@ -55,6 +57,7 @@ Earlier releases added the following checks. The counts refer to the test groups
 
 | Version | Coverage |
 | --- | --- |
+| 1.2.4 | Added observed attendance, room lifetimes, avatar watchlist checks and update staging from 1.2.3. |
 | 1.2.3 | Added Auto closer exemptions, Bulk inviter navigation checks and update staging from 1.2.2. |
 | 1.2.2 | Added member history previews, cached roster edits, incident recovery and update staging from 1.2.1. |
 | 1.2.1 | Expanded compact layouts, badge scanner states and update staging from 1.2.0. |

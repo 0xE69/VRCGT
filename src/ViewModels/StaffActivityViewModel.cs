@@ -47,6 +47,24 @@ public sealed partial class StaffActivityViewModel : ObservableObject
     private bool _rolesLoaded;
     private string? _scanSummary;
     private bool Configured => _group != null && (_group.StaffRoles.Count > 0 || _group.StaffMembers.Count > 0);
+    public bool TeamConfigured => Configured;
+    public bool Monitoring => _timer.IsEnabled;
+    public bool Paused { get; private set; }
+    public DateTime? LastRefreshUtc { get; private set; }
+    public void SetPaused(bool pause)
+    {
+        Paused = pause;
+        if (pause)
+        {
+            _timer.Stop();
+            if (Configured) Status = "Automatic refresh paused. Use Refresh for a manual check.";
+        }
+        else if (Configured)
+        {
+            _timer.Start();
+            _ = RefreshCoreAsync(false);
+        }
+    }
     private static string Key(string group) => "staff_visits_v1_" + group;
 
     [ObservableProperty] private int _tab;
@@ -87,6 +105,7 @@ public sealed partial class StaffActivityViewModel : ObservableObject
         _group = string.IsNullOrEmpty(id) ? null : _settings.GetGroupConfig(id);
         _roster = []; _staff = []; _visits = []; _events = []; _references = [];
         _asOf = DateTime.UtcNow;
+        LastRefreshUtc = null;
         Busy = _rolesLoaded = false;
         _scanSummary = null;
         WatchlistOnly = false;
@@ -102,11 +121,12 @@ public sealed partial class StaffActivityViewModel : ObservableObject
         Roles = _group.StaffRoles.Select(r => new StaffRoleOption(r.Key, r.Value, true)).ToList();
         UpdateAvatars();
         Status = "Choose roles or people under Staff setup to start a report.";
-        if (Configured)
+        if (Configured && !Paused)
         {
             _timer.Start();
             _ = RefreshCoreAsync(false);
         }
+        else if (Configured) Status = "Automatic refresh paused in Activity centre.";
     }
 
     public async Task OpenAsync()
@@ -128,7 +148,7 @@ public sealed partial class StaffActivityViewModel : ObservableObject
             }
             catch (Exception) { if (token.IsCancellationRequested) return; }
         }
-        await RefreshCoreAsync(false);
+        if (!Paused || !Configured) await RefreshCoreAsync(false);
     }
 
     private DateTime FromUtc => _asOf.ToLocalTime().Date.AddDays(Period switch { 0 => 0, 2 => -29, _ => -6 }).ToUniversalTime();
@@ -186,7 +206,7 @@ public sealed partial class StaffActivityViewModel : ObservableObject
             Status = "Could not save the team. The previous selection still applies.";
             return;
         }
-        if (Configured) _timer.Start(); else _timer.Stop();
+        if (Configured && !Paused) _timer.Start(); else _timer.Stop();
         Tab = 0;
         await RefreshCoreAsync(false);
     }
@@ -195,7 +215,7 @@ public sealed partial class StaffActivityViewModel : ObservableObject
     private Task RefreshAsync()
     {
         _rolesLoaded = false;
-        return OpenAsync();
+        return Paused && Configured ? RefreshCoreAsync(false) : OpenAsync();
     }
 
     [RelayCommand]
@@ -243,6 +263,7 @@ public sealed partial class StaffActivityViewModel : ObservableObject
             if (token.IsCancellationRequested) return;
             var previousDay = _asOf.ToLocalTime().Date;
             _asOf = now;
+            LastRefreshUtc = now;
             _staff = staff; _visits = visits; _events = events;
             UpdateReport();
             if (avatars)
@@ -253,7 +274,7 @@ public sealed partial class StaffActivityViewModel : ObservableObject
             if (avatars || previousDay != now.ToLocalTime().Date) UpdateAvatars();
             Status = !Configured ? "Choose roles or people under Staff setup to start a report."
                 : staff.Count == 0 ? "No matching staff in the saved roster. Use Members → Refresh."
-                : $"Updated {now.ToLocalTime():HH:mm:ss}  ·  Every 60s  ·  {staff.Count:N0} staff  ·  {scan.Files} local logs" +
+                : $"Updated {now.ToLocalTime():HH:mm:ss}  ·  {(Paused ? "Paused" : "Every 60s")}  ·  {staff.Count:N0} staff  ·  {scan.Files} local logs" +
                   (scan.Skipped > 0 ? $"  ·  {scan.Skipped} unreadable" : "") +
                   (events.Count == 10000 ? "  ·  Audit history truncated" : "") +
                   (roster.Count == 0 && group.StaffRoles.Count > 0 ? "  ·  Role roster unavailable" : "");

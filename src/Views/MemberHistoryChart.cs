@@ -6,6 +6,28 @@ namespace VRCGroupTools.Views;
 
 public sealed class MemberHistoryChart : FrameworkElement
 {
+    private (Point Point, MemberHistoryPoint Value)[] _targets = [];
+    private readonly System.Windows.Controls.ToolTip _hover = new();
+    protected override void OnMouseMove(System.Windows.Input.MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (_targets.Length == 0) return;
+        var x = e.GetPosition(this).X;
+        var target = _targets.MinBy(p => Math.Abs(p.Point.X - x));
+        _hover.Content = $"{DateTimeOffset.FromUnixTimeSeconds(target.Value.Timestamp).LocalDateTime:dd MMM HH:mm}   ·   {target.Value.Members:N0}";
+        _hover.PlacementTarget = this;
+        _hover.Placement = System.Windows.Controls.Primitives.PlacementMode.Relative;
+        _hover.HorizontalOffset = target.Point.X;
+        _hover.VerticalOffset = target.Point.Y - 36;
+        _hover.IsOpen = true;
+    }
+
+    protected override void OnMouseLeave(System.Windows.Input.MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        _hover.IsOpen = false;
+    }
+
     public static readonly DependencyProperty HistoryProperty = DependencyProperty.Register(
         nameof(History), typeof(VrcMemberHistory), typeof(MemberHistoryChart),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -19,6 +41,9 @@ public sealed class MemberHistoryChart : FrameworkElement
     protected override void OnRender(DrawingContext drawing)
     {
         base.OnRender(drawing);
+        _hover.IsOpen = false;
+        _targets = [];
+        drawing.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
         var samples = History?.Points?.Where(p => p.Members >= 0 && p.Timestamp is >= 0 and <= 253402300799)
             .OrderBy(p => p.Timestamp).ToList();
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
@@ -27,7 +52,7 @@ public sealed class MemberHistoryChart : FrameworkElement
             System.Windows.FlowDirection.LeftToRight, new Typeface("Segoe UI"), 12, muted, dpi);
         if (samples == null || samples.Count == 0)
         {
-            drawing.DrawText(Label("No member history available."), new Point(0, 10));
+            drawing.DrawText(Label(DataContext is ViewModels.DashboardViewModel dashboard ? dashboard.Empty : "No member history available."), new Point(0, 10));
             return;
         }
 
@@ -50,6 +75,7 @@ public sealed class MemberHistoryChart : FrameworkElement
         var points = samples.Select(sample => new Point(
             last == first ? (left + right) / 2 : left + (sample.Timestamp - first) * (right - left) / (last - first),
             Y(sample.Members!.Value))).ToArray();
+        _targets = points.Zip(samples, (point, sample) => (point, sample)).ToArray();
         if (points.Length > 1)
         {
             var area = new StreamGeometry();
@@ -67,7 +93,7 @@ public sealed class MemberHistoryChart : FrameworkElement
         }
         foreach (var point in points) drawing.DrawEllipse(color, null, point, 2, 2);
         drawing.DrawEllipse(color, new Pen((Brush)FindResource("VrcSurface"), 1.5), points[^1], 4, 4);
-        FormattedText Date(long ts) => Label(DateTimeOffset.FromUnixTimeSeconds(ts).ToString("dd MMM yyyy"));
+        FormattedText Date(long ts) => Label(DateTimeOffset.FromUnixTimeSeconds(ts).LocalDateTime.ToString(last - first < 86400 ? "dd MMM HH:mm" : "dd MMM yyyy"));
         drawing.DrawText(Date(first), new Point(left, bottom + 6));
         var end = Date(last);
         if (last != first && right - end.Width > left + Date(first).Width + 8)

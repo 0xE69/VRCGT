@@ -2,6 +2,14 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
+## [1.2.5] - 2026-12-13
+
+- VRCGT now opens on the [Dashboard](docs/DASHBOARD-AND-ACTIVITY.md). Check membership, online users, occupancy, pending requests, unresolved incidents and API availability. Explore membership, online, join and departure charts over seven or 30 days.
+- Added **Activity centre** with per-service controls, session history, next checks and a confirmation step for **Stop all automation**. Open a row's workspace to review settings before starting a new run.
+- Audit polling stays paused across navigation. Stopping a monitor prevents late responses from triggering new automatic approvals, audit enforcement or audit webhook deliveries.
+- Added update staging checks from 1.2.4.
+- Kept valid hourly readings when a later response omitted one count. SQLite source errors and incomplete Discord preview checks now appear in Activity centre.
+
 ## [1.2.4] - 2026-12-13
 
 - Added [Staff & safety](docs/STAFF-AND-SAFETY.md). Choose roles and individual members per group. Review observed attendance, hosting time, coverage and room lifetimes for today, seven days or 30 days.

@@ -81,7 +81,7 @@ public interface IVRChatApiService
     Task<bool> InviteUserToInstanceAsync(string userId, string worldId, string instanceId);
     Task<bool> InviteUserToInstanceGuardedAsync(string userId, string worldId, string instanceId, Func<bool> canSend);
     Task<List<GroupJoinRequest>> GetGroupJoinRequestsAsync(string groupId);
-    Task<bool> RespondToGroupJoinRequestAsync(string groupId, string userId, string action);
+    Task<bool> RespondToGroupJoinRequestAsync(string groupId, string userId, string action, Func<bool>? canSend = null);
     Task<List<GroupInstanceDetails>> GetGroupInstancesAsync(string groupId);
     Task<CloseInstanceResult> CloseGroupInstanceAsync(string worldId, string instanceId);
     Task<CloseInstanceResult> CloseGroupInstanceGuardedAsync(string worldId, string instanceId, Func<bool> canClose)
@@ -118,6 +118,7 @@ public class InstanceCreateResult
 
 public class GroupInstanceDetails
 {
+    public bool HasUserCount { get; set; } = true;
     public string InstanceId { get; set; } = string.Empty;
     public string WorldId { get; set; } = string.Empty;
     public string WorldName { get; set; } = string.Empty;
@@ -133,6 +134,8 @@ public class GroupInstanceDetails
 
 public class GroupInfo
 {
+    public bool HasMemberCount { get; set; } = true;
+    public bool HasOnlineCount { get; set; } = true;
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string? ShortCode { get; set; }
@@ -721,6 +724,8 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                 Name = json["name"]?.ToString() ?? string.Empty,
                 ShortCode = json["shortCode"]?.ToString(),
                 Description = json["description"]?.ToString(),
+                HasMemberCount = json["memberCount"]?.Value<int?>() >= 0,
+                HasOnlineCount = json["onlineMemberCount"]?.Value<int?>() >= 0,
                 MemberCount = json["memberCount"]?.Value<int?>() ?? 0,
                 OnlineCount = json["onlineMemberCount"]?.Value<int?>() ?? 0,
                 IconUrl = json["iconUrl"]?.ToString(),
@@ -2359,20 +2364,21 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             if (!response.IsSuccessStatusCode)
             {
                 Console.WriteLine($"[GROUP-REQUESTS] Failed to get join requests: {response.StatusCode}");
-                return new List<GroupJoinRequest>();
+                response.EnsureSuccessStatusCode();
             }
 
             var json = JsonConvert.DeserializeObject<JArray>(content);
             if (json == null)
             {
-                return new List<GroupJoinRequest>();
+                throw new Newtonsoft.Json.JsonException("No request list returned.");
             }
 
             var requests = new List<GroupJoinRequest>();
             foreach (var item in json)
             {
                 var userObj = item["user"] as JObject;
-                if (userObj == null) continue;
+                if (userObj == null || string.IsNullOrWhiteSpace(userObj["id"]?.ToString()))
+                    throw new Newtonsoft.Json.JsonException("Incomplete join request.");
 
                 var tags = userObj["tags"]?.ToObject<List<string>>() ?? new List<string>();
                 var isAgeVerified = tags.Any(t => t.Contains("system_age_verified") || t.Contains("age_verified"));
@@ -2393,11 +2399,11 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         catch (Exception ex)
         {
             Console.WriteLine($"[GROUP-REQUESTS] Exception: {ex.Message}");
-            return new List<GroupJoinRequest>();
+            throw;
         }
     }
 
-    public async Task<bool> RespondToGroupJoinRequestAsync(string groupId, string userId, string action)
+    public async Task<bool> RespondToGroupJoinRequestAsync(string groupId, string userId, string action, Func<bool>? canSend = null)
     {
         try
         {
@@ -2409,12 +2415,13 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             };
 
             var url = $"groups/{groupId}/requests/{userId}?apiKey={ApiKey}";
-            var request = new HttpRequestMessage(HttpMethod.Put, url)
+            using var request = new HttpRequestMessage(HttpMethod.Put, url)
             {
                 Content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json")
             };
 
-            var response = await _httpClient.SendAsync(request);
+            if (canSend?.Invoke() == false) return false;
+            using var response = await _httpClient.SendAsync(request);
             var content = await response.Content.ReadAsStringAsync();
             LogHttp("GROUP-REQUEST-RESPOND", url, response, content);
 
@@ -2452,7 +2459,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             if (!response.IsSuccessStatusCode)
             {
                 Console.WriteLine($"[GROUP-INSTANCES] Failed to get instances: {response.StatusCode}");
-                return instances;
+                response.EnsureSuccessStatusCode();
             }
             
             var json = JArray.Parse(content);
@@ -2468,6 +2475,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                         InstanceId = instanceId,
                         WorldId = item["worldId"]?.ToString() ?? (location?.Length == 2 ? location[0] : item["world"]?["id"]?.ToString() ?? ""),
                         Region = ExtractRegion(item),
+                        HasUserCount = (item["userCount"]?.Value<int?>() ?? item["n_users"]?.Value<int?>() ?? item["memberCount"]?.Value<int?>()) >= 0,
                         UserCount = item["userCount"]?.Value<int>() ?? item["n_users"]?.Value<int>() ?? item["memberCount"]?.Value<int>() ?? 0,
                         OwnerId = item["ownerId"]?.ToString() ?? "",
                         QueueEnabled = item["queueEnabled"]?.Value<bool>() ?? false
@@ -2519,6 +2527,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                 catch (Exception parseEx)
                 {
                     Console.WriteLine($"[GROUP-INSTANCES] Failed to parse instance: {parseEx.Message}");
+                    throw;
                 }
             }
             
@@ -2527,6 +2536,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         catch (Exception ex)
         {
             Console.WriteLine($"[GROUP-INSTANCES] Exception: {ex.Message}");
+            throw;
         }
         
         return instances;

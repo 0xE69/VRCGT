@@ -19,6 +19,53 @@ using VRCGroupTools.Views;
 internal static class Program
 {
     private static readonly List<string> RenderedPaths = new();
+    private static void WaitFor(Func<bool> condition)
+    {
+        var timeout = Stopwatch.StartNew();
+        while (!condition() && timeout.Elapsed.TotalSeconds < 10) { Pump(); Thread.Sleep(5); }
+        if (!condition()) throw new TimeoutException("Workspace update timed out.");
+    }
+
+    private static void VerifyDashboard(MainViewModel main, PreviewServices services)
+    {
+        var day = DateTime.Today.AddDays(-1);
+        var noon = new DateTimeOffset(day.AddHours(12));
+        var readings = DashboardHistory.Merge([new(noon.AddDays(-32), 1, 1), new(noon, 150, 12)],
+            new(noon.AddMinutes(1), 153, 16), noon.AddDays(1));
+        var history = DashboardHistory.Members(readings, null, noon.AddDays(1));
+        var partial = DashboardHistory.Merge(readings, new(noon.AddMinutes(2), 154, null), noon.AddDays(1));
+        if (partial.Single(s => s.Online != null).At != noon.AddMinutes(1) || partial.Single(s => s.Members != null).Members != 154)
+            throw new Exception("Partial readings overwrote the other metric or moved its timestamp.");
+        if (readings.Count != 1 || readings.Single().Online != 16 || !DashboardHistory.Change(history, 158, day.AddDays(1)).StartsWith("+5 "))
+            throw new Exception("Dashboard hour or yesterday comparison incorrect.");
+        var join = new AuditLogEntry { Id = "a", EventType = "group.user.join", CreatedAt = noon.UtcDateTime };
+        var leave = new AuditLogEntry { Id = "b", EventType = "group.user.leave", CreatedAt = noon.UtcDateTime };
+        var series = DashboardHistory.Events([join, join, leave], "group.user.join", day.AddDays(-6), day.AddHours(13));
+        if (series.Points?.Count != 7 || series.Points.Sum(p => p.Members) != 1) throw new Exception("Incorrect audit counts.");
+        var vm = main.DashboardVM!;
+        WaitFor(() => !vm.Busy);
+        if (vm.Rooms != "2" || vm.Occupancy != "60 in instances" || vm.Requests != "0" || vm.Connection != "Connected")
+            throw new Exception($"Dashboard missed successful checks {vm.Connection}/{vm.Rooms}/{vm.Requests}");
+        vm.Metric = 3;
+        if (vm.History.Points?.LastOrDefault()?.Members != 248) throw new Exception("Online graph missing.");
+        vm.Metric = 0;
+        services.DenyRequests = true;
+        var refresh = vm.RefreshCommand.ExecuteAsync(null);
+        WaitFor(() => refresh.IsCompleted);
+        if (vm.Requests != "—" || vm.Connection != "2/3 checks passed" || services.ModerationCalls != 0)
+            throw new Exception("Request failure shown as zero or triggered moderation.");
+        services.DenyRequests = false;
+        services.PendingInstances = new();
+        refresh = vm.RefreshCommand.ExecuteAsync(null);
+        WaitFor(() => vm.Busy && !main.GroupInfoVM!.IsBusy);
+        vm.ChangeGroup(null);
+        services.PendingInstances.SetResult([new() { UserCount = 400 }]);
+        WaitFor(() => refresh.IsCompleted);
+        if (vm.Rooms != "—" || vm.Members != "—" || vm.History.Points!.Count != 0) throw new Exception("Group data escaped scope.");
+        services.PendingInstances = null;
+        vm.ChangeGroup(main.GroupId);
+        WaitFor(() => !vm.Busy);
+    }
     [STAThread]
     static int Main(string[] args)
     {
@@ -37,6 +84,9 @@ internal static class Program
         catch (Exception ex) { failed++; Console.WriteLine("FAIL staff and safety: " + ex); }
         var assembly = typeof(App).Assembly;
         var main = (MainViewModel)services.GetService(typeof(MainViewModel))!; main.Initialize();
+        if (main.CurrentModule != "Dashboard") throw new Exception("Dashboard was not selected at startup.");
+        VerifyDashboard(main, services);
+        Console.WriteLine("PASS dashboard history, unavailable responses, group switch and read-only checks");
         if (args.Length == 2)
         {
             var snapshot = JsonSerializer.Deserialize<VrcGroupStats>(File.ReadAllText(args[1]), new JsonSerializerOptions(JsonSerializerDefaults.Web));
@@ -64,6 +114,17 @@ internal static class Program
                 var modelName = type.Name switch { "MembersListView" => "MembersListViewModel", "ModerationDialogView" => "ModerationDialogViewModel", _ => type.Name + "Model" };
                 var modelType = assembly.GetType("VRCGroupTools.ViewModels." + modelName);
                 if (modelType != null) view.DataContext = services.GetService(modelType);
+                // Keep the live session timer from rewriting the fictional gallery while rendering.
+                if (view.DataContext is ActivityCentreViewModel source)
+                {
+                    T Service<T>() => (T)services.GetService(typeof(T))!;
+                    var snapshot = new ActivityCentreViewModel(main, Service<ISettingsService>(), Service<IAuditLogService>(),
+                        Service<IAutoCloserService>(), Service<ICalendarEventService>(), Service<OpenInstanceAnnouncementService>());
+                    snapshot.HasGroup = true;
+                    snapshot.Services = source.Services.Select(s => new ServiceActivity(s.Key, s.Name, s.Module)).ToList();
+                    foreach (var row in snapshot.Services) row.Update("Stopped", "Start on its own page.", "—");
+                    view.DataContext = snapshot;
+                }
                 if (view is BadgeScannerView)
                 {
                     var empty = new Border { Padding = new Thickness(22), Background = (Brush)app.FindResource("VrcCanvas"), Child = view };
@@ -187,8 +248,18 @@ internal static class Program
             var chartBounds = history.TransformToAncestor(panel).TransformBounds(new Rect(history.RenderSize));
             if (chartBounds.Top < 0 || chartBounds.Bottom > 740 || chartBounds.Right > 1100 || chartBounds.Width < 350)
                 throw new Exception("Member history is clipped in the compact workspace at 125% zoom.");
+            foreach (var module in new[] { "Dashboard", "ActivityCentre" })
+            {
+                main.SelectModuleCommand.Execute(module); Pump();
+                Render(panel, 1100, 740, Path.Combine(output, "Zoom-" + module + ".png"));
+                var action = Descendants(panel).OfType<Button>().Single(b => b.Command ==
+                    (module == "Dashboard" ? (System.Windows.Input.ICommand)main.DashboardVM!.RefreshCommand : main.ActivityCentreVM!.StopAllCommand));
+                var bounds = action.TransformToAncestor(panel).TransformBounds(new Rect(action.RenderSize));
+                if (bounds.Right > 1100 || bounds.Top < 0 || bounds.Bottom > 740 || bounds.Width < 60)
+                    throw new Exception("Clipped action on " + module);
+            }
             main.AppSettingsVM.UiZoom = 1;
-            foreach (var module in new[] { "GroupInfo", "GroupPosts", "GroupJoinRequests", "Members", "UserSearch", "Bans", "MemberBackup", "InviterHub", "BadgeScanner", "CalendarEvents", "InstanceCreator", "StaffActivity", "AuditLogs", "Discord", "Security", "AutoCloser", "KillSwitch", "AppSettings" })
+            foreach (var module in new[] { "Dashboard", "ActivityCentre", "GroupInfo", "GroupPosts", "GroupJoinRequests", "Members", "UserSearch", "Bans", "MemberBackup", "InviterHub", "BadgeScanner", "CalendarEvents", "InstanceCreator", "StaffActivity", "AuditLogs", "Discord", "Security", "AutoCloser", "KillSwitch", "AppSettings" })
             {
                 errors.Messages.Clear(); main.SelectModuleCommand.Execute(module); Pump();
                 Render(panel, 1480, 920, Path.Combine(output, "Workspace-" + module + ".png"));
@@ -219,8 +290,8 @@ internal static class Program
             if (startBounds.Bottom > 740 || startBounds.Top < 0 || startBounds.Right > 1100 || startBounds.Width < 100)
                 throw new Exception("Expanded SQLite start control is not reachable in the compact workspace");
             Console.WriteLine("PASS expanded SQLite start remains reachable in compact workspace");
-            Dispatcher.CurrentDispatcher.Invoke(() => VerifyBulkNavigation(main, panel, services.Root, output), DispatcherPriority.Normal);
-            Console.WriteLine("PASS 18 workspace navigation routes and compact 125% zoom render");
+            Dispatcher.CurrentDispatcher.Invoke(() => VerifyBulkNavigation(main, panel, services, output), DispatcherPriority.Normal);
+            Console.WriteLine("PASS 20 workspace navigation routes and compact 125% zoom render");
             shell.Close(); Console.WriteLine("RENDER MainWindow");
         }
         catch (Exception ex) { failed++; Console.WriteLine("FAIL MainWindow: " + ex); }
@@ -310,8 +381,9 @@ internal static class Program
         var frame = new DispatcherFrame(); Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => frame.Continue = false)); Dispatcher.PushFrame(frame);
     }
 
-    private static void VerifyBulkNavigation(MainViewModel main, FrameworkElement panel, string root, string output)
+    private static void VerifyBulkNavigation(MainViewModel main, FrameworkElement panel, PreviewServices services, string output)
     {
+        var root = services.Root;
         var bulk = main.InviterHubVM!.BulkInviterVM!;
         var path = Path.Combine(root, "empty.db");
         using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Pooling=False"))
@@ -373,6 +445,36 @@ internal static class Program
             if (!ReferenceEquals(view.DataContext, bulk) || Descendants(view).OfType<TabControl>().Single().SelectedIndex != 1 ||
                 !Descendants(view).OfType<Button>().Any(b => b.Command == bulk.StopCommand && b.Visibility == Visibility.Visible && b.IsEnabled))
                 throw new Exception("Returning to Bulk Inviter lost the running SQLite tab or Stop action.");
+            Navigate("ActivityCentre");
+            var centre = main.ActivityCentreVM!;
+            var joins = main.GroupJoinRequestsVM!;
+            services.PendingRequests = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            joins.AutoAcceptEnabled = true;
+            joins.IsMonitoring = true;
+            centre.Refresh();
+            var row = centre.Services.Single(r => r.Key == "bulk");
+            if (!row.Active || !row.CanControl || !services.Polling || !joins.IsLoading)
+                throw new Exception("Live automation did not appear in Activity centre.");
+            centre.ConfirmStop(() => false);
+            if (!bulk.IsRunning || !joins.IsMonitoring || !services.Polling) throw new Exception("Declining stop changed a job.");
+            centre.ConfirmStop(() => true);
+            services.PendingRequests.SetResult([new GroupJoinRequest { UserId = "sample", DisplayName = "Sample" }]);
+            Wait(run);
+            WaitFor(() => !joins.IsLoading);
+            services.PendingRequests = null;
+            Navigate("AuditLogs");
+            Navigate("Dashboard");
+            Navigate("ActivityCentre");
+            centre.Refresh();
+            if (row.Active || services.Polling || joins.IsMonitoring || main.DashboardVM!.Automatic ||
+                !main.StaffActivityVM!.Paused || services.ModerationCalls != 0 || row.History.Count < 2)
+                throw new Exception("Stop did not persist, lost history or allowed an approval.");
+            centre.OpenCommand.Execute(row); Pump();
+            if (main.CurrentModule != "InviterHub" || main.InviterHubVM!.SelectedMode != "BulkInviter")
+                throw new Exception("Activity centre opened the wrong invitation mode.");
+            centre.ControlCommand.Execute(centre.Services.Single(r => r.Key == "dashboard"));
+            if (!main.DashboardVM.Automatic || services.Polling) throw new Exception("Individual resume affected other services.");
+            Console.WriteLine("PASS activity centre live state, stop confirmation, late join response, navigation and isolated resume");
         }
         finally
         {
@@ -384,6 +486,8 @@ internal static class Program
         if (!bulk.IsRunning) throw new Exception("Could not restart after a manual stop.");
         main.GroupId = "grp_99999999-9999-9999-9999-999999999999";
         Wait(restarted);
+        if (main.GroupInfoVM!.LatestProfile != null || main.GroupInfoVM.Name != "" || main.GroupInfoVM.MemberCount != 0)
+            throw new Exception("A previous group profile remained visible after a scope change.");
         if (bulk.IsRunning) throw new Exception("A group switch left an obsolete run active.");
         Console.WriteLine("PASS SQLite run and source survive workspace navigation until Stop");
     }

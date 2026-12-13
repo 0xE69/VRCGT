@@ -115,11 +115,22 @@ public partial class GroupInfoViewModel : ObservableObject
     }
 
     private int _profileRequest;
+    public GroupInfo? LatestProfile { get; private set; }
+
+    public void ResetProfile()
+    {
+        ++_profileRequest;
+        LatestProfile = null;
+        IsBusy = false;
+        Name = GroupId = CreatedAt = JoinedAt = GroupUrl = Description = IconUrl = BannerUrl = ErrorMessage = "";
+        MemberCount = OnlineCount = 0;
+    }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task RefreshAsync()
     {
         var request = ++_profileRequest;
+        LatestProfile = null;
 
         var groupId = _mainViewModel.GroupId;
         if (string.IsNullOrWhiteSpace(groupId))
@@ -137,12 +148,13 @@ public partial class GroupInfoViewModel : ObservableObject
 
             var info = await _apiService.GetGroupAsync(groupId);
             if (request != _profileRequest || groupId != _mainViewModel.GroupId) return;
-            if (info == null)
+            if (info == null || info.Id != groupId)
             {
                 ErrorMessage = "Failed to load group info (null response).";
                 return;
             }
 
+            LatestProfile = info;
             // Sync only fresh API data, not stale cached details, by the returned group ID.
             await Application.Current.Dispatcher.InvokeAsync(() =>
                 _mainViewModel.UpdateManagedGroupMetadata(info.Id, info.Name, info.IconUrl));

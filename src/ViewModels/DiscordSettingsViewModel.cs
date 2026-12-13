@@ -153,8 +153,12 @@ public partial class DiscordSettingsViewModel : ObservableObject
         LoadSettings();
     }
 
+    public int ActiveAuditCategories { get; private set; }
+    public int MissingAuditWebhooks { get; private set; }
+
     private void UpdateStatus(GroupConfiguration? group)
     {
+        ActiveAuditCategories = MissingAuditWebhooks = 0;
         if (group == null)
         {
             StatusMessage = "Select a managed group to configure audit notifications.";
@@ -175,6 +179,8 @@ public partial class DiscordSettingsViewModel : ObservableObject
         var enabled = categories.Where(c => c.Enabled).ToList();
         var missing = enabled.Where(c => string.IsNullOrWhiteSpace(_discordService.GetWebhookUrlForEventType(c.Event, group.GroupId)))
             .Select(c => c.Name).ToList();
+        ActiveAuditCategories = enabled.Count - missing.Count;
+        MissingAuditWebhooks = missing.Count;
         var message = enabled.Count == 0
             ? "Select at least one event and enter its category webhook below."
             : missing.Count > 0

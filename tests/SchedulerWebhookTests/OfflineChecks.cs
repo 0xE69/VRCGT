@@ -50,6 +50,53 @@ public static class OfflineChecks
  AnnouncementContext context = new("offline-actor", group, true);
  string Database() => Path.Combine(Folder(), "test.db");
  OpenInstanceAnnouncementService Service(string db, FakeDiscord handler, Func<string, CancellationToken, Task<AnnouncementSnapshot>>? discover = null) => new(db, () => context, discover ?? ((_, _) => Task.FromResult(new AnnouncementSnapshot(true, new[] { Candidate() }))), new HttpClient(handler), () => now);
+ await Test("preview status tracks attempted checks, backoff, incomplete results and recovery", async () =>
+ {
+   var calls = 0;
+   using var s = Service(Database(), new FakeDiscord(), (_, _) =>
+   {
+     if (++calls == 1) throw new HttpRequestException("offline");
+     return Task.FromResult(new AnnouncementSnapshot(calls > 2, Array.Empty<AnnounceableInstance>()));
+   });
+   s.Configure(group, url, true);
+   s.Start(group, false);
+   var first = now;
+   await s.PollOnceAsync(group);
+   Check(s.CheckFailed && s.LastCheckUtc == first && s.NextCheckUtc == first.AddMinutes(5), "failure did not set a retry");
+   now = first.AddMinutes(2);
+   await s.PollOnceAsync(group);
+   Check(s.CheckFailed && calls == 1 && s.LastCheckUtc == first, "cooldown counted as a check");
+   now = first.AddMinutes(5);
+   await s.PollOnceAsync(group);
+   Check(s.CheckFailed && s.LastCheckUtc == now && s.NextCheckUtc == now.AddMinutes(2), "incomplete result reported healthy");
+   now = first.AddMinutes(7);
+   await s.PollOnceAsync(group);
+   Check(!s.CheckFailed && s.LastCheckUtc == now && calls == 3, "recovered preview remained in error");
+   s.Stop();
+   Check(!s.CheckFailed && s.NextCheckUtc == null && s.LastCheckUtc == null, "stopped session retained status");
+ });
+ await Test("a cancelled discovery cannot overwrite the next group's state", async () =>
+ {
+   var pending = new TaskCompletionSource<AnnouncementSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+   using var s = Service(Database(), new FakeDiscord(), (_, _) => pending.Task);
+   s.Configure(group, url, true);
+   s.Configure(group2, url, true);
+   s.Start(group, false);
+   var old = s.PollOnceAsync(group);
+   Check(!old.IsCompleted, "expected an outstanding discovery");
+   context = context with { GroupId = group2 };
+   try
+   {
+     s.Start(group2, false);
+     var status = s.Status;
+     var due = s.NextCheckUtc;
+     pending.SetException(new HttpRequestException("old session"));
+     await old;
+     Check(s.IsRunning && !s.CheckFailed && s.LastCheckUtc == null && s.NextCheckUtc == due && s.Status == status,
+        "stale failure modified the new run");
+   }
+   finally { context = context with { GroupId = group }; }
+ });
  string State(string db) { using var c = new SqliteConnection("Data Source=" + db); c.Open(); using var q = c.CreateCommand(); q.CommandText = "SELECT State || ':' || COALESCE(MessageId,'') FROM Delivery LIMIT 1"; return (string?)q.ExecuteScalar() ?? ""; }
  await Test("background checks never publish without per-item approval", async () => { var h = new FakeDiscord(); using var s = new OpenInstanceAnnouncementService(Database(), () => context, (_, _) => Task.FromResult(new AnnouncementSnapshot(true, new[] { Candidate() })), new HttpClient(h), () => now); s.Configure(group,url,true); s.Start(group,false); await s.PollOnceAsync(group); Check(h.Posts==0 && s.Ready.Count==1,"background monitoring published without per-item approval or failed to expose ready draft"); });
  await Test("Discord per-item preview cancellation account-change expiry and closure fail closed", async () => {

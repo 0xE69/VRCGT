@@ -158,6 +158,23 @@ await Test("Skipped profiles, filters, members and shared history add no delay o
     }
 });
 
+await Test("Activity centre distinguishes a locked source, recovery and a failed scan", async () =>
+{
+    int reads = 0;
+    using var session = new SqliteBulkInviteSession(_ => ++reads switch
+        {
+            1 => throw new Microsoft.Data.Sqlite.SqliteException("Busy", 5),
+            2 => Task.FromResult(new List<string>()),
+            _ => throw new IOException("Unavailable")
+        }, () => true, (_, _) => Task.CompletedTask, _ => {});
+    await session.ScanAsync();
+    Check(session.Issue == SqliteRunIssue.DatabaseBusy && session.LastScanUtc != null, "Busy read looked healthy");
+    await session.ScanAsync();
+    Check(session.Issue == SqliteRunIssue.None, "Read recovery did not clear the issue");
+    await session.RunAsync();
+    Check(!session.IsRunning && session.Issue == SqliteRunIssue.ReadFailed, "Lost the source failure");
+});
+
 await Test("Scans enqueue new users while sender is paused; queue stays FIFO with one sender", async () =>
 {
     var ids = new List<string> { User(1), User(2) }; var sent = new List<string>();

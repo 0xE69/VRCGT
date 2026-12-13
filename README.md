@@ -24,6 +24,10 @@ VRCGT checks for updates at startup. Check your version under **Settings → Abo
 
 ## Inside the workspace
 
+**Dashboard** opens after sign-in. Review membership, online activity, occupancy and pending requests. Select **Background** to open **Activity centre**, check recent service activity or stop automation for the session.
+
+[![Dashboard with sample membership data and service status](docs/images/dashboard.png)](docs/DASHBOARD-AND-ACTIVITY.md)
+
 Open **Group info** to see **Member history** directly below the group banner. The graph tracks total membership over time. The banner shows the current online count separately.
 
 ![Example member history chart with a 90-day trend and a separate Refresh statistics button](docs/images/member-history.png)
@@ -53,6 +57,8 @@ Open **Group info** to see **Member history** directly below the group banner. T
 
 | Guide | What you can do |
 | --- | --- |
+| [Dashboard and Activity centre](docs/DASHBOARD-AND-ACTIVITY.md) | Explore trends, inspect service status and manage background jobs. |
+| [Feature review and roadmap](docs/ROADMAP.md) | Check what is available, current limits and proposed next steps. |
 | [Group info](MANAGED-GROUP-REFRESH.md) | Refresh the profile, membership graph or saved roster separately. |
 | [Staff & safety](docs/STAFF-AND-SAFETY.md) | Select roles and people, compare observed visits with hosting time, export staff summaries and review local avatar references. |
 | [Moderation](USER-SEARCH-MODERATION.md) | Review join requests, manage roles, check badges and compare backups. |
@@ -69,6 +75,7 @@ Open **Group info** to see **Member history** directly below the group banner. T
 <details>
 <summary><strong>Storage and external services</strong></summary>
 
+- **Dashboard** · Local SQLite keeps hourly member and online totals per group. Refreshing removes readings older than 31 days. Activity centre history is kept in memory for the current group session.
 - **Staff & safety** · Saving a team enables local attendance reports using this PC's VRChat logs and cached group audits. Avatar checks run on demand and match IDs against a local watchlist. [See a sample report and data controls](docs/STAFF-AND-SAFETY.md)
 - **Local storage** · Settings, drafts, logs and databases live under `%LOCALAPPDATA%\VRCGroupTools\`. The main database, `vrcgrouptools.db`, holds cached rosters and shared invitation history.
 - **VRChat** · Account sign-in, group data and moderation actions use the VRChat API.

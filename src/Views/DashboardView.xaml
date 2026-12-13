@@ -1,0 +1,152 @@
+<UserControl x:Class="VRCGroupTools.Views.DashboardView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+    xmlns:local="clr-namespace:VRCGroupTools.Views"
+    Foreground="{DynamicResource VrcText}">
+    <UserControl.Resources>
+        <Style x:Key="Hint" TargetType="TextBlock" BasedOn="{StaticResource VrcFieldLabel}">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </Style>
+        <Style x:Key="Tile" TargetType="Border" BasedOn="{StaticResource VrcCompactCard}">
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+        </Style>
+        <Style x:Key="Jump" TargetType="Button" BasedOn="{StaticResource VrcQuietButton}">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Height" Value="Auto"/>
+            <Setter Property="Padding" Value="14,12"/>
+            <Setter Property="Foreground" Value="{DynamicResource VrcText}"/>
+        </Style>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid MinHeight="490">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="190"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <DockPanel Margin="0,0,0,15">
+                <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource VrcSecondaryButton}" VerticalAlignment="Center"/>
+                <Border Style="{StaticResource VrcHeaderIcon}"><md:PackIcon Kind="ViewDashboardOutline" Style="{StaticResource VrcHeaderGlyph}"/></Border>
+                <StackPanel>
+                    <TextBlock Text="Dashboard" Style="{StaticResource VrcPageTitle}"/>
+                    <DockPanel>
+                        <TextBlock Text="{Binding Main.SelectedGroup.GroupName, FallbackValue='', TargetNullValue=''}" Style="{StaticResource Hint}" MaxWidth="190" Margin="0,0,10,0"/>
+                        <TextBlock Text="{Binding Status}" Style="{StaticResource Hint}" AutomationProperties.LiveSetting="Polite"/>
+                    </DockPanel>
+                </StackPanel>
+            </DockPanel>
+            <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,-10,12">
+                <Border Style="{StaticResource Tile}">
+                    <Button Command="{Binding Main.SelectModuleCommand}" CommandParameter="GroupInfo" Style="{StaticResource Jump}" AutomationProperties.Name="Members">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <DockPanel>
+                                <md:PackIcon Kind="AccountGroupOutline" Foreground="{DynamicResource VrcAccent}" Width="17" Height="17" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Members" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <TextBlock Grid.Row="1" Text="{Binding Members}" FontSize="25" Margin="0,7,0,2" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Grid.Row="2" Text="{Binding Change}" Style="{StaticResource Hint}"/>
+                        </Grid>
+                    </Button>
+                </Border>
+                <Border Style="{StaticResource Tile}">
+                    <Button Command="{Binding Main.SelectModuleCommand}" CommandParameter="GroupInfo" Style="{StaticResource Jump}" AutomationProperties.Name="Online">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <DockPanel>
+                                <md:PackIcon Kind="AccessPoint" Foreground="{DynamicResource VrcAccent}" Width="17" Height="17" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Online" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <TextBlock Grid.Row="1" Text="{Binding Online}" FontSize="25" Margin="0,7,0,2" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Grid.Row="2" Text="Across VRChat" Style="{StaticResource Hint}"/>
+                        </Grid>
+                    </Button>
+                </Border>
+                <Border Style="{StaticResource Tile}">
+                    <Button Command="{Binding Main.SelectModuleCommand}" CommandParameter="AutoCloser" Style="{StaticResource Jump}" AutomationProperties.Name="Instances">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <DockPanel>
+                                <md:PackIcon Kind="Earth" Foreground="{DynamicResource VrcAccent}" Width="17" Height="17" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Instances" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <TextBlock Grid.Row="1" Text="{Binding Rooms}" FontSize="25" Margin="0,7,0,2" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Grid.Row="2" Text="{Binding Occupancy}" Style="{StaticResource Hint}"/>
+                        </Grid>
+                    </Button>
+                </Border>
+                <Border Style="{StaticResource Tile}">
+                    <Button Command="{Binding Main.SelectModuleCommand}" CommandParameter="GroupJoinRequests" Style="{StaticResource Jump}" AutomationProperties.Name="Join requests">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <DockPanel>
+                                <md:PackIcon Kind="AccountPlusOutline" Foreground="{DynamicResource VrcAccent}" Width="17" Height="17" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Join requests" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <TextBlock Grid.Row="1" Text="{Binding Requests}" FontSize="25" Margin="0,7,0,2" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Grid.Row="2" Text="View pending list" Style="{StaticResource Hint}"/>
+                        </Grid>
+                    </Button>
+                </Border>
+            </UniformGrid>
+            <Border Grid.Row="2" Style="{StaticResource VrcCompactCard}" Padding="16,13" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="115"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <DockPanel>
+                        <ComboBox DockPanel.Dock="Right" SelectedIndex="{Binding Period}" Width="116" AutomationProperties.Name="Chart period">
+                            <ComboBoxItem Content="Last 7 days"/><ComboBoxItem Content="Last 30 days"/>
+                        </ComboBox>
+                        <ComboBox DockPanel.Dock="Right" SelectedIndex="{Binding Metric}" Width="145" Margin="0,0,8,0" AutomationProperties.Name="Chart metric">
+                            <ComboBoxItem Content="Membership"/><ComboBoxItem Content="Joins"/><ComboBoxItem Content="Departures"/><ComboBoxItem Content="Online"/>
+                        </ComboBox>
+                        <TextBlock Text="Group trends" Style="{StaticResource VrcSectionTitle}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <local:MemberHistoryChart Grid.Row="1" History="{Binding History}" Margin="0,10,0,4"/>
+                    <DockPanel Grid.Row="2">
+                        <TextBlock DockPanel.Dock="Right" Text="Hover for values" Style="{StaticResource Hint}" Margin="10,0,0,0"/>
+                        <TextBlock Text="{Binding Source}" Style="{StaticResource Hint}"/>
+                    </DockPanel>
+                </Grid>
+            </Border>
+            <UniformGrid Grid.Row="3" Columns="3" Margin="0,0,-10,0">
+                <Border Style="{StaticResource Tile}">
+                    <Button Command="{Binding Main.SelectModuleCommand}" CommandParameter="Security" Style="{StaticResource Jump}" AutomationProperties.Name="Security">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <DockPanel>
+                                <md:PackIcon Kind="ShieldCheckOutline" Foreground="{DynamicResource VrcAccent}" Width="17" Height="17" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Security" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <TextBlock Grid.Row="1" Text="{Binding Incidents, StringFormat={}{0} unresolved}" FontSize="17" Margin="0,7,0,2" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Grid.Row="2" Text="Last 30 days" Style="{StaticResource Hint}"/>
+                        </Grid>
+                    </Button>
+                </Border>
+                <Border Style="{StaticResource Tile}">
+                    <Button Command="{Binding Main.SelectModuleCommand}" CommandParameter="ActivityCentre" Style="{StaticResource Jump}" AutomationProperties.Name="Background">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <DockPanel>
+                                <md:PackIcon Kind="Pulse" Foreground="{DynamicResource VrcAccent}" Width="17" Height="17" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Background" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <TextBlock Grid.Row="1" Text="{Binding Background}" FontSize="17" Margin="0,7,0,2" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Grid.Row="2" Text="{Binding BackgroundNote}" Style="{StaticResource Hint}"/>
+                        </Grid>
+                    </Button>
+                </Border>
+                <Border Style="{StaticResource Tile}">
+                    <Border Padding="14,12"><Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <DockPanel>
+                                <md:PackIcon Kind="CloudOutline" Foreground="{DynamicResource VrcAccent}" Width="17" Height="17" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="VRChat API" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <TextBlock Grid.Row="1" Text="{Binding Connection}" FontSize="17" Margin="0,7,0,2" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Grid.Row="2" Text="{Binding LastContact}" Style="{StaticResource Hint}"/>
+                        </Grid></Border>
+                </Border>
+            </UniformGrid>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

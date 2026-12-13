@@ -3,6 +3,8 @@ using Microsoft.Data.Sqlite;
 
 namespace VRCGroupTools.Services;
 
+public enum SqliteRunIssue { None, DatabaseBusy, ReadFailed, SenderFailed }
+
 /// <summary>Independent discovery and a shared FIFO queue with one sender per selected account.</summary>
 public sealed class SqliteBulkInviteSession : IDisposable
 {
@@ -18,6 +20,8 @@ public sealed class SqliteBulkInviteSession : IDisposable
     private int _polling;
     private readonly Task[] _senders;
     public int QueueCount => _queue.Count;
+    public SqliteRunIssue Issue { get; private set; }
+    public DateTime? LastScanUtc { get; private set; }
     public int DiscoveredCount => _seen.Count;
     public bool IsRunning => !_cancel.IsCancellationRequested;
     public Task PendingSend => Task.WhenAll(_senders);
@@ -50,7 +54,12 @@ public sealed class SqliteBulkInviteSession : IDisposable
             }
         }
         catch (OperationCanceledException) when (!IsRunning) { }
-        catch (Exception ex) { Stop($"SQLite monitoring stopped: {ex.Message}"); }
+        catch (Exception ex) when (IsRunning)
+        {
+            Issue = SqliteRunIssue.ReadFailed;
+            Stop($"SQLite monitoring stopped: {ex.Message}");
+        }
+        catch (Exception) when (!IsRunning) { }
         finally { Stop(); await PendingSend; }
     }
     public async Task ScanAsync()
@@ -61,6 +70,8 @@ public sealed class SqliteBulkInviteSession : IDisposable
             if (!Valid()) return;
             var ids = await _read(_cancel.Token);
             if (!Valid()) return;
+            Issue = SqliteRunIssue.None;
+            LastScanUtc = DateTime.UtcNow;
             var added = 0;
             foreach (var id in ids)
                 if (ApprovalPublisher.Id(id, "usr") && _seen.Add(id)) { _queue.Enqueue(id); added++; }
@@ -70,6 +81,9 @@ public sealed class SqliteBulkInviteSession : IDisposable
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode is 5 or 6)
         {
+            if (!IsRunning) return;
+            Issue = SqliteRunIssue.DatabaseBusy;
+            LastScanUtc = DateTime.UtcNow;
             _status("Source database is busy. Queue retained; next scan in 60 seconds.");
         }
         finally { Volatile.Write(ref _polling, 0); }
@@ -82,7 +96,12 @@ public sealed class SqliteBulkInviteSession : IDisposable
                 await process(id, _cancel.Token);
         }
         catch (OperationCanceledException) when (!IsRunning) { }
-        catch (Exception ex) { Stop($"Sender stopped: {ex.Message}"); }
+        catch (Exception ex)
+        {
+            if (!IsRunning) return;
+            Issue = SqliteRunIssue.SenderFailed;
+            Stop($"Sender stopped: {ex.Message}");
+        }
     }
     public void Stop(string message = "Stopped. Any request already sent may still complete.")
     {

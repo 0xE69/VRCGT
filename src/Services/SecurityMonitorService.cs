@@ -11,7 +11,7 @@ namespace VRCGroupTools.Services;
 
 public interface ISecurityMonitorService
 {
-    Task<bool> TrackActionAsync(string groupId, string actorUserId, string actorDisplayName, string actionType, string auditLogId, DateTime actionTime, string? targetUserId = null, string? targetDisplayName = null, object? additionalData = null, string? roleId = null);
+    Task<bool> TrackActionAsync(string groupId, string actorUserId, string actorDisplayName, string actionType, string auditLogId, DateTime actionTime, string? targetUserId = null, string? targetDisplayName = null, object? additionalData = null, string? roleId = null, Func<bool>? isCurrent = null);
     Task<IncidentRestoreResult> RestorePermissionsAsync(string groupId, string incidentId, Func<string, bool> confirm);
     Task<List<SecurityIncidentEntity>> GetRecentIncidentsAsync(string groupId, int daysBack = 7);
     Task<List<SecurityActionEntity>> GetUserActionsAsync(string groupId, string userId, int hoursBack = 24);
@@ -56,12 +56,14 @@ public partial class SecurityMonitorService : ISecurityMonitorService
         string? targetUserId = null,
         string? targetDisplayName = null,
         object? additionalData = null,
-        string? roleId = null)
+        string? roleId = null,
+        Func<bool>? isCurrent = null)
     {
         // Serialize persistence, threshold checks and incident creation across service instances.
         await TrackingGate.WaitAsync();
         try
         {
+            if (isCurrent?.Invoke() == false) return false;
             var settings = _settingsService.Settings;
             actionType = actionType.ToLowerInvariant();
             actionTime = actionTime.Kind == DateTimeKind.Local ? actionTime.ToUniversalTime()
@@ -142,12 +144,14 @@ public partial class SecurityMonitorService : ISecurityMonitorService
                     action.AdditionalData = match;
                 }
             }
+            if (isCurrent?.Invoke() == false) return false;
             context.SecurityActions.Add(action);
             await context.SaveChangesAsync();
             if (action.ActionType == "automatic_role_remove") return true;
 
             // Check if threshold is exceeded
-            await CheckThresholdsAsync(groupId, actorUserId, actorDisplayName, actionType);
+            if (isCurrent?.Invoke() != false)
+                await CheckThresholdsAsync(groupId, actorUserId, actorDisplayName, actionType, isCurrent);
 
             return true;
         }
@@ -179,7 +183,7 @@ public partial class SecurityMonitorService : ISecurityMonitorService
             };
     }
 
-    private async Task CheckThresholdsAsync(string groupId, string actorUserId, string actorDisplayName, string actionType)
+    private async Task CheckThresholdsAsync(string groupId, string actorUserId, string actorDisplayName, string actionType, Func<bool>? isCurrent)
     {
         try
         {
@@ -244,15 +248,17 @@ public partial class SecurityMonitorService : ISecurityMonitorService
                     Details = $"User performed {actionCount} unique {actionType} actions within {timeframeMinutes} minutes, meeting threshold of {threshold}"
                 };
 
+                if (isCurrent?.Invoke() == false) return;
                 context.SecurityIncidents.Add(incident);
                 await context.SaveChangesAsync();
 
-                await ApplyIncidentPolicyAsync(context, incident, recentActions[threshold - 1].ActionTime);
+                if (isCurrent?.Invoke() == false) return;
+                await ApplyIncidentPolicyAsync(context, incident, recentActions[threshold - 1].ActionTime, isCurrent);
 
                 // Send Discord notification
                 if (settings.SecurityNotifyDiscord)
                 {
-                    await SendSecurityAlertAsync(incident, recentActions);
+                    await SendSecurityAlertAsync(incident, recentActions, isCurrent);
                 }
             }
         }
@@ -262,7 +268,7 @@ public partial class SecurityMonitorService : ISecurityMonitorService
         }
     }
 
-    private async Task SendSecurityAlertAsync(SecurityIncidentEntity incident, List<SecurityActionEntity> recentActions)
+    private async Task SendSecurityAlertAsync(SecurityIncidentEntity incident, List<SecurityActionEntity> recentActions, Func<bool>? isCurrent)
     {
         try
         {
@@ -321,6 +327,7 @@ public partial class SecurityMonitorService : ISecurityMonitorService
                 embeds = new[] { embed }
             };
 
+            if (isCurrent?.Invoke() == false) return;
             var success = await _discordService.SendWebhookAsync(webhookUrl, payload);
 
             if (success)
@@ -362,7 +369,7 @@ public partial class SecurityMonitorService : ISecurityMonitorService
         catch (Exception ex)
         {
             LoggingService.Error("SECURITY", ex, "Failed to get recent incidents");
-            return new List<SecurityIncidentEntity>();
+            throw;
         }
     }
 

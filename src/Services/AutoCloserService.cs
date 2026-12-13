@@ -72,6 +72,8 @@ public class AutoCloserService : IAutoCloserService, IDisposable
     public event EventHandler<string>? StatusChanged;
     
     public bool IsMonitoring => _session != null;
+    public DateTime? LastCheckUtc { get; private set; }
+    public DateTime? NextCheckUtc { get; private set; }
     public int ClosedInstanceCount => _closedInstanceCount;
     
     public AutoCloserService(
@@ -98,6 +100,7 @@ public class AutoCloserService : IAutoCloserService, IDisposable
         }
 
         var session = new MonitorSession(group, _apiService.InvitationSession);
+        LastCheckUtc = NextCheckUtc = null;
         _session = session;
         _closedInstanceCount = 0;
         StatusChanged?.Invoke(this, "Checking active instances…");
@@ -118,6 +121,7 @@ public class AutoCloserService : IAutoCloserService, IDisposable
             while (IsCurrent(session))
             {
                 var seconds = Math.Max(_settingsService.Settings.AutoCloserCheckIntervalSeconds, 1);
+                NextCheckUtc = DateTime.UtcNow.AddSeconds(seconds);
                 await Task.Delay(TimeSpan.FromSeconds(seconds), session.Stop.Token);
                 if (IsCurrent(session)) await CheckInstancesAsync(session);
             }
@@ -135,6 +139,7 @@ public class AutoCloserService : IAutoCloserService, IDisposable
         var session = _session;
         if (session == null) return;
         _session = null;
+        NextCheckUtc = null;
         session.Stop.Cancel();
         StatusChanged?.Invoke(this, "Monitoring stopped");
     }
@@ -174,6 +179,7 @@ public class AutoCloserService : IAutoCloserService, IDisposable
         catch (Exception ex)
         {
             LoggingService.Error("AUTO-CLOSER", ex, "Failed to get group instances");
+            throw;
         }
         
         var hasWhitelist = _settingsService.GetGroupConfig(groupId)?.AutoCloserWhitelist is { Count: > 0 };
@@ -338,6 +344,7 @@ public class AutoCloserService : IAutoCloserService, IDisposable
             InstancesChecked?.Invoke(this, instances.Where(i => !IsRecentlyClosed(i.Location)).ToList());
             var summary = $"Checked {instances.Count}  ·  Whitelisted {protectedCount}";
             if (unknown > 0) summary += $"  ·  {unknown} awaiting opener verification. Check audit access.";
+            LastCheckUtc = DateTime.UtcNow;
             StatusChanged?.Invoke(this, summary);
         }
         catch (Exception ex)

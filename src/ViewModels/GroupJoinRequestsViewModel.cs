@@ -8,7 +8,7 @@ using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using VRCGroupTools.Services;
-using Timer = System.Timers.Timer;
+using Timer = System.Windows.Threading.DispatcherTimer;
 
 namespace VRCGroupTools.ViewModels;
 
@@ -17,6 +17,25 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
     private readonly IVRChatApiService _apiService;
     private readonly ISettingsService _settingsService;
     private Timer? _autoAcceptTimer;
+    private int _session;
+    private string ActiveGroup => string.IsNullOrEmpty(_settingsService.CurrentGroupId)
+        ? _settingsService.Settings.GroupId ?? "" : _settingsService.CurrentGroupId;
+    public DateTime? LastCheckUtc { get; private set; }
+    public DateTime? NextCheckUtc { get; private set; }
+    public bool LastCheckFailed { get; private set; }
+
+    public void ResetGroup()
+    {
+        IsMonitoring = false;
+        AutoAcceptEnabled = false;
+        _session++;
+        LastCheckUtc = null;
+        LastCheckFailed = false;
+        JoinRequests.Clear();
+        FilteredJoinRequests.Clear();
+        TotalRequests = SelectedCount = 0;
+        StatusMessage = "";
+    }
 
     [ObservableProperty]
     private ObservableCollection<JoinRequestItemViewModel> _joinRequests = new();
@@ -63,6 +82,7 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
 
     partial void OnIsMonitoringChanged(bool value)
     {
+        _session++;
         if (value)
         {
             StartMonitoring();
@@ -93,8 +113,15 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
         _ = LoadJoinRequestsAsync();
 
         // Setup auto-refresh timer
-        _autoAcceptTimer = new Timer(AutoAcceptIntervalSeconds * 1000);
-        _autoAcceptTimer.Elapsed += async (s, e) => await LoadJoinRequestsAsync();
+        var interval = TimeSpan.FromSeconds(Math.Max(1, AutoAcceptIntervalSeconds));
+        NextCheckUtc = DateTime.UtcNow + interval;
+        _autoAcceptTimer = new Timer { Interval = interval };
+        _autoAcceptTimer.Tick += async (sender, _) =>
+        {
+            if (!IsMonitoring || !ReferenceEquals(_autoAcceptTimer, sender)) return;
+            NextCheckUtc = DateTime.UtcNow + interval;
+            await LoadJoinRequestsAsync();
+        };
         _autoAcceptTimer.Start();
     }
 
@@ -103,12 +130,13 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
         StatusMessage = "Monitoring stopped";
         
         _autoAcceptTimer?.Stop();
-        _autoAcceptTimer?.Dispose();
+        NextCheckUtc = null;
         _autoAcceptTimer = null;
     }
 
     private async Task LoadJoinRequestsAsync()
     {
+        var session = _session;
         if (IsLoading)
             return;
 
@@ -133,6 +161,9 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
             }
 
             var requests = await _apiService.GetGroupJoinRequestsAsync(groupId);
+            if (session != _session || groupId != ActiveGroup) return;
+            LastCheckUtc = DateTime.UtcNow;
+            LastCheckFailed = false;
 
             Application.Current.Dispatcher.Invoke(() =>
             {
@@ -149,18 +180,21 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
             StatusMessage = $"Loaded {TotalRequests} join requests";
 
             // Trigger enrichment in background
-            _ = EnrichRequestsAsync();
+            _ = EnrichRequestsAsync(session);
 
             // Auto-accept if enabled
             if (AutoAcceptEnabled && IsMonitoring)
             {
-                await AutoAcceptPendingAsync();
+                await AutoAcceptPendingAsync(session, groupId);
             }
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error loading join requests: {ex.Message}";
-            MessageBox.Show($"Failed to load join requests: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            if (session != _session) return;
+            LastCheckFailed = true;
+            LastCheckUtc = DateTime.UtcNow;
+            StatusMessage = "Join requests unavailable. Check access and refresh. Any displayed list is from an earlier check.";
+            LoggingService.Warn("GROUP-REQUESTS", $"Request failed ({ex.GetType().Name}).");
         }
         finally
         {
@@ -168,21 +202,19 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
         }
     }
 
-    private async Task EnrichRequestsAsync()
+    private async Task EnrichRequestsAsync(int session)
     {
         var requestsToEnrich = JoinRequests.Where(r => !r.IsEnriched).ToList();
         if (requestsToEnrich.Count == 0) return;
 
         foreach (var req in requestsToEnrich)
         {
-            if (!IsMonitoring && !IsLoading) 
-            {
-                // Basic check effectively
-            }
+            if (!JoinRequests.Contains(req) || session != _session) return;
 
             try 
             {
                 var user = await _apiService.GetUserAsync(req.Request.UserId);
+                if (session != _session || !JoinRequests.Contains(req)) return;
                 if (user != null)
                 {
                     req.UpdatedUserDetails(user);
@@ -220,7 +252,7 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
         }
     }
 
-    private async Task AutoAcceptPendingAsync()
+    private async Task AutoAcceptPendingAsync(int session, string groupId)
     {
         var requestsToAccept = FilteredJoinRequests.Where(r => !r.IsProcessing).ToList();
         
@@ -228,10 +260,12 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
             return;
 
         StatusMessage = $"Auto-accepting {requestsToAccept.Count} requests...";
+        bool CanSend() => session == _session && IsMonitoring && AutoAcceptEnabled && groupId == ActiveGroup;
 
         foreach (var request in requestsToAccept)
         {
-            await AcceptRequestAsync(request);
+            if (!CanSend()) return;
+            await AcceptRequestAsync(request, groupId, CanSend);
             await Task.Delay(500); // Rate limiting
         }
 
@@ -266,6 +300,9 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
     [RelayCommand]
     private async Task ApproveSelectedAsync()
     {
+        var groupId = ActiveGroup;
+        var session = _session;
+        bool CanSend() => session == _session && groupId == ActiveGroup;
         var selectedRequests = JoinRequests.Where(r => r.IsSelected).ToList();
         if (selectedRequests.Count == 0)
         {
@@ -281,7 +318,8 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
 
             foreach (var requestVM in selectedRequests)
             {
-                var success = await AcceptRequestAsync(requestVM);
+                if (!CanSend()) return;
+                var success = await AcceptRequestAsync(requestVM, groupId, CanSend);
                 if (success)
                 {
                     successCount++;
@@ -316,6 +354,9 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
     [RelayCommand]
     private async Task RejectSelectedAsync()
     {
+        var groupId = ActiveGroup;
+        var session = _session;
+        bool CanSend() => session == _session && groupId == ActiveGroup;
         var selectedRequests = JoinRequests.Where(r => r.IsSelected).ToList();
         if (selectedRequests.Count == 0)
         {
@@ -335,7 +376,6 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
             var successCount = 0;
             var failCount = 0;
 
-            var groupId = _settingsService.Settings.GroupId;
             if (string.IsNullOrEmpty(groupId))
             {
                 MessageBox.Show("No group configured.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -344,10 +384,11 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
 
             foreach (var requestVM in selectedRequests)
             {
+                if (!CanSend()) return;
                 StatusMessage = $"Rejecting {requestVM.Request.DisplayName}...";
                 requestVM.IsProcessing = true;
 
-                var success = await _apiService.RespondToGroupJoinRequestAsync(groupId, requestVM.Request.UserId, "reject");
+                var success = await _apiService.RespondToGroupJoinRequestAsync(groupId, requestVM.Request.UserId, "reject", CanSend);
 
                 if (success)
                 {
@@ -382,16 +423,15 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
         }
     }
 
-    private async Task<bool> AcceptRequestAsync(JoinRequestItemViewModel requestVM)
+    private async Task<bool> AcceptRequestAsync(JoinRequestItemViewModel requestVM, string groupId, Func<bool> canSend)
     {
-        var groupId = _settingsService.Settings.GroupId;
         if (string.IsNullOrEmpty(groupId))
             return false;
 
         StatusMessage = $"Accepting {requestVM.Request.DisplayName}...";
         requestVM.IsProcessing = true;
 
-        var success = await _apiService.RespondToGroupJoinRequestAsync(groupId, requestVM.Request.UserId, "accept");
+        var success = await _apiService.RespondToGroupJoinRequestAsync(groupId, requestVM.Request.UserId, "accept", canSend);
         
         requestVM.IsProcessing = false;
         return success;

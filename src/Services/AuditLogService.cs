@@ -14,6 +14,7 @@ public interface IAuditLogService
     event EventHandler<FetchProgressEventArgs>? FetchProgressChanged;
     
     Task StartPollingAsync(string groupId);
+    Task LoadPausedGroupAsync(string groupId);
     void StopPolling();
     Task<List<AuditLogEntry>> GetAllLogsAsync();
     Task<List<AuditLogEntry>> SearchLogsAsync(string? searchQuery = null, string? eventType = null, DateTime? fromDate = null, DateTime? toDate = null);
@@ -38,7 +39,14 @@ public class AuditLogService : IAuditLogService, IDisposable
     private readonly ISettingsService _settingsService;
     private Timer? _pollingTimer;
     private string? _currentGroupId;
-    private bool _isPolling;
+    private volatile bool _isPolling;
+    private int _generation;
+    private readonly object _lifecycle = new();
+    public DateTime? LastCheckUtc { get; private set; }
+    public DateTime? NextCheckUtc { get; private set; }
+    public bool CheckFailed { get; private set; }
+    public DateTime? LastDeliveryUtc { get; private set; }
+    public int DeliveryFailures { get; private set; }
     private int _totalLogCount;
     private readonly SemaphoreSlim _pollGate = new(1, 1);
 
@@ -58,18 +66,35 @@ public class AuditLogService : IAuditLogService, IDisposable
         _securityMonitor = securityMonitor;
     }
 
-    public async Task StartPollingAsync(string groupId)
+    public Task StartPollingAsync(string groupId) => SelectGroupAsync(groupId, true);
+    public Task LoadPausedGroupAsync(string groupId) => SelectGroupAsync(groupId, false);
+
+    private async Task SelectGroupAsync(string groupId, bool start)
     {
-        Console.WriteLine($"[AUDIT-SVC] StartPollingAsync called for group: {groupId}");
-        _currentGroupId = groupId;
+        int generation;
+        lock (_lifecycle)
+        {
+            generation = Interlocked.Increment(ref _generation);
+            StopTimer();
+            if (groupId != _currentGroupId)
+            {
+                LastCheckUtc = LastDeliveryUtc = null;
+                DeliveryFailures = 0;
+                CheckFailed = false;
+            }
+            _currentGroupId = groupId;
+        }
         
         // Get count from database
-        _totalLogCount = await _cacheService.GetAuditLogCountAsync(groupId);
+        var count = await _cacheService.GetAuditLogCountAsync(groupId);
+        if (generation != _generation) return;
+        _totalLogCount = count;
         Console.WriteLine($"[AUDIT-SVC] Database has {_totalLogCount} cached audit logs for this group");
         StatusChanged?.Invoke(this, $"Loading {_totalLogCount} cached logs from database...");
         
         // Load cached logs and notify UI
         var cachedLogs = await _cacheService.LoadAuditLogsAsync(groupId);
+        if (generation != _generation) return;
         Console.WriteLine($"[AUDIT-SVC] Loaded {cachedLogs.Count} logs from cache");
         
         if (cachedLogs.Count > 0)
@@ -86,18 +111,26 @@ public class AuditLogService : IAuditLogService, IDisposable
         // This prevents spamming Discord with old logs when app starts
 
         // Start polling timer with configurable interval
-        var pollingIntervalMs = _settingsService.Settings.AuditLogPollingIntervalSeconds * 1000;
-        _pollingTimer?.Dispose();
-        _pollingTimer = new Timer(pollingIntervalMs);
-        _pollingTimer.Elapsed += async (s, e) => await PollForNewLogsAsync();
-        _pollingTimer.AutoReset = true;
-        _pollingTimer.Start();
-        _isPolling = true;
+        var interval = TimeSpan.FromSeconds(Math.Max(1, _settingsService.Settings.AuditLogPollingIntervalSeconds));
+        lock (_lifecycle)
+        {
+            if (!start || generation != _generation) return;
+            _pollingTimer = new Timer(interval.TotalMilliseconds);
+            _pollingTimer.Elapsed += async (_, _) =>
+            {
+                if (generation != _generation) return;
+                NextCheckUtc = DateTime.UtcNow + interval;
+                await PollForNewLogsAsync(generation);
+            };
+            NextCheckUtc = DateTime.UtcNow + interval;
+            _isPolling = true;
+            _pollingTimer.Start();
+        }
 
         // Do an initial poll
         Console.WriteLine("[AUDIT-SVC] Starting initial poll...");
         StatusChanged?.Invoke(this, $"▶ Polling active - auto-checking every {_settingsService.Settings.AuditLogPollingIntervalSeconds}s | Total: {_totalLogCount} logs");
-        await PollForNewLogsAsync();
+        await PollForNewLogsAsync(generation);
         
         Console.WriteLine($"[AUDIT-SVC] Polling timer started ({_settingsService.Settings.AuditLogPollingIntervalSeconds} second interval)");
     }
@@ -105,12 +138,22 @@ public class AuditLogService : IAuditLogService, IDisposable
     public void StopPolling()
     {
         Console.WriteLine("[AUDIT-SVC] StopPolling() called");
+        lock (_lifecycle)
+        {
+            Interlocked.Increment(ref _generation);
+            StopTimer();
+        }
+        StatusChanged?.Invoke(this, $"⏸ Polling stopped | Total: {_totalLogCount} logs in database");
+    }
+
+    private void StopTimer()
+    {
         _pollingTimer?.Stop();
         _pollingTimer?.Dispose();
         _pollingTimer = null;
         _isPolling = false;
         Console.WriteLine("[AUDIT-SVC] Polling stopped");
-        StatusChanged?.Invoke(this, $"⏸ Polling stopped | Total: {_totalLogCount} logs in database");
+        NextCheckUtc = null;
     }
 
     public async Task<List<AuditLogEntry>> GetAllLogsAsync()
@@ -131,10 +174,10 @@ public class AuditLogService : IAuditLogService, IDisposable
 
     public async Task RefreshLogsAsync()
     {
-        await PollForNewLogsAsync();
+        await PollForNewLogsAsync(_generation);
     }
 
-    private async Task PollForNewLogsAsync()
+    private async Task PollForNewLogsAsync(int generation)
     {
         var groupId = _currentGroupId;
         if (string.IsNullOrEmpty(groupId))
@@ -147,16 +190,19 @@ public class AuditLogService : IAuditLogService, IDisposable
         await _pollGate.WaitAsync();
         try
         {
-            if (groupId != _currentGroupId) return;
+            if (generation != _generation || groupId != _currentGroupId) return;
             Console.WriteLine($"[AUDIT-SVC] Polling VRChat API for new audit logs (group: {groupId})...");
             StatusChanged?.Invoke(this, "🔍 Checking VRChat API for new audit logs...");
 
             // Get existing log IDs before fetch
             var existingLogs = await _cacheService.LoadAuditLogsAsync(groupId);
             var existingIds = new HashSet<string>(existingLogs.Select(l => l.Id));
+            if (generation != _generation) return;
 
             var newLogs = (await FetchLogsFromApiAsync(groupId, 100)).DistinctBy(l => l.Id).ToList();
-            if (groupId != _currentGroupId) return;
+            if (generation != _generation || groupId != _currentGroupId) return;
+            LastCheckUtc = DateTime.UtcNow;
+            CheckFailed = false;
             Console.WriteLine($"[AUDIT-SVC] API returned {newLogs.Count} log entries");
             
             if (newLogs.Count > 0)
@@ -168,25 +214,27 @@ public class AuditLogService : IAuditLogService, IDisposable
                 Console.WriteLine($"[AUDIT-SVC] Found {trulyNewLogs.Count} new logs within last {maxAgeMinutes} minutes");
                 
                 var savedCount = await _cacheService.AppendAuditLogsAsync(groupId, newLogs);
-                _totalLogCount = await _cacheService.GetAuditLogCountAsync(groupId);
+                var updatedCount = await _cacheService.GetAuditLogCountAsync(groupId);
+                if (generation != _generation) return;
+                _totalLogCount = updatedCount;
                 Console.WriteLine($"[AUDIT-SVC] Saved {savedCount} new entries (duplicates skipped). Total in DB: {_totalLogCount}");
                 
-                if (groupId != _currentGroupId) return;
+                if (generation != _generation || groupId != _currentGroupId) return;
                 // Parsing/history must have no moderation side effects. Security has its own
                 // persistent event-ID deduplication and action-specific time windows; Discord's
                 // max notification age must not control security monitoring.
                 foreach (var log in newLogs.OrderBy(l => l.CreatedAt))
                 {
-                    if (groupId != _currentGroupId) return;
-                    await TrackSecurityActionAsync(log, groupId);
+                    if (!_isPolling || generation != _generation || groupId != _currentGroupId) break;
+                    await TrackSecurityActionAsync(log, groupId, generation);
                 }
-                if (trulyNewLogs.Count > 0)
-                    await SendNewDiscordLogsAsync(groupId, trulyNewLogs);
+                if (_isPolling && generation == _generation && trulyNewLogs.Count > 0)
+                    await SendNewDiscordLogsAsync(groupId, trulyNewLogs, generation);
 
-                if (groupId != _currentGroupId) return;
+                if (generation != _generation || groupId != _currentGroupId) return;
                 // Reload from database and notify
                 var allLogs = await _cacheService.LoadAuditLogsAsync(groupId);
-                if (groupId != _currentGroupId) return;
+                if (generation != _generation || groupId != _currentGroupId) return;
                 NewLogsReceived?.Invoke(this, allLogs);
                 
                 if (savedCount > 0)
@@ -208,9 +256,11 @@ public class AuditLogService : IAuditLogService, IDisposable
         {
             Console.WriteLine($"[AUDIT-SVC] ERROR polling: {ex.Message}");
             Console.WriteLine($"[AUDIT-SVC] Stack trace: {ex.StackTrace}");
-            if (groupId == _currentGroupId)
-                StatusChanged?.Invoke(this, $"✗ Audit check failed: {ex.Message} Cached logs retained ({_totalLogCount})."
-                    + (_isPolling ? " Will check again on a scheduled poll." : ""));
+            if (generation != _generation || groupId != _currentGroupId) return;
+            LastCheckUtc = DateTime.UtcNow;
+            CheckFailed = true;
+            StatusChanged?.Invoke(this, $"✗ Audit check failed: {ex.Message} Cached logs retained ({_totalLogCount})."
+                + (_isPolling ? " Will check again on a scheduled poll." : ""));
         }
         finally
         {
@@ -482,7 +532,7 @@ public class AuditLogService : IAuditLogService, IDisposable
         };
     }
 
-    private async Task SendNewDiscordLogsAsync(string groupId, List<AuditLogEntry> logs)
+    private async Task SendNewDiscordLogsAsync(string groupId, List<AuditLogEntry> logs, int generation)
     {
         if (!_discordService.IsConfiguredForGroup(groupId))
         {
@@ -494,7 +544,7 @@ public class AuditLogService : IAuditLogService, IDisposable
         int disabled = 0, missing = 0, attempted = 0;
         foreach (var log in logs)
         {
-            if (groupId != _currentGroupId) break;
+            if (generation != _generation || groupId != _currentGroupId) break;
             if (!_discordService.ShouldSendAuditEvent(log.EventType, groupId))
             {
                 disabled++;
@@ -508,7 +558,7 @@ public class AuditLogService : IAuditLogService, IDisposable
             }
 
             if (attempted > 0) await Task.Delay(500);
-            if (groupId != _currentGroupId) break;
+            if (generation != _generation || groupId != _currentGroupId) break;
             attempted++;
             try
             {
@@ -522,6 +572,11 @@ public class AuditLogService : IAuditLogService, IDisposable
             }
         }
 
+        if (attempted > 0 && generation == _generation)
+        {
+            LastDeliveryUtc = DateTime.UtcNow;
+            DeliveryFailures = attempted - sentIds.Count;
+        }
         if (sentIds.Count > 0)
             await _cacheService.MarkLogsAsSentToDiscordAsync(sentIds);
         Console.WriteLine($"[AUDIT-SVC] Discord sent {sentIds.Count}, failed {attempted - sentIds.Count}, disabled {disabled}, missing webhook {missing}.");
@@ -577,9 +632,10 @@ public class AuditLogService : IAuditLogService, IDisposable
         return null;
     }
 
-    private async Task TrackSecurityActionAsync(AuditLogEntry log, string groupId)
+    private async Task TrackSecurityActionAsync(AuditLogEntry log, string groupId, int generation)
     {
-        if (_securityMonitor == null || groupId != _currentGroupId)
+        bool IsCurrent() => _isPolling && generation == Volatile.Read(ref _generation) && groupId == _currentGroupId;
+        if (_securityMonitor == null || !IsCurrent())
             return;
 
         // Only track actions that have an actor (someone performed the action)
@@ -642,7 +698,8 @@ public class AuditLogService : IAuditLogService, IDisposable
                 log.TargetId,
                 log.TargetName,
                 new { EventType = log.EventType, Timestamp = log.CreatedAt, IsInstanceAction = isInstanceAction, IsPreemptiveBan = isPreemptiveBan },
-                roleId
+                roleId,
+                IsCurrent
             );
         }
     }

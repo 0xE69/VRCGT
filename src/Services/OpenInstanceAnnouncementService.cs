@@ -32,6 +32,9 @@ public sealed class OpenInstanceAnnouncementService : IDisposable
     private DateTime _nextPoll;
     public string Status { get; private set; } = "Paused. No announcements are sent until explicitly enabled and started for this group.";
     public bool IsRunning => _run != null;
+    public DateTime? LastCheckUtc { get; private set; }
+    public DateTime? NextCheckUtc => IsRunning && _nextPoll > _now() ? _nextPoll : null;
+    public bool CheckFailed { get; private set; }
     public IReadOnlyList<AnnouncementPreview> Ready { get; private set; } = Array.Empty<AnnouncementPreview>();
 
     public OpenInstanceAnnouncementService(IVRChatApiService api, ISettingsService settings)
@@ -87,27 +90,61 @@ public sealed class OpenInstanceAnnouncementService : IDisposable
         ValidateGroup(group); Stop();
         var ctx = _context();
         if (!ctx.LoggedIn || string.IsNullOrEmpty(ctx.AccountId) || ctx.GroupId != group || !GetConfiguration(group).Enabled) { Status = "Start blocked: sign in, select this group, and save explicit opt-in first."; return; }
+        LastCheckUtc = null;
+        CheckFailed = false;
         _activeGroup = group; _run = new(); // Preserve pacing across pause/start and group changes.
         Status = "Local previews running for selected group; checks at most every 2 minutes. NEVER sends unattended. Review and approve each message.";
         if (background) _ = LoopAsync(group, _run.Token);
     }
-    public void Stop() { Ready = Array.Empty<AnnouncementPreview>(); _activeGroup = null; var run = _run; _run = null; run?.Cancel(); run?.Dispose(); Status = "Paused. In-flight accepted Discord requests cannot be recalled."; }
+    public void Stop()
+    {
+        Ready = Array.Empty<AnnouncementPreview>();
+        LastCheckUtc = null;
+        CheckFailed = false;
+        _activeGroup = null;
+        var run = _run;
+        _run = null;
+        run?.Cancel();
+        run?.Dispose();
+        Status = "Paused. In-flight accepted Discord requests cannot be recalled.";
+    }
     private async Task LoopAsync(string group, CancellationToken ct)
     {
-        try { while (!ct.IsCancellationRequested) { await PollOnceAsync(group, ct); await Task.Delay(TimeSpan.FromMinutes(2), ct); } }
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                await PollOnceAsync(group, ct);
+                ct.ThrowIfCancellationRequested();
+                // Keep the displayed retry time aligned with the next wake-up, even after backoff.
+                var now = _now();
+                if (_nextPoll <= now) _nextPoll = now.AddMinutes(2);
+                var delay = _nextPoll - now;
+                await Task.Delay(delay > TimeSpan.FromDays(1) ? TimeSpan.FromDays(1) : delay, ct);
+            }
+        }
         catch (OperationCanceledException) { }
-        catch { Status = "Checks paused after a local error. Review configuration and restart explicitly."; Stop(); }
+        catch
+        {
+            if (ct.IsCancellationRequested) return;
+            Stop();
+            CheckFailed = true;
+            Status = "Checks paused after a local error. Review configuration and restart explicitly.";
+        }
     }
     public async Task PollOnceAsync(string group, CancellationToken cancellation = default, Func<AnnouncementPreview, Task<bool>>? approve = null, bool explicitReview = false)
     {
+        var run = _run;
+        if (run == null || _activeGroup != group) return;
+        var ctx = _context();
+        bool OwnsRun() => !cancellation.IsCancellationRequested && _run == run && _activeGroup == group && _context() == ctx;
+        var attempted = false;
         if (!await _pollGate.WaitAsync(0, cancellation)) return;
         try
         {
-            var run = _run;
-            if (run == null || _activeGroup != group || (!explicitReview && _now() < _nextPoll)) return;
+            if (!OwnsRun() || (!explicitReview && _now() < _nextPoll)) return;
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellation, run.Token);
             var ct = linked.Token;
-            var ctx = _context();
             string? expectedDestination = null;
             bool Current() => !ct.IsCancellationRequested && _run == run && _activeGroup == group && _context() == ctx && ctx.LoggedIn && ctx.GroupId == group && !string.IsNullOrEmpty(ctx.AccountId) && GetConfiguration(group).Enabled && (expectedDestination == null || CurrentFingerprint(group) == expectedDestination);
             if (!Current()) { Stop(); return; }
@@ -117,15 +154,24 @@ public sealed class OpenInstanceAnnouncementService : IDisposable
             using (var reader = cfg.ExecuteReader())
             {
                 if (!reader.Read()) return;
-                if (!reader.IsDBNull(2) && DateTime.TryParse(reader.GetString(2), null, System.Globalization.DateTimeStyles.RoundtripKind, out var retry) && retry > _now()) return;
+                if (!reader.IsDBNull(2) && DateTime.TryParse(reader.GetString(2), null, System.Globalization.DateTimeStyles.RoundtripKind, out var retry) && retry > _now())
+                {
+                    _nextPoll = retry;
+                    Status = "Waiting for the saved Discord retry time before checking again.";
+                    return;
+                }
                 url = Encoding.UTF8.GetString(ProtectedData.Unprotect((byte[])reader[0], Entropy(group), DataProtectionScope.CurrentUser)); destination = reader.GetString(1);
             }
             if (!ValidWebhook(url)) return;
             expectedDestination = destination;
             var ready = new List<AnnouncementPreview>();
             Ready = Array.Empty<AnnouncementPreview>();
+            attempted = true;
             var snapshot = await _discover(group, ct);
-            if (!snapshot.Complete || !Current()) { Status = "Discovery incomplete/changed; no announcements or closure inference."; return; }
+            if (!Current()) return;
+            LastCheckUtc = _now();
+            CheckFailed = !snapshot.Complete;
+            if (!snapshot.Complete) { Status = "Discovery incomplete. No announcements or closure inference."; return; }
             if (approve == null) Status = "No new verified public-instance drafts. Nothing sent.";
             foreach (var instance in snapshot.Instances)
             {
@@ -146,6 +192,7 @@ public sealed class OpenInstanceAnnouncementService : IDisposable
                 }
                 // Resolve the exact Discord destination without exposing its token in preview/status/logs.
                 using var destinationResponse = await _http.GetAsync(url, ct);
+                if (!Current()) return;
                 if (!destinationResponse.IsSuccessStatusCode)
                 {
                     if (destinationResponse.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) Disable(group);
@@ -162,7 +209,10 @@ public sealed class OpenInstanceAnnouncementService : IDisposable
                 preview = preview with { ChannelId = channelId!, GuildId = guildId!, PreviewUtc = _now() };
                 if (!Current() || !await approve(preview) || !Current() || _now() - preview.PreviewUtc >= TimeSpan.FromMinutes(5)) continue;
                 var fresh = await _discover(group, ct);
-                if (!fresh.Complete || !fresh.Instances.Any(i => i.WorldId == instance.WorldId && i.InstanceId == instance.InstanceId && Eligible(i, group, _now())) || !Current() || _now() - preview.PreviewUtc >= TimeSpan.FromMinutes(5)) continue;
+                if (!Current()) return;
+                LastCheckUtc = _now();
+                CheckFailed = !fresh.Complete;
+                if (!fresh.Complete || !fresh.Instances.Any(i => i.WorldId == instance.WorldId && i.InstanceId == instance.InstanceId && Eligible(i, group, _now())) || _now() - preview.PreviewUtc >= TimeSpan.FromMinutes(5)) continue;
                 using var finalDestinationResponse = await _http.GetAsync(url, ct);
                 if (!finalDestinationResponse.IsSuccessStatusCode) continue;
                 using var finalDestination = JsonDocument.Parse(await finalDestinationResponse.Content.ReadAsStringAsync(ct));
@@ -182,9 +232,11 @@ public sealed class OpenInstanceAnnouncementService : IDisposable
                 {
                     using var request = new HttpRequestMessage(HttpMethod.Post, url + "?wait=true") { Content = new StringContent(JsonSerializer.Serialize(new { content, allowed_mentions = new { parse = Array.Empty<string>(), users = Array.Empty<string>(), roles = Array.Empty<string>(), replied_user = false } }), Encoding.UTF8, "application/json") };
                     using var response = await _http.SendAsync(request, ct);
+                    if (!OwnsRun()) return; // Keep the durable claim if the original session ended.
                     if (response.StatusCode == HttpStatusCode.TooManyRequests)
                     {
                         var body = await response.Content.ReadAsStringAsync(ct);
+                        if (!OwnsRun()) return;
                         double seconds = 120;
                         try { using var json = JsonDocument.Parse(body); if (json.RootElement.TryGetProperty("retry_after", out var value) && value.TryGetDouble(out var n) && double.IsFinite(n)) seconds = Math.Max(seconds, n); } catch (JsonException) { }
                         if (response.Headers.RetryAfter?.Delta is TimeSpan delta) seconds = Math.Max(seconds, delta.TotalSeconds);
@@ -216,14 +268,21 @@ public sealed class OpenInstanceAnnouncementService : IDisposable
                     if (Current() && message.RootElement.GetProperty("id").GetString() == id && message.RootElement.GetProperty("content").GetString() == content &&
                         message.RootElement.GetProperty("channel_id").GetString() == preview.ChannelId && message.RootElement.GetProperty("webhook_id").GetString() == preview.WebhookId)
                         Update(db, group, instance, destination, "Confirmed", id);
-                    Status = "Checked public instances. Accepted message IDs retained; no automatic resend on unverified outcomes.";
+                    if (OwnsRun()) Status = "Checked public instances. Accepted message IDs retained; no automatic resend on unverified outcomes.";
                 }
-                catch { Status = "Discord outcome unknown/unverified; retained claim prevents automatic duplicate sends."; }
+                catch { if (OwnsRun()) Status = "Discord outcome unknown/unverified; retained claim prevents automatic duplicate sends."; }
                 await Task.Delay(TimeSpan.FromSeconds(1), ct);
             }
         }
-        catch (OperationCanceledException) { }
-        catch { Status = "Discovery/configuration error; no sends inferred successful and no closure inference. Retry is paced."; _nextPoll = _now().AddMinutes(5); }
+        catch (OperationCanceledException) when (!OwnsRun()) { }
+        catch
+        {
+            if (!OwnsRun()) return;
+            if (attempted) LastCheckUtc = _now();
+            CheckFailed = true;
+            Status = "Discovery or configuration failed. The next check is delayed by five minutes.";
+            _nextPoll = _now().AddMinutes(5);
+        }
         finally { _pollGate.Release(); }
     }
     public static bool Eligible(AnnounceableInstance i, string group, DateTime now) =>

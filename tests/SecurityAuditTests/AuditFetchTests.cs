@@ -18,6 +18,16 @@ static class AuditFetchTests
     }
     public static IEnumerable<(string, Func<Task>)> All(string root)
     {
+        yield return ("Stopped join decisions do not dispatch after the network wait", async () =>
+        {
+            var handler = new Handler(() => throw new Exception("Unexpected dispatch"));
+            using var http = new HttpClient(handler) { BaseAddress = new("https://offline.invalid/") };
+            using var api = new VRChatApiService(http);
+            var guards = 0;
+            foreach (var action in new[] { "accept", "reject" })
+                Check(!await api.RespondToGroupJoinRequestAsync("group", "member", action, () => { guards++; return false; }), "Stale decision accepted");
+            Check(guards == 2 && handler.Calls == 0, "Decision guard was bypassed");
+        });
         yield return ("Transport failure and timeout stay visible after startup and recover on the next poll", async () =>
         {
             foreach (var error in new Exception[] { new HttpRequestException("Send failed", new IOException("Connection reset")), new TaskCanceledException("Timeout") })

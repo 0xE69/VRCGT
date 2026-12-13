@@ -141,6 +141,50 @@ await Test("Group change during API fetch discards response without enforcement"
     using var db = f.Context(); Check(await db.SecurityActions.CountAsync() == 0, "Stale group response enforced");
 });
 
+await Test("Stop blocks late enforcement and keeps paused reads free of moderation", async () =>
+{
+    var f = await Fixture.Create(root);
+    f.Authorize();
+    using var audit = f.Audit();
+    var pending = new TaskCompletionSource<JsonElement?>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    f.Fetch = () => { started.TrySetResult(); return pending.Task; };
+    var loading = audit.StartPollingAsync("group");
+    await started.Task;
+    audit.StopPolling();
+    pending.SetResult(JsonSerializer.SerializeToElement(new { results = new[] { f.Event("1"), f.Event("2"), f.Event("3") } }));
+    await loading;
+    Check(!audit.IsPolling && audit.NextCheckUtc == null && audit.LastCheckUtc == null, "Late poll survived stop");
+    await audit.LoadPausedGroupAsync("group");
+    await audit.RefreshLogsAsync();
+    using var db = f.Context();
+    Check(!audit.IsPolling && await db.SecurityActions.CountAsync() == 0 && f.RoleRemovals == 0 && f.Alerts.Count == 0,
+        "Paused refresh triggered a security action");
+    f.Fetch = null;
+    await audit.StartPollingAsync("group");
+    Check(audit.IsPolling && audit.LastCheckUtc != null && audit.NextCheckUtc != null, "Explicit resume failed");
+});
+
+await Test("Stop during enforcement blocks later role changes and security alerts without losing recovery data", async () =>
+{
+    foreach (var stopAt in new[] { 1, 2 })
+    {
+        var f = await Fixture.Create(root);
+        f.Authorize();
+        f.Events = [f.Event("a"), f.Event("b"), f.Event("c")];
+        using var audit = f.Audit();
+        var attempts = 0;
+        f.BeforeRoleChange = () => { if (++attempts == stopAt) audit.StopPolling(); };
+        await audit.StartPollingAsync("group");
+        Check(attempts == stopAt && !audit.IsPolling, "Stop did not interrupt enforcement");
+        Check(f.RoleRemovals == stopAt - 1 && f.Alerts.Count == 0, "Dispatched another role change or alert after Stop");
+        using var db = f.Context();
+        var incident = await db.SecurityIncidents.SingleAsync();
+        Check(!incident.DiscordNotified && SecurityMonitorService.RoleIds(incident.RemovedRoleIds).Length == stopAt - 1,
+            "Incorrect record of completed changes after Stop");
+    }
+});
+
 foreach (var (name, test) in AuditFetchTests.All(root)) await Test(name, test);
 foreach (var (name, test) in IncidentTests.All(root)) await Test(name, test);
 foreach (var (name, test) in AutoCloserTests.All(root)) await Test(name, test);

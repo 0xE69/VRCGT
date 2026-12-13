@@ -25,6 +25,11 @@ public partial class BulkInviterViewModel
     public ObservableCollection<string> Columns { get; } = new();
     public string PacingDescription => BulkInvitePacer.Description;
     public bool CanEditSource => !IsRunning && !IsLoadingSource && !IsManagingAccounts;
+    public bool WatchingDatabase => _sqliteSession != null;
+    public string? LastRunGroup { get; private set; }
+    private SqliteRunIssue _finishedIssue;
+    public SqliteRunIssue RunIssue => _sqliteSession?.Issue ?? _finishedIssue;
+    public DateTime? LastScanUtc => _sqliteSession?.LastScanUtc;
     private bool CanChangeSource() => CanEditSource;
     private bool CanStartSqlite() => CanEditSource && !string.IsNullOrEmpty(DatabasePath)
         && SelectedTable != null && Columns.Contains(SelectedColumn ?? "");
@@ -88,6 +93,8 @@ public partial class BulkInviterViewModel
         && _activeWorkers.All(w => w.Account.IsSelected && w.Account.Api.IsLoggedIn && w.Account.Api.CurrentUserId == w.AccountId && w.Account.Api.InvitationSession == w.LoginSession);
     private void BeginRun(BulkInviteWorker[] workers)
     {
+        LastRunGroup = _group();
+        _finishedIssue = SqliteRunIssue.None;
         _activeWorkers = workers;
         _runCancel?.Dispose(); _runCancel = new(); IsRunning = true; Results.Clear();
         InvitedCount = SkippedCount = FailedCount = TotalCount = 0; SummaryText = "";
@@ -118,7 +125,13 @@ public partial class BulkInviterViewModel
                 message => { ScanStatus = message; TotalCount = _sqliteSession?.DiscoveredCount ?? 0; });
             await _sqliteSession.RunAsync();
         }
-        finally { _sqliteSession = null; EndRun(); }
+        finally
+        {
+            if (_sqliteSession?.Issue is SqliteRunIssue.ReadFailed or SqliteRunIssue.SenderFailed)
+                _finishedIssue = _sqliteSession.Issue;
+            _sqliteSession = null;
+            EndRun();
+        }
     }
     [RelayCommand]
     private void Stop()

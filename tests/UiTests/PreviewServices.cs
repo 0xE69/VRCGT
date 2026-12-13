@@ -13,6 +13,11 @@ public sealed class PreviewServices : IServiceProvider, IDisposable
     public AppSettings Settings = new();
     public List<GroupConfiguration> Groups = new() { new GroupConfiguration { GroupId = "grp_11111111-1111-1111-1111-111111111111", GroupName = "Aurora Collective" } };
     public PreviewServices() { Directory.CreateDirectory(Root); }
+    public bool DenyRequests;
+    public int ModerationCalls;
+    public bool Polling;
+    public TaskCompletionSource<List<GroupJoinRequest>>? PendingRequests;
+    public TaskCompletionSource<List<GroupInstanceDetails>>? PendingInstances;
     public object? GetService(Type type)
     {
         if (_instances.TryGetValue(type, out var instance)) return instance;
@@ -56,6 +61,17 @@ public class PreviewProxy : DispatchProxy
         if (name == "get_CurrentGroupId") return Owner.Groups[0].GroupId;
         if (name == "GetGroupConfig") return Owner.Groups.FirstOrDefault(g => g.GroupId == (string)args![0]!);
         if (name == "TrySave") return true;
+        if (name == "get_IsPolling") return Owner.Polling;
+        if (name == "StartPollingAsync") Owner.Polling = true;
+        if (name == "StopPolling") Owner.Polling = false;
+        if (name == "GetGroupJoinRequestsAsync" && Owner.PendingRequests != null) return Owner.PendingRequests.Task;
+        if (name == "GetGroupAsync")
+            return Task.FromResult(new GroupInfo { Id = (string)args![0]!, Name = "Aurora Collective", MemberCount = 9805, OnlineCount = 248 });
+        if (name == "GetGroupInstancesAsync")
+            return Owner.PendingInstances?.Task ?? Task.FromResult(new List<GroupInstanceDetails> { new() { UserCount = 41 }, new() { UserCount = 19 } });
+        if (name == "GetGroupJoinRequestsAsync" && Owner.DenyRequests)
+            return Task.FromException<List<GroupJoinRequest>>(new HttpRequestException("Access unavailable"));
+        if (name == "RespondToGroupJoinRequestAsync") Owner.ModerationCalls++;
         if (name == "GetGroupRolesAsync")
             return Task.FromResult(new List<GroupRole> { new() { RoleId = "grol_11111111-1111-1111-1111-111111111111", Name = "Event host" } });
         if (name == "LoadAsync" && method.ReturnType == typeof(Task<List<GroupMember>>))
@@ -110,6 +126,34 @@ static class FixtureData
     public static void Populate(object? model)
     {
         if (model == null) return;
+        if (model is ActivityCentreViewModel centre)
+        {
+            ServiceActivity Row(string key) => centre.Services.Single(r => r.Key == key);
+            Row("audit").Update("Running", "4,588 saved entries. Pausing also stops security checks and audit webhooks.", DateTime.Now.AddMinutes(1).ToString("HH:mm:ss"), true, "Pause");
+            Row("security").Update("Listening", "Checks new audit events using the saved security rules.", "On audit");
+            Row("discord").Update("Listening", "Checks enabled audit events.", "On event");
+            Row("staff").Update("Running", "Reads saved visits.", "Every 60s", true, "Pause");
+            Row("requests").Update("Error", "Check failed. Verify request access.", DateTime.Now.AddSeconds(30).ToString("HH:mm:ss"), true, "Stop");
+            Row("drafts").Update("Paused", "Local checks are paused.", "—");
+            Row("previews").Update("Paused", "Preview checks are paused.", "—");
+            Row("backup").Update("Manual", "Manual actions only.", "Manual");
+            Row("dashboard").Update("Standby", "Checks every five minutes on the Dashboard.", "On return", false, "Pause");
+            centre.Selected = Row("requests");
+            centre.Summary = $"3 active  ·  2 paused  ·  1 error  ·  Updated {DateTime.Now:HH:mm:ss}";
+            return;
+        }
+        if (model is DashboardViewModel dashboard)
+        {
+            dashboard.Members = "9,805"; dashboard.Online = "248"; dashboard.Rooms = "4";
+            dashboard.Requests = "17"; dashboard.Incidents = "2"; dashboard.Change = "+43 since yesterday";
+            dashboard.Occupancy = "86 in instances"; dashboard.Connection = "Connected";
+            dashboard.LastContact = "Last success 20:32:15"; dashboard.Status = "Checked 20:32:15";
+            dashboard.Background = "4 running"; dashboard.BackgroundNote = "View activity";
+            dashboard.History = new(new[] { 9560, 9601, 9682, 9664, 9708, 9762, 9805 }
+                .Select((v, i) => new MemberHistoryPoint(1790000000 + 86400 * i, v)).ToList());
+            dashboard.Source = "Membership  ·  Public history and local readings";
+            return;
+        }
         if (model is StaffActivityViewModel activity)
         {
             var start = new DateTime(2026, 10, 6, 18, 0, 0, DateTimeKind.Utc);

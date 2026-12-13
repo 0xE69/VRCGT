@@ -142,17 +142,34 @@ public class CalendarEventService : ICalendarEventService, IDisposable
         Load();
     }
 
+    public bool ChecksRunning => _automationTimer?.Enabled == true;
+    public DateTime? LastDraftCheckUtc { get; private set; }
+    public bool DraftCheckFailed { get; private set; }
     public void StartAutomationService()
     {
         if (_automationTimer != null) return;
+        LastDraftCheckUtc = null;
+        DraftCheckFailed = false;
         _automationTimer = new System.Timers.Timer(60000); // Check every minute
         _scheduleRun = new();
         var token = _scheduleRun.Token;
         _automationTimer.Elapsed += async (s, e) =>
         {
-            try { await RunAutomationChecksAsync(token); }
+            try
+            {
+                await RunAutomationChecksAsync(token);
+                token.ThrowIfCancellationRequested();
+                LastDraftCheckUtc = DateTime.UtcNow;
+                DraftCheckFailed = false;
+            }
             catch (OperationCanceledException) { }
-            catch { Console.WriteLine("[EVENTS] Draft check failed; schedules retained. No external actions performed."); }
+            catch
+            {
+                if (token.IsCancellationRequested) return;
+                DraftCheckFailed = true;
+                LastDraftCheckUtc = DateTime.UtcNow;
+                Console.WriteLine("[EVENTS] Draft check failed. Schedules retained.");
+            }
         };
         _automationTimer.AutoReset = true;
         _automationTimer.Start();

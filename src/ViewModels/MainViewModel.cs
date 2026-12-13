@@ -42,7 +42,13 @@ public partial class MainViewModel : ObservableObject
     private bool _isDiscoveringGroups;
 
     [ObservableProperty]
-    private string _currentModule = "GroupInfo";
+    private string _currentModule = "Dashboard";
+
+    [ObservableProperty]
+    private DashboardViewModel? _dashboardVM;
+
+    [ObservableProperty]
+    private ActivityCentreViewModel? _activityCentreVM;
 
     [ObservableProperty]
     private BadgeScannerViewModel? _badgeScannerVM;
@@ -141,7 +147,9 @@ public partial class MainViewModel : ObservableObject
     {
         Console.WriteLine("[DEBUG] MainViewModel.Initialize() starting...");
         RefreshAccountHeader();
-        CurrentModule = "GroupInfo";
+        DashboardVM?.ChangeGroup(null);
+        ActivityCentreVM?.ChangeGroup(null);
+        CurrentModule = "Dashboard";
         BadgeScannerVM = App.Services.GetRequiredService<BadgeScannerViewModel>();
         UserSearchVM = App.Services.GetRequiredService<UserSearchViewModel>();
         AuditLogVM = App.Services.GetRequiredService<AuditLogViewModel>();
@@ -150,15 +158,21 @@ public partial class MainViewModel : ObservableObject
         CalendarEventVM = App.Services.GetRequiredService<CalendarEventViewModel>();
         InstanceCreatorVM = App.Services.GetRequiredService<InstanceCreatorViewModel>();
         GroupInfoVM = App.Services.GetRequiredService<GroupInfoViewModel>();
+        DashboardVM = App.Services.GetRequiredService<DashboardViewModel>();
+        GroupInfoVM.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(GroupInfoViewModel.Statistics)) DashboardVM.Plot();
+        };
         GroupPostsVM = App.Services.GetRequiredService<GroupPostsViewModel>();
         InviteToGroupVM = App.Services.GetRequiredService<InviteToGroupViewModel>();
         MembersListVM = App.Services.GetRequiredService<MembersListViewModel>();
         BansListVM = App.Services.GetRequiredService<BansListViewModel>();
         MemberBackupVM = App.Services.GetRequiredService<MemberBackupViewModel>();
         KillSwitchVM = App.Services.GetRequiredService<KillSwitchViewModel>();
-        InstanceInviterVM = App.Services.GetRequiredService<InstanceInviterViewModel>();
         AppSettingsVM = App.Services.GetRequiredService<AppSettingsViewModel>();
         InviterHubVM = App.Services.GetRequiredService<InviterHubViewModel>();
+        InstanceInviterVM = InviterHubVM.InstanceInviterVM;
+        ActivityCentreVM = App.Services.GetRequiredService<ActivityCentreViewModel>();
         GroupJoinRequestsVM = App.Services.GetRequiredService<GroupJoinRequestsViewModel>();
         AutoCloserVM = App.Services.GetRequiredService<AutoCloserViewModel>();
         StaffActivityVM?.ChangeGroup(null);
@@ -169,12 +183,12 @@ public partial class MainViewModel : ObservableObject
         BadgeScannerVM!.GroupId = GroupId;
         _apiService.CurrentGroupId = GroupId;
         StaffActivityVM.ChangeGroup(GroupId);
+        DashboardVM.ChangeGroup(GroupId);
+        ActivityCentreVM.ChangeGroup(GroupId);
         
-        // Auto-refresh group info on load
+        // The dashboard refresh also populates Group info.
         if (!string.IsNullOrWhiteSpace(GroupId))
         {
-            _ = GroupInfoVM!.RefreshCommand.ExecuteAsync(null);
-            
             // Start audit log polling automatically (for Discord webhooks)
             Console.WriteLine("[DEBUG] Auto-starting audit log polling for Discord webhooks...");
             _ = AuditLogVM!.InitializeAsync();
@@ -185,10 +199,20 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnSelectedGroupChanged(GroupConfiguration? value)
     {
+        GroupJoinRequestsVM?.ResetGroup();
+        InstanceInviterVM?.StopAutoInvite();
+        ActivityCentreVM?.ChangeGroup(null);
         AutoCloserVM?.RefreshGroup(value?.GroupId);
         StaffActivityVM?.ChangeGroup(null);
         DiscordSettingsVM?.OpenInstances.PauseCommand.Execute(null);
+        DashboardVM?.ChangeGroup(null);
         CalendarEventVM?.PauseDraftChecksCommand.Execute(null);
+        if (value == null && AuditLogVM != null)
+        {
+            GroupId = "";
+            _apiService.CurrentGroupId = null;
+            AuditLogVM.ClearGroup();
+        }
         if (value != null)
         {
             GroupId = value.GroupId;
@@ -200,6 +224,7 @@ public partial class MainViewModel : ObservableObject
             // Update API service
             _apiService.CurrentGroupId = GroupId;
             StaffActivityVM?.ChangeGroup(GroupId);
+            DashboardVM?.ChangeGroup(GroupId);
             if (CurrentModule == "StaffActivity" && StaffActivityVM != null)
                 _ = StaffActivityVM.OpenAsync();
             SecuritySettingsVM?.RefreshGroup();
@@ -213,7 +238,7 @@ public partial class MainViewModel : ObservableObject
             }
             
             // Auto-refresh group info
-            if (GroupInfoVM != null)
+            if (GroupInfoVM != null && (CurrentModule != "Dashboard" || DashboardVM?.Automatic != true))
             {
                 _ = GroupInfoVM.RefreshCommand.ExecuteAsync(null);
             }
@@ -223,9 +248,10 @@ public partial class MainViewModel : ObservableObject
             {
                 _ = AuditLogVM.InitializeAsync();
             }
+            ActivityCentreVM?.ChangeGroup(GroupId);
 
             // Refresh join requests
-            if (GroupJoinRequestsVM != null)
+            if (GroupJoinRequestsVM != null && CurrentModule == "GroupJoinRequests")
             {
                 _ = GroupJoinRequestsVM.RefreshCommand.ExecuteAsync(null);
             }
@@ -405,7 +431,7 @@ public partial class MainViewModel : ObservableObject
         Console.WriteLine($"[DEBUG] CurrentModule now set to: {CurrentModule}");
         
         // Initialize the Audit Log VM when switching to that module
-        if (module == "AuditLogs" && AuditLogVM != null)
+        if (module == "AuditLogs" && AuditLogVM != null && !AuditLogVM.IsPollingActive && !AuditLogVM.IsLoading)
         {
             Console.WriteLine("[DEBUG] Initializing AuditLogVM...");
             _ = AuditLogVM.InitializeAsync();  // Fire and forget
@@ -444,9 +470,12 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    partial void OnCurrentModuleChanged(string value) => DashboardVM?.SetVisible(value == "Dashboard");
+
     partial void OnGroupIdChanged(string value)
     {
         InviterHubVM?.BulkInviterVM?.StopCommand.Execute(null);
+        GroupInfoVM?.ResetProfile();
         if (GroupInfoVM != null) _ = GroupInfoVM.LoadStatisticsAsync(value);
         MembersListVM?.ResetGroup();
         if (CurrentModule == "Members" && MembersListVM != null) _ = MembersListVM.EnsureRosterAsync(value);
@@ -455,6 +484,9 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task LogoutAsync()
     {
+        ActivityCentreVM?.ChangeGroup(null);
+        GroupJoinRequestsVM?.ResetGroup();
+        DashboardVM?.ChangeGroup(null);
         AutoCloserVM?.RefreshGroup(null);
         StaffActivityVM?.ChangeGroup(null);
         InviterHubVM?.BulkInviterVM?.StopCommand.Execute(null);

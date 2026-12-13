@@ -39,7 +39,7 @@ public partial class SecurityMonitorService
         _apiService.InvitationSession == session && _apiService.CurrentGroupId == groupId &&
         _settingsService.CurrentGroupId == groupId;
 
-    private async Task ApplyIncidentPolicyAsync(AppDbContext db, SecurityIncidentEntity incident, DateTime firstCountedAction)
+    private async Task ApplyIncidentPolicyAsync(AppDbContext db, SecurityIncidentEntity incident, DateTime firstCountedAction, Func<bool>? isCurrent)
     {
         var groupId = incident.GroupId;
         var userId = incident.ActorUserId;
@@ -53,7 +53,9 @@ public partial class SecurityMonitorService
         var settings = _settingsService.Settings;
         var requireOwner = settings.SecurityRequireOwnerRole;
         var designated = settings.SecurityOwnerUserId?.Trim();
-        bool Allowed() => Active(groupId, account, session) &&
+        // Recheck the originating poll even after the API's rate-limit wait. Already
+        // completed changes must still be saved so they can be restored later.
+        bool Allowed() => isCurrent?.Invoke() != false && Active(groupId, account, session) &&
             _settingsService.GetGroupConfig(groupId) == group && group.CanRemoveRoles(account) &&
             group.SecurityRoleRemovalEnabledAtUtc == enabled && settings.SecurityMonitoringEnabled &&
             settings.SecurityRequireOwnerRole == requireOwner && settings.SecurityOwnerUserId?.Trim() == designated &&

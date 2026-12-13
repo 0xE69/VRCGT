@@ -25,7 +25,7 @@ public partial class App : Application
     private static extern bool FreeConsole();
 
     public static IServiceProvider Services { get; private set; } = null!;
-    public static string Version => "1.2.4";
+    public static string Version => "1.2.5";
     public static string GitHubRepo => "0xE69/VRCGT";
     public static Uri SupportUri { get; } = new("http://discord.gg/conclavevr");
     public static string BindingLogPath { get; private set; } = string.Empty;
@@ -281,6 +281,8 @@ public partial class App : Application
         services.AddTransient<GroupJoinRequestsViewModel>();
         services.AddTransient<AutoCloserViewModel>();
         services.AddTransient<StaffActivityViewModel>();
+        services.AddTransient<DashboardViewModel>();
+        services.AddTransient<ActivityCentreViewModel>();
         
         LoggingService.Debug("APP", "All services registered");
     }
