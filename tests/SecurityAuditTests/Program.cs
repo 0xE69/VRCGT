@@ -143,6 +143,7 @@ await Test("Group change during API fetch discards response without enforcement"
 
 foreach (var (name, test) in AuditFetchTests.All(root)) await Test(name, test);
 foreach (var (name, test) in IncidentTests.All(root)) await Test(name, test);
+foreach (var (name, test) in AutoCloserTests.All(root)) await Test(name, test);
 
 Console.WriteLine($"{passed} passed; {failures} failed. Isolated fixtures: {root}");
 return failures == 0 ? 0 : 1;
@@ -188,7 +189,9 @@ public sealed class Fixture
         if (!missingTime) item["created_at"] = DateTime.UtcNow.AddMinutes(minutes).AddSeconds(-2);
         return item;
     }
-    private T Proxy<T>() where T : class { var p = DispatchProxy.Create<T, Stub>(); ((Stub)(object)p).State = this; return p; }
+    public T Proxy<T>() where T : class { var p = DispatchProxy.Create<T, Stub>(); ((Stub)(object)p).State = this; return p; }
+    public bool CanSave = true;
+    public List<GroupMember> Roster = [];
     public SecurityMonitorService Monitor() => new(Proxy<ICacheService>(), Proxy<ISettingsService>(), Proxy<IVRChatApiService>(), Proxy<IDiscordWebhookService>(), Context);
     public AuditLogService Audit(IVRChatApiService? api = null) => new(api ?? Proxy<IVRChatApiService>(), Proxy<ICacheService>(), Proxy<IDiscordWebhookService>(), Proxy<ISettingsService>(), Monitor());
 }
@@ -201,6 +204,9 @@ public class Stub : DispatchProxy
         switch (method!.Name)
         {
             case "get_Settings": return State.Settings;
+            case "TrySave": return State.CanSave;
+            case "LoadAsync" when method.ReturnType == typeof(Task<List<GroupMember>>): return Task.FromResult(State.Roster);
+            case "SearchAuditLogsAsync": return Task.FromResult(State.Cached.ToList());
             case "get_CurrentUserId": return State.Account;
             case "get_IsLoggedIn": return true;
             case "get_InvitationSession": return 1L;

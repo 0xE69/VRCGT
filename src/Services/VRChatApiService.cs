@@ -67,6 +67,7 @@ public interface IVRChatApiService
     Task<bool> UnbanGroupMemberAsync(string groupId, string oderId);
     // Failed HTTP requests and invalid response envelopes throw AuditLogFetchException.
     Task<JsonElement?> GetGroupAuditLogsAsync(string groupId, int count = 100, int offset = 0);
+    Task<JsonElement?> GetInstanceCreationsAsync(string groupId) => GetGroupAuditLogsAsync(groupId);
     Task<List<GroupInfo>> GetMyManageableGroupsAsync();
     Task<string?> UploadImageAsync(string filePath);
     Task<GroupCalendarEvent?> CreateGroupEventAsync(string groupId, GroupEventCreateRequest request);
@@ -83,6 +84,8 @@ public interface IVRChatApiService
     Task<bool> RespondToGroupJoinRequestAsync(string groupId, string userId, string action);
     Task<List<GroupInstanceDetails>> GetGroupInstancesAsync(string groupId);
     Task<CloseInstanceResult> CloseGroupInstanceAsync(string worldId, string instanceId);
+    Task<CloseInstanceResult> CloseGroupInstanceGuardedAsync(string worldId, string instanceId, Func<bool> canClose)
+        => canClose() ? CloseGroupInstanceAsync(worldId, instanceId) : Task.FromResult(CloseInstanceResult.Failed);
     string? GetAuthCookie();
     string? GetTwoFactorCookie();
     void Logout();
@@ -1076,11 +1079,13 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
 
             if (data == null) return null;
 
+            var verifiedMember = data["userId"]?.ToString() == userId && data["groupId"]?.ToString() == groupId &&
+                data["membershipStatus"]?.ToString() == "member";
             return new GroupMemberApiResult
             {
                 UserId = data["userId"]?.ToString() ?? userId,
-                HasVerifiedRoles = data["userId"]?.ToString() == userId && data["groupId"]?.ToString() == groupId &&
-                    data["roleIds"] is JArray && data["membershipStatus"]?.ToString() == "member",
+                IsVerifiedMember = verifiedMember,
+                HasVerifiedRoles = verifiedMember && data["roleIds"] is JArray,
                 DisplayName = data["user"]?["displayName"]?.ToString() ?? "Unknown",
                 JoinedAt = data["joinedAt"]?.ToString(),
                 RoleIds = data["roleIds"]?.ToObject<List<string>>() ?? new List<string>(),
@@ -1495,7 +1500,13 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
 
     private DateTimeOffset _auditRetryAfterUtc;
 
-    public async Task<JsonElement?> GetGroupAuditLogsAsync(string groupId, int count = 100, int offset = 0)
+    public Task<JsonElement?> GetGroupAuditLogsAsync(string groupId, int count = 100, int offset = 0)
+        => ReadAuditPageAsync(groupId, count, offset, false);
+
+    public Task<JsonElement?> GetInstanceCreationsAsync(string groupId)
+        => ReadAuditPageAsync(groupId, 100, 0, true);
+
+    private async Task<JsonElement?> ReadAuditPageAsync(string groupId, int count, int offset, bool creationsOnly)
     {
         try
         {
@@ -1507,6 +1518,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             
             await RateLimitAsync();
             var url = $"groups/{groupId}/auditLogs?apiKey={ApiKey}&n={count}&offset={offset}";
+            if (creationsOnly) url += "&eventTypes=group.instance.create";
             Console.WriteLine($"[AUDIT-API] Request: groups/{groupId}/auditLogs?n={count}&offset={offset}");
             
             using var response = await _httpClient.GetAsync(url);
@@ -2449,25 +2461,21 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             {
                 try
                 {
+                    var location = (item["location"] ?? item["id"])?.ToString().Split(':', 2);
+                    var instanceId = item["instanceId"]?.ToString() ?? location?.LastOrDefault() ?? "";
                     var instance = new GroupInstanceDetails
                     {
-                        InstanceId = item["instanceId"]?.ToString() ?? item["id"]?.ToString() ?? "",
-                        WorldId = item["worldId"]?.ToString() ?? item["location"]?.ToString()?.Split(':').FirstOrDefault() ?? "",
+                        InstanceId = instanceId,
+                        WorldId = item["worldId"]?.ToString() ?? (location?.Length == 2 ? location[0] : item["world"]?["id"]?.ToString() ?? ""),
                         Region = ExtractRegion(item),
-                        UserCount = item["userCount"]?.Value<int>() ?? item["n_users"]?.Value<int>() ?? 0,
+                        UserCount = item["userCount"]?.Value<int>() ?? item["n_users"]?.Value<int>() ?? item["memberCount"]?.Value<int>() ?? 0,
                         OwnerId = item["ownerId"]?.ToString() ?? "",
                         QueueEnabled = item["queueEnabled"]?.Value<bool>() ?? false
                     };
                     
-                    // Try to get age gate info
-                    if (item["ageGate"] != null)
-                    {
-                        instance.AgeGated = item["ageGate"].Value<bool>();
-                    }
-                    else if (item["ageVerified"] != null)
-                    {
-                        instance.AgeGated = item["ageVerified"].Value<bool>();
-                    }
+                    // The compact group listing may only expose ageGate in the location.
+                    instance.AgeGated = item["ageGate"]?.Value<bool?>() ?? item["ageVerified"]?.Value<bool?>()
+                        ?? instanceId.Split('~').Contains("ageGate");
                     
                     // Try to get world name from nested world object or separate field
                     if (item["world"] != null)
@@ -2578,7 +2586,10 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         return "unknown";
     }
 
-    public async Task<CloseInstanceResult> CloseGroupInstanceAsync(string worldId, string instanceId)
+    public Task<CloseInstanceResult> CloseGroupInstanceAsync(string worldId, string instanceId)
+        => CloseGroupInstanceGuardedAsync(worldId, instanceId, () => true);
+
+    public async Task<CloseInstanceResult> CloseGroupInstanceGuardedAsync(string worldId, string instanceId, Func<bool> canClose)
     {
         try
         {
@@ -2595,8 +2606,9 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             var url = $"instances/{worldId}:{instanceId}?apiKey={ApiKey}";
             Console.WriteLine($"[GROUP-INSTANCE-CLOSE] Closing instance: {instanceId}");
             
-            var request = new HttpRequestMessage(HttpMethod.Delete, url);
-            var response = await _httpClient.SendAsync(request);
+            using var request = new HttpRequestMessage(HttpMethod.Delete, url);
+            if (!canClose()) return CloseInstanceResult.Failed;
+            using var response = await _httpClient.SendAsync(request);
             var content = await response.Content.ReadAsStringAsync();
             LogHttp("GROUP-INSTANCE-CLOSE", url, response, content);
             
@@ -2719,6 +2731,7 @@ public class UserSearchResult
 
 public class GroupMemberApiResult
 {
+    public bool IsVerifiedMember { get; set; }
     public bool HasVerifiedRoles { get; set; }
     public string UserId { get; set; } = "";
     public string DisplayName { get; set; } = "";

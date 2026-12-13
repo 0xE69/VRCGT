@@ -75,6 +75,17 @@ internal static class Program
                     var host = new UserControl { DataContext = main.InviterHubVM, Content = view };
                     var frame = new Border { Padding = new Thickness(22), Background = (Brush)app.FindResource("VrcCanvas"), Child = host };
                     Render(frame, width, height, Path.Combine(output, type.Name + "-" + label + ".png"));
+                    if (label == "compact" && view.DataContext is AutoCloserViewModel closer)
+                    {
+                        closer.MemberQuery = "Luna";
+                        closer.FindMembersCommand.Execute(null);
+                        Render(frame, width, height, Path.Combine(output, "AutoCloser-search.png"));
+                        var add = Descendants(view).OfType<Button>().Single(b => b.Command == closer.AddMemberCommand);
+                        if (!add.IsEnabled || add.CommandParameter is not OpenerMember { Name: "LunaRiver" } ||
+                            Descendants(view).OfType<Button>().Count(b => b.Command == closer.RemoveMemberCommand) != 2)
+                            throw new Exception("Unexpected Auto closer whitelist results or remove actions.");
+                        closer.MemberQuery = "";
+                    }
                     if (label == "compact" && view.DataContext is GroupInfoViewModel group)
                     {
                         var previous = group.Description;
@@ -169,7 +180,7 @@ internal static class Program
             Console.WriteLine("PASS five Inviter Hub modes");
             var bulkView = Descendants(panel).OfType<BulkInviterView>().Single();
             Descendants(bulkView).OfType<Expander>().Single().IsExpanded = true;
-            Descendants(bulkView).OfType<TabControl>().Single().SelectedIndex = 1;
+            Descendants(bulkView).OfType<TabControl>().Single().SetCurrentValue(TabControl.SelectedIndexProperty, 1);
             // Let the expander animate to its full height before measuring or bringing items into view.
             var expansion = new DispatcherFrame();
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -184,6 +195,7 @@ internal static class Program
             if (startBounds.Bottom > 740 || startBounds.Top < 0 || startBounds.Right > 1100 || startBounds.Width < 100)
                 throw new Exception("Expanded SQLite start control is not reachable in the compact workspace");
             Console.WriteLine("PASS expanded SQLite start remains reachable in compact workspace");
+            Dispatcher.CurrentDispatcher.Invoke(() => VerifyBulkNavigation(main, panel, services.Root, output), DispatcherPriority.Normal);
             Console.WriteLine("PASS 17 workspace navigation routes and compact 125% zoom render");
             shell.Close(); Console.WriteLine("RENDER MainWindow");
         }
@@ -272,6 +284,84 @@ internal static class Program
     public static void Pump()
     {
         var frame = new DispatcherFrame(); Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => frame.Continue = false)); Dispatcher.PushFrame(frame);
+    }
+
+    private static void VerifyBulkNavigation(MainViewModel main, FrameworkElement panel, string root, string output)
+    {
+        var bulk = main.InviterHubVM!.BulkInviterVM!;
+        var path = Path.Combine(root, "empty.db");
+        using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            db.Open();
+            using var sql = db.CreateCommand();
+            sql.CommandText = "CREATE TABLE members (user_id TEXT)";
+            sql.ExecuteNonQuery();
+        }
+        void Wait(Task task)
+        {
+            var until = DateTime.UtcNow.AddSeconds(10);
+            while (!task.IsCompleted && DateTime.UtcNow < until) { Pump(); Thread.Sleep(5); }
+            if (!task.IsCompleted) throw new TimeoutException("SQLite navigation test timed out.");
+            task.GetAwaiter().GetResult();
+        }
+        void Navigate(string module)
+        {
+            main.SelectModuleCommand.Execute(module);
+            panel.UpdateLayout(); Pump();
+        }
+        Wait(bulk.LoadDatabaseAsync(path));
+        bulk.ConfirmSqlite = _ => true;
+        var run = bulk.StartSqliteCommand.ExecuteAsync(null);
+        try
+        {
+            // Reproduce the transient clearing of WPF selectors on view teardown.
+            foreach (var selector in Descendants(panel).OfType<BulkInviterView>().SelectMany(Descendants).OfType<ComboBox>())
+                selector.SetCurrentValue(ComboBox.ItemsSourceProperty, null);
+            foreach (var module in new[] { "GroupInfo", "GroupPosts", "AutoCloser", "InviterHub" })
+            {
+                Navigate(module);
+                if (module == "GroupInfo")
+                    Render(panel, 1100, 740, Path.Combine(output, "Bulk-running-background.png"));
+                if (module == "GroupInfo" && Environment.GetEnvironmentVariable("VRCGT_TEST_BACKGROUND_SCAN") == "1")
+                {
+                    var timeout = Stopwatch.StartNew();
+                    string? first = null;
+                    while (bulk.IsRunning && timeout.Elapsed < TimeSpan.FromSeconds(80))
+                    {
+                        Pump();
+                        if (bulk.ScanStatus.StartsWith("Last scan "))
+                        {
+                            first ??= bulk.ScanStatus;
+                            if (first != bulk.ScanStatus) break;
+                        }
+                        Thread.Sleep(40);
+                    }
+                    if (first == null || first == bulk.ScanStatus || !bulk.ScanStatus.StartsWith("Last scan "))
+                        throw new Exception("SQLite did not scan again while Group info was displayed.");
+                    Console.WriteLine($"PASS SQLite background scan while on Group info after {timeout.Elapsed.TotalSeconds:N1}s");
+                }
+                if (!Descendants(panel).OfType<TextBlock>().Any(t => t.Text == "Running" && t.Visibility == Visibility.Visible))
+                    throw new Exception("Missing background status on " + module);
+                if (!bulk.IsRunning || run.IsCompleted || bulk.SelectedColumn != "user_id" || bulk.SelectedTable?.Name != "members")
+                    throw new Exception($"SQLite source changed or stopped on {module}: {bulk.StatusText} [{bulk.SelectedTable?.Name}, {bulk.SelectedColumn}]");
+            }
+            var view = Descendants(panel).OfType<BulkInviterView>().Single();
+            if (!ReferenceEquals(view.DataContext, bulk) || Descendants(view).OfType<TabControl>().Single().SelectedIndex != 1 ||
+                !Descendants(view).OfType<Button>().Any(b => b.Command == bulk.StopCommand && b.Visibility == Visibility.Visible && b.IsEnabled))
+                throw new Exception("Returning to Bulk Inviter lost the running SQLite tab or Stop action.");
+        }
+        finally
+        {
+            bulk.StopCommand.Execute(null);
+            Wait(run);
+        }
+        if (bulk.IsRunning) throw new Exception("Stop left the background run active.");
+        var restarted = bulk.StartSqliteCommand.ExecuteAsync(null);
+        if (!bulk.IsRunning) throw new Exception("Could not restart after a manual stop.");
+        main.GroupId = "grp_99999999-9999-9999-9999-999999999999";
+        Wait(restarted);
+        if (bulk.IsRunning) throw new Exception("A group switch left an obsolete run active.");
+        Console.WriteLine("PASS SQLite run and source survive workspace navigation until Stop");
     }
     private static void VerifyContracts()
     {

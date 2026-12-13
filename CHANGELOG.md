@@ -2,6 +2,13 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
+## [1.2.3] - 2026-12-13
+
+- Added a per-group [opener whitelist](docs/AUTO-CLOSER.md) to Auto closer. Use **Add me** or find other members. With a whitelist in place, unverified instances stay open until the creator can be identified. Manual closing is still available.
+- Auto closer also reads the age gate from the instance location when the group listing omits the field. Changing groups stops the previous check.
+- [Bulk inviter](docs/AUTO-INVITE.md#bulk-inviter) keeps its SQLite tab, source and running session as you navigate. The sidebar shows **Running** until the run ends.
+- Added update staging checks from 1.2.2.
+
 ## [1.2.2] - 2026-12-13
 
 - Fixed preemptive bans counting toward the regular group ban limit when VRChat only identifies them in the audit description. VRCGT also recognises its own role removals so they do not cause another incident.

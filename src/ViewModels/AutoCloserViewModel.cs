@@ -76,11 +76,13 @@ public partial class AutoCloserViewModel : ObservableObject
     public AutoCloserViewModel(
         IAutoCloserService autoCloserService,
         ISettingsService settingsService,
-        IVRChatApiService apiService)
+        IVRChatApiService apiService,
+        ICacheService cache)
     {
         _autoCloserService = autoCloserService;
         _settingsService = settingsService;
         _apiService = apiService;
+        _cache = cache;
 
         _autoCloserService.StatusChanged += (s, status) =>
         {
@@ -89,13 +91,14 @@ public partial class AutoCloserViewModel : ObservableObject
             ClosedInstanceCount = _autoCloserService.ClosedInstanceCount;
         };
 
-        _autoCloserService.InstanceClosed += async (s, e) =>
+        _autoCloserService.InstancesChecked += (_, instances) =>
         {
-            ClosedInstanceCount = _autoCloserService.ClosedInstanceCount;
-            await RefreshInstancesAsync();
+            if (_group != null && instances.All(i => i.GroupId == _group.GroupId))
+                ShowInstances(instances);
         };
 
         LoadSettings();
+        RefreshGroup(_settingsService.CurrentGroupId);
     }
 
     private void LoadSettings()
@@ -114,7 +117,9 @@ public partial class AutoCloserViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void SaveSettings()
+    private void SaveSettings() => TrySaveSettings();
+
+    private bool TrySaveSettings()
     {
         try
         {
@@ -130,14 +135,22 @@ public partial class AutoCloserViewModel : ObservableObject
             settings.AutoCloserAllowedRegions = regionCsv;
             settings.AutoCloserAllowedAccessTypes = accessCsv;
 
-            _settingsService.Save();
+            if (!AutoCloserEnabled) _autoCloserService.StopMonitoring();
+            if (!_settingsService.TrySave())
+            {
+                _autoCloserService.StopMonitoring();
+                StatusMessage = "Unable to save settings. Monitoring stopped.";
+                return false;
+            }
             StatusMessage = "✓ Settings saved successfully!";
             LoggingService.Info("AUTO-CLOSER-VM", "Settings saved");
+            return true;
         }
         catch (Exception ex)
         {
             StatusMessage = $"✗ Failed to save settings: {ex.Message}";
             LoggingService.Error("AUTO-CLOSER-VM", ex, "Failed to save settings");
+            return false;
         }
     }
 
@@ -193,7 +206,7 @@ public partial class AutoCloserViewModel : ObservableObject
         return string.Join(",", list);
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task ToggleMonitoringAsync()
     {
         try
@@ -214,10 +227,10 @@ public partial class AutoCloserViewModel : ObservableObject
                 }
 
                 // Save settings first
-                SaveSettings();
+                if (!TrySaveSettings()) return;
 
                 await _autoCloserService.StartMonitoringAsync(groupId);
-                IsMonitoring = true;
+                IsMonitoring = _autoCloserService.IsMonitoring;
             }
         }
         catch (Exception ex)
@@ -230,74 +243,72 @@ public partial class AutoCloserViewModel : ObservableObject
     [RelayCommand]
     private async Task RefreshInstancesAsync()
     {
-        // This method is invoked from BOTH the UI thread (Refresh button) and the Auto
-        // Closer's background monitoring loop, so every ObservableCollection / UI-property
-        // mutation must be marshalled to the WPF Dispatcher thread — otherwise WPF throws
-        // NotSupportedException ("changes to SourceCollection from a thread different from
-        // the Dispatcher thread").
-        var dispatcher = System.Windows.Application.Current?.Dispatcher;
-        void OnUi(Action action)
-        {
-            if (dispatcher != null && !dispatcher.CheckAccess())
-                dispatcher.Invoke(action);
-            else
-                action();
-        }
-
+        var version = ++_refreshVersion;
         try
         {
-            OnUi(() => IsLoadingInstances = true);
-
+            IsLoadingInstances = true;
             var instances = await _autoCloserService.GetActiveInstancesAsync();
-
-            OnUi(() =>
-            {
-                ActiveInstances.Clear();
-
-                foreach (var instance in instances)
-                {
-                    var access = (instance.AccessType ?? string.Empty).Trim().ToLowerInvariant();
-                    var (accessDisplay, accessColor) = access switch
-                    {
-                        "members" or "group" => ("Group", "#4CAF50"),
-                        "plus" or "group_fof" => ("Group+", "#4CAF50"),
-                        "public" => ("Public", "#F44336"),
-                        "friends" => ("Friends", "#FF9800"),
-                        "private" => ("Private", "#9E9E9E"),
-                        _ => ("—", "#888")
-                    };
-
-                    var displayItem = new GroupInstanceDisplayItem
-                    {
-                        InstanceId = instance.InstanceId,
-                        WorldId = instance.WorldId,
-                        WorldName = instance.WorldName,
-                        Region = instance.Region,
-                        AgeGated = instance.AgeGated,
-                        UserCount = instance.UserCount,
-                        OwnerName = instance.OwnerName,
-                        CreatedAt = instance.CreatedAt,
-                        AgeGatedDisplay = instance.AgeGated ? "✓ 18+" : "✗ No",
-                        AgeGatedColor = instance.AgeGated ? "#4CAF50" : "#F44336",
-                        AccessType = instance.AccessType ?? string.Empty,
-                        AccessDisplay = accessDisplay,
-                        AccessColor = accessColor
-                    };
-
-                    ActiveInstances.Add(displayItem);
-                }
-
-                StatusMessage = $"Found {instances.Count} active instances";
-            });
+            if (version != _refreshVersion || _group == null || instances.Any(i => i.GroupId != _group.GroupId)) return;
+            ShowInstances(instances);
+            StatusMessage = $"Found {instances.Count} active instances";
         }
         catch (Exception ex)
         {
-            OnUi(() => StatusMessage = $"✗ Failed to load instances: {ex.Message}");
+            if (version == _refreshVersion) StatusMessage = $"Failed to load instances: {ex.Message}";
             LoggingService.Error("AUTO-CLOSER-VM", ex, "Failed to refresh instances");
         }
         finally
         {
-            OnUi(() => IsLoadingInstances = false);
+            if (version == _refreshVersion) IsLoadingInstances = false;
+        }
+    }
+
+    private void ShowInstances(List<GroupInstanceInfo> instances)
+    {
+        _lastInstances = instances;
+        ActiveInstances.Clear();
+        foreach (var instance in instances)
+        {
+            var access = (instance.AccessType ?? string.Empty).Trim().ToLowerInvariant();
+            var (accessDisplay, accessColor) = access switch
+            {
+                "members" or "group" => ("Group", "#4CAF50"),
+                "plus" or "group_fof" => ("Group+", "#4CAF50"),
+                "public" => ("Public", "#F44336"),
+                "friends" => ("Friends", "#FF9800"),
+                "private" => ("Private", "#9E9E9E"),
+                _ => ("—", "#888")
+            };
+
+            var opener = instance.OpenedByName;
+            var label = "Opener unavailable";
+            if (instance.OpenedById is { } id)
+            {
+                if (string.IsNullOrWhiteSpace(opener) || opener == "Unknown") opener = id;
+                label = _group?.AutoCloserWhitelist?.ContainsKey(id) == true
+                    ? $"Whitelisted  ·  {opener}" : $"Opened by {opener}";
+            }
+            else if (WhitelistedMembers.Count > 0) label = "Waiting for opener  ·  Kept open";
+
+            var displayItem = new GroupInstanceDisplayItem
+            {
+                InstanceId = instance.InstanceId,
+                WorldId = instance.WorldId,
+                WorldName = instance.WorldName,
+                Region = instance.Region,
+                AgeGated = instance.AgeGated,
+                UserCount = instance.UserCount,
+                OpenerLabel = label,
+                OpenedById = instance.OpenedById,
+                CreatedAt = instance.CreatedAt,
+                AgeGatedDisplay = instance.AgeGated ? "✓ 18+" : "✗ No",
+                AgeGatedColor = instance.AgeGated ? "#4CAF50" : "#F44336",
+                AccessType = instance.AccessType ?? string.Empty,
+                AccessDisplay = accessDisplay,
+                AccessColor = accessColor
+            };
+
+            ActiveInstances.Add(displayItem);
         }
     }
 
@@ -342,7 +353,8 @@ public class GroupInstanceDisplayItem
     public string Region { get; set; } = string.Empty;
     public bool AgeGated { get; set; }
     public int UserCount { get; set; }
-    public string OwnerName { get; set; } = string.Empty;
+    public string OpenerLabel { get; set; } = string.Empty;
+    public string? OpenedById { get; set; }
     public DateTime CreatedAt { get; set; }
     public string AgeGatedDisplay { get; set; } = string.Empty;
     public string AgeGatedColor { get; set; } = "#888";

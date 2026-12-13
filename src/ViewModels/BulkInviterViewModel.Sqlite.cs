@@ -15,6 +15,7 @@ public partial class BulkInviterViewModel
     private readonly BulkInvitePacer _pacer;
     private CancellationTokenSource? _runCancel;
     private SqliteBulkInviteSession? _sqliteSession;
+    [ObservableProperty] private int _sourceTabIndex;
     [ObservableProperty] private string _databasePath = "";
     [ObservableProperty] private SqliteInviteTable? _selectedTable;
     [ObservableProperty] private string? _selectedColumn;

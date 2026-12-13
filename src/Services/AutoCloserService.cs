@@ -2,9 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Timers;
-using Newtonsoft.Json.Linq;
-using Timer = System.Timers.Timer;
+using VRCGroupTools.Models;
 
 namespace VRCGroupTools.Services;
 
@@ -12,6 +10,7 @@ public interface IAutoCloserService
 {
     event EventHandler<AutoCloserEventArgs>? InstanceClosed;
     event EventHandler<string>? StatusChanged;
+    event EventHandler<List<GroupInstanceInfo>>? InstancesChecked;
     
     Task StartMonitoringAsync(string groupId);
     void StopMonitoring();
@@ -31,6 +30,10 @@ public class AutoCloserEventArgs : EventArgs
 
 public class GroupInstanceInfo
 {
+    public string GroupId { get; set; } = string.Empty;
+    public string? OpenedById { get; set; }
+    public string? OpenedByName { get; set; }
+    public string Location => $"{WorldId}:{InstanceId}";
     public string InstanceId { get; set; } = string.Empty;
     public string WorldId { get; set; } = string.Empty;
     public string WorldName { get; set; } = string.Empty;
@@ -56,87 +59,104 @@ public class AutoCloserService : IAutoCloserService, IDisposable
     private static readonly TimeSpan ClosedInstanceCooldown = TimeSpan.FromMinutes(10);
     private readonly IDiscordWebhookService _discordService;
     
-    private Timer? _monitorTimer;
-    private string? _currentGroupId;
-    private bool _isMonitoring;
+    private readonly ICacheService _cache;
+    private sealed record MonitorSession(GroupConfiguration Group, long Generation)
+    {
+        public CancellationTokenSource Stop { get; } = new();
+    }
+    private volatile MonitorSession? _session;
     private int _closedInstanceCount;
-    
+
+    public event EventHandler<List<GroupInstanceInfo>>? InstancesChecked;
     public event EventHandler<AutoCloserEventArgs>? InstanceClosed;
     public event EventHandler<string>? StatusChanged;
     
-    public bool IsMonitoring => _isMonitoring;
+    public bool IsMonitoring => _session != null;
     public int ClosedInstanceCount => _closedInstanceCount;
     
     public AutoCloserService(
         IVRChatApiService apiService,
         ISettingsService settingsService,
-        IDiscordWebhookService discordService)
+        IDiscordWebhookService discordService,
+        ICacheService cache)
     {
         _apiService = apiService;
         _settingsService = settingsService;
         _discordService = discordService;
+        _cache = cache;
     }
     
     public async Task StartMonitoringAsync(string groupId)
     {
-        if (!_settingsService.Settings.AutoCloserEnabled)
+        StopMonitoring();
+        var group = _settingsService.GetGroupConfig(groupId);
+        if (group == null || !_settingsService.Settings.AutoCloserEnabled || !_apiService.IsLoggedIn ||
+            _apiService.CurrentGroupId != groupId)
         {
-            LoggingService.Info("AUTO-CLOSER", "Auto Closer is disabled in settings");
+            StatusChanged?.Invoke(this, "Select a group and enable automatic closing first.");
             return;
         }
-        
-        _currentGroupId = groupId;
+
+        var session = new MonitorSession(group, _apiService.InvitationSession);
+        _session = session;
         _closedInstanceCount = 0;
-        
-        LoggingService.Info("AUTO-CLOSER", $"Starting instance monitoring for group: {groupId}");
-        StatusChanged?.Invoke(this, "Starting instance monitoring...");
-        
-        // Initial check
-        await CheckInstancesAsync();
-        
-        // Set up timer for periodic checks
-        var intervalMs = _settingsService.Settings.AutoCloserCheckIntervalSeconds * 1000;
-        _monitorTimer?.Dispose();
-        _monitorTimer = new Timer(intervalMs);
-        _monitorTimer.Elapsed += async (s, e) => await CheckInstancesAsync();
-        _monitorTimer.AutoReset = true;
-        _monitorTimer.Start();
-        _isMonitoring = true;
-        
-        LoggingService.Info("AUTO-CLOSER", $"Monitoring started (checking every {_settingsService.Settings.AutoCloserCheckIntervalSeconds}s)");
-        StatusChanged?.Invoke(this, $"▶ Monitoring active - checking every {_settingsService.Settings.AutoCloserCheckIntervalSeconds}s");
+        StatusChanged?.Invoke(this, "Checking active instances…");
+        await CheckInstancesAsync(session);
+        _ = MonitorAsync(session);
     }
-    
-    public void StopMonitoring()
+
+    private bool IsCurrent(MonitorSession session) =>
+        ReferenceEquals(_session, session) && _apiService.IsLoggedIn &&
+        _apiService.InvitationSession == session.Generation && _apiService.CurrentGroupId == session.Group.GroupId &&
+        _settingsService.GetGroupConfig(session.Group.GroupId) == session.Group && _settingsService.Settings.AutoCloserEnabled;
+
+    // Only one pass at a time, even if audit lookups run longer than the interval.
+    private async Task MonitorAsync(MonitorSession session)
     {
-        LoggingService.Info("AUTO-CLOSER", "Stopping instance monitoring");
-        _monitorTimer?.Stop();
-        _monitorTimer?.Dispose();
-        _monitorTimer = null;
-        _isMonitoring = false;
-        StatusChanged?.Invoke(this, "⏸ Monitoring stopped");
-    }
-    
-    public async Task<List<GroupInstanceInfo>> GetActiveInstancesAsync()
-    {
-        var instances = new List<GroupInstanceInfo>();
-        
-        if (string.IsNullOrEmpty(_currentGroupId))
-        {
-            return instances;
-        }
-        
         try
         {
-            // Get group instances from the API
-            var response = await _apiService.GetGroupInstancesAsync(_currentGroupId);
-            
+            while (IsCurrent(session))
+            {
+                var seconds = Math.Max(_settingsService.Settings.AutoCloserCheckIntervalSeconds, 1);
+                await Task.Delay(TimeSpan.FromSeconds(seconds), session.Stop.Token);
+                if (IsCurrent(session)) await CheckInstancesAsync(session);
+            }
+        }
+        catch (OperationCanceledException) when (session.Stop.IsCancellationRequested) { }
+        finally
+        {
+            if (ReferenceEquals(_session, session)) StopMonitoring();
+            session.Stop.Dispose();
+        }
+    }
+
+    public void StopMonitoring()
+    {
+        var session = _session;
+        if (session == null) return;
+        _session = null;
+        session.Stop.Cancel();
+        StatusChanged?.Invoke(this, "Monitoring stopped");
+    }
+
+    public Task<List<GroupInstanceInfo>> GetActiveInstancesAsync() =>
+        LoadInstancesAsync(_apiService.CurrentGroupId, preview: true);
+
+    private async Task<List<GroupInstanceInfo>> LoadInstancesAsync(string? groupId, bool preview)
+    {
+        var instances = new List<GroupInstanceInfo>();
+        if (string.IsNullOrEmpty(groupId)) return instances;
+
+        try
+        {
+            var response = await _apiService.GetGroupInstancesAsync(groupId);
             if (response != null)
             {
                 foreach (var instance in response)
                 {
                     instances.Add(new GroupInstanceInfo
                     {
+                        GroupId = groupId,
                         InstanceId = instance.InstanceId,
                         WorldId = instance.WorldId,
                         WorldName = instance.WorldName,
@@ -156,10 +176,16 @@ public class AutoCloserService : IAutoCloserService, IDisposable
             LoggingService.Error("AUTO-CLOSER", ex, "Failed to get group instances");
         }
         
+        var hasWhitelist = _settingsService.GetGroupConfig(groupId)?.AutoCloserWhitelist is { Count: > 0 };
+        if (instances.Count > 0 && (hasWhitelist || preview))
+            await InstanceOpeners.ResolveAsync(groupId, instances, _cache, _apiService, hasWhitelist);
         return instances;
     }
-    
-    public async Task<CloseInstanceResult> CloseInstanceAsync(string worldId, string instanceId)
+
+    public Task<CloseInstanceResult> CloseInstanceAsync(string worldId, string instanceId) =>
+        CloseAsync(worldId, instanceId, null);
+
+    private async Task<CloseInstanceResult> CloseAsync(string worldId, string instanceId, Func<bool>? canClose)
     {
         try
         {
@@ -170,7 +196,9 @@ public class AutoCloserService : IAutoCloserService, IDisposable
             
             LoggingService.Info("AUTO-CLOSER", $"Attempting to close instance: {instanceId}");
             
-            var result = await _apiService.CloseGroupInstanceAsync(worldId, instanceId);
+            var result = canClose == null
+                ? await _apiService.CloseGroupInstanceAsync(worldId, instanceId)
+                : await _apiService.CloseGroupInstanceGuardedAsync(worldId, instanceId, canClose);
             
             switch (result)
             {
@@ -198,27 +226,14 @@ public class AutoCloserService : IAutoCloserService, IDisposable
         }
     }
     
-    private async Task CheckInstancesAsync()
+    private async Task CheckInstancesAsync(MonitorSession session)
     {
-        if (string.IsNullOrEmpty(_currentGroupId))
-        {
-            return;
-        }
-        
         var settings = _settingsService.Settings;
-        
         try
         {
-            LoggingService.Debug("AUTO-CLOSER", "Checking group instances...");
-            
-            var instances = await GetActiveInstancesAsync();
-            
-            if (instances.Count == 0)
-            {
-                StatusChanged?.Invoke(this, $"✓ No active instances | Closed: {_closedInstanceCount}");
-                return;
-            }
-            
+            var instances = await LoadInstancesAsync(session.Group.GroupId, preview: false);
+            if (!IsCurrent(session)) return;
+            int protectedCount = 0, unknown = 0;
             var allowedRegions = string.IsNullOrWhiteSpace(settings.AutoCloserAllowedRegions)
                 ? null
                 : settings.AutoCloserAllowedRegions.Split(',').Select(r => r.Trim().ToLower()).ToList();
@@ -231,10 +246,17 @@ public class AutoCloserService : IAutoCloserService, IDisposable
             {
                 // Skip instances we recently closed — VRChat keeps soft-closed instances
                 // listed and returns 403 on re-close, so avoid re-attempting every cycle.
-                if (IsRecentlyClosed(instance.InstanceId))
+                if (!IsCurrent(session)) return;
+                if (IsRecentlyClosed(instance.Location))
                 {
                     LoggingService.Debug("AUTO-CLOSER", $"Skipping recently-closed instance: {instance.InstanceId}");
                     continue;
+                }
+
+                if (session.Group.AutoCloserWhitelist is { Count: > 0 } whitelist)
+                {
+                    if (instance.OpenedById == null) { unknown++; continue; }
+                    if (whitelist.ContainsKey(instance.OpenedById)) { protectedCount++; continue; }
                 }
 
                 var shouldClose = false;
@@ -271,11 +293,16 @@ public class AutoCloserService : IAutoCloserService, IDisposable
                 {
                     LoggingService.Warn("AUTO-CLOSER", $"Closing instance: {instance.WorldName} ({instance.InstanceId}) - {reason}");
                     
-                    var closeResult = await CloseInstanceAsync(instance.WorldId, instance.InstanceId);
+                    // Read the current list again after the API rate-limit wait.
+                    bool CanClose() => IsCurrent(session) &&
+                        (session.Group.AutoCloserWhitelist is not { Count: > 0 } current ||
+                         instance.OpenedById != null && !current.ContainsKey(instance.OpenedById));
+                    var closeResult = await CloseAsync(instance.WorldId, instance.InstanceId, CanClose);
+                    if (!IsCurrent(session)) return;
                     
                     if (closeResult == CloseInstanceResult.Closed)
                     {
-                        MarkInstanceClosed(instance.InstanceId);
+                        MarkInstanceClosed(instance.Location);
 
                         var eventArgs = new AutoCloserEventArgs
                         {
@@ -298,7 +325,7 @@ public class AutoCloserService : IAutoCloserService, IDisposable
                         // Already in the desired (closed) state — record it so we skip
                         // re-attempting during the cooldown window. We do NOT count it
                         // as a close we performed and do NOT ping Discord.
-                        MarkInstanceClosed(instance.InstanceId);
+                        MarkInstanceClosed(instance.Location);
                         LoggingService.Info("AUTO-CLOSER", $"Instance was already closed, skipping: {instance.InstanceId}");
                     }
                     
@@ -307,15 +334,15 @@ public class AutoCloserService : IAutoCloserService, IDisposable
                 }
             }
             
-            var nonCompliantCount = instances.Count(i => 
-                (settings.AutoCloserRequireAgeGate && !i.AgeGated) ||
-                (allowedRegions != null && !IsRegionAllowed(i.Region, allowedRegions)) ||
-                (allowedAccess != null && !IsAccessAllowed(i.AccessType, allowedAccess)));
-            
-            StatusChanged?.Invoke(this, $"✓ Checked {instances.Count} instances | Closed: {_closedInstanceCount}");
+            if (!IsCurrent(session)) return;
+            InstancesChecked?.Invoke(this, instances.Where(i => !IsRecentlyClosed(i.Location)).ToList());
+            var summary = $"Checked {instances.Count}  ·  Whitelisted {protectedCount}";
+            if (unknown > 0) summary += $"  ·  {unknown} awaiting opener verification. Check audit access.";
+            StatusChanged?.Invoke(this, summary);
         }
         catch (Exception ex)
         {
+            if (!IsCurrent(session)) return;
             LoggingService.Error("AUTO-CLOSER", ex, "Error during instance check");
             StatusChanged?.Invoke(this, $"✗ Error: {ex.Message}");
         }
@@ -427,7 +454,7 @@ public class AutoCloserService : IAutoCloserService, IDisposable
                     $"**Reason:** {reason}\n" +
                     $"**Instance ID:** `{instance.InstanceId}`";
                 
-                await discordSvc.SendMessageAsync("🚫 Instance Auto-Closed", description, 0xFF5722, null, _currentGroupId);
+                await discordSvc.SendMessageAsync("🚫 Instance Auto-Closed", description, 0xFF5722, null, instance.GroupId);
             }
         }
         catch (Exception ex)

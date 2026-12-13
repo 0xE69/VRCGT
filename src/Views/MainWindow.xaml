@@ -79,7 +79,13 @@
 <TextBlock Text="INVITATIONS" Style="{StaticResource VrcEyebrow}" Foreground="{DynamicResource VrcSubtle}" Margin="11,12,0,5"/>
 <Button Command="{Binding SelectModuleCommand}" CommandParameter="InviterHub" HorizontalContentAlignment="Stretch" Height="34" Margin="0,0,0,1" Padding="11,0" ToolTip="Inviter hub" AutomationProperties.Name="Inviter hub">
  <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="InviterHub"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
- <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><materialDesign:PackIcon Kind="EmailOutline" Width="17" Height="17" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Inviter hub" FontSize="13" VerticalAlignment="Center"/></Grid>
+ <Grid>
+  <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+  <materialDesign:PackIcon Kind="EmailOutline" Width="17" Height="17" VerticalAlignment="Center"/>
+  <TextBlock Grid.Column="1" Text="Inviter hub" FontSize="13" VerticalAlignment="Center"/>
+  <TextBlock Grid.Column="2" Text="Running" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource VrcAccent}" VerticalAlignment="Center"
+             ToolTip="Bulk inviter is running" Visibility="{Binding InviterHubVM.BulkInviterVM.IsRunning, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"/>
+ </Grid>
 </Button>
 <Button Command="{Binding SelectModuleCommand}" CommandParameter="BadgeScanner" HorizontalContentAlignment="Stretch" Height="34" Margin="0,0,0,1" Padding="11,0" ToolTip="Badge scanner" AutomationProperties.Name="Badge scanner">
  <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="BadgeScanner"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>

@@ -11,6 +11,14 @@ public partial class BulkInviterView : UserControl
     {
         InitializeComponent();
     }
+
+    // WPF can clear a selector while detaching its ItemsSource. Only commit a
+    // valid, editable selection. A real change still invalidates the old run.
+    private void SourceSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox { SelectedItem: not null, DataContext: ViewModels.BulkInviterViewModel { CanEditSource: true } } box)
+            box.GetBindingExpression(ComboBox.SelectedItemProperty)?.UpdateSource();
+    }
     private async void Accounts_Expanded(object sender, System.Windows.RoutedEventArgs e)
     {
         if (DataContext is ViewModels.BulkInviterViewModel vm && vm.LoadAccountsCommand.CanExecute(null))

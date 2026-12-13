@@ -26,6 +26,9 @@ public class GroupConfiguration : ObservableObject
     }
     public DateTime AddedAt { get; set; } = DateTime.UtcNow;
     public DateTime? LastAccessed { get; set; }
+
+    // Keyed by immutable VRChat account ID. The name is for display only.
+    public Dictionary<string, string> AutoCloserWhitelist { get; set; } = new();
     
     // Discord Webhook URLs per category
     public string? DiscordWebhookMemberEvents { get; set; }

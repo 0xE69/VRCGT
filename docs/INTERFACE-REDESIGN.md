@@ -10,7 +10,7 @@ From the repository root on Windows, run the following command with the .NET 8 S
 dotnet run --project tests/UiTests -c Release
 ```
 
-Open `installer/Output/ui-review/index.html` to browse the gallery. Each thumbnail opens a full-size 144 DPI image. The suite writes view and binding results to `review.json` in the same folder. The 1.2.2 gallery includes 128 images across the workspace, invitation modes, incident recovery and dialogs.
+Open `installer/Output/ui-review/index.html` to browse the gallery. Each thumbnail opens a full-size 144 DPI image. The suite writes view and binding results to `review.json` in the same folder. The 1.2.3 gallery includes 130 images across the workspace, invitation modes, opener search, background monitoring, incident recovery and dialogs.
 
 ## Review a change
 

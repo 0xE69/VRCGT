@@ -179,6 +179,7 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnSelectedGroupChanged(GroupConfiguration? value)
     {
+        AutoCloserVM?.RefreshGroup(value?.GroupId);
         DiscordSettingsVM?.OpenInstances.PauseCommand.Execute(null);
         CalendarEventVM?.PauseDraftChecksCommand.Execute(null);
         if (value != null)
@@ -442,6 +443,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task LogoutAsync()
     {
+        AutoCloserVM?.RefreshGroup(null);
         InviterHubVM?.BulkInviterVM?.StopCommand.Execute(null);
         DiscordSettingsVM?.OpenInstances.PauseCommand.Execute(null);
         CalendarEventVM?.PauseDraftChecksCommand.Execute(null);

@@ -330,7 +330,7 @@ public class AuditLogService : IAuditLogService, IDisposable
         return logs;
     }
 
-    private AuditLogEntry? ParseAuditLogEntry(JsonElement entry, string groupId)
+    internal static AuditLogEntry? ParseAuditLogEntry(JsonElement entry, string groupId)
     {
         try
         {
@@ -429,7 +429,7 @@ public class AuditLogService : IAuditLogService, IDisposable
         }
     }
 
-    private string GenerateDescription(AuditLogEntry log)
+    private static string GenerateDescription(AuditLogEntry log)
     {
         var actor = log.ActorName ?? "Someone";
         var target = log.TargetName ?? "a user";

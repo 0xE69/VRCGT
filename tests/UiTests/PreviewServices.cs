@@ -54,6 +54,14 @@ public class PreviewProxy : DispatchProxy
         if (name == "get_Settings") return Owner.Settings;
         if (name == "get_ManagedGroups") return Owner.Groups;
         if (name == "get_CurrentGroupId") return Owner.Groups[0].GroupId;
+        if (name == "GetGroupConfig") return Owner.Groups.FirstOrDefault(g => g.GroupId == (string)args![0]!);
+        if (name == "TrySave") return true;
+        if (name == "LoadAsync" && method.ReturnType == typeof(Task<List<GroupMember>>))
+            return Task.FromResult(new List<GroupMember>
+            {
+                new() { UserId = "usr_22222222-2222-2222-2222-222222222222", DisplayName = "LunaEcho" },
+                new() { UserId = "usr_33333333-3333-3333-3333-333333333333", DisplayName = "LunaRiver" }
+            });
         if (name == "get_CurrentUserId") return "usr_11111111-1111-1111-1111-111111111111";
         if (name == "get_CurrentUserDisplayName") return "Alex";
         if (name == "get_IsLoggedIn") return true;
@@ -100,6 +108,15 @@ static class FixtureData
     public static void Populate(object? model)
     {
         if (model == null) return;
+        if (model is AutoCloserViewModel closer)
+        {
+            closer.AddMeCommand.Execute(null);
+            closer.MemberQuery = "Luna";
+            closer.FindMembersCommand.Execute(null);
+            closer.AddMemberCommand.Execute(closer.MemberMatches.First());
+            closer.MemberQuery = "";
+            return;
+        }
         if (model is BadgeScannerViewModel scanner)
         {
             scanner.GroupId = "grp_11111111-1111-1111-1111-111111111111";

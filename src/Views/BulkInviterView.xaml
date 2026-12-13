@@ -38,7 +38,7 @@
                         <ColumnDefinition Width="*" MinWidth="218"/>
                     </Grid.ColumnDefinitions>
                     <Border Style="{StaticResource VrcCompactCard}" Padding="12,0,12,12" Margin="0,0,12,0">
-                        <TabControl x:Name="SourceTabs" IsEnabled="{Binding CanEditSource}" Background="Transparent" BorderThickness="0" Padding="0">
+                        <TabControl x:Name="SourceTabs" SelectedIndex="{Binding SourceTabIndex, Mode=TwoWay}" IsEnabled="{Binding CanEditSource}" Background="Transparent" BorderThickness="0" Padding="0">
                             <TabItem Header="Text list">
                                 <Grid Margin="0,10,0,0">
                                     <Grid.RowDefinitions>
@@ -69,11 +69,11 @@
                                     <UniformGrid Columns="2" Margin="0,8,0,0">
                                         <StackPanel Margin="0,0,6,0">
                                             <TextBlock Text="Table" Style="{StaticResource VrcFieldLabel}"/>
-                                            <ComboBox ItemsSource="{Binding Tables}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedTable}" AutomationProperties.Name="Table"/>
+                                            <ComboBox ItemsSource="{Binding Tables}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedTable, UpdateSourceTrigger=Explicit}" SelectionChanged="SourceSelectionChanged" AutomationProperties.Name="Table"/>
                                         </StackPanel>
                                         <StackPanel Margin="6,0,0,0">
                                             <TextBlock Text="User ID column" Style="{StaticResource VrcFieldLabel}"/>
-                                            <ComboBox ItemsSource="{Binding Columns}" SelectedItem="{Binding SelectedColumn}" AutomationProperties.Name="User ID column"/>
+                                            <ComboBox ItemsSource="{Binding Columns}" SelectedItem="{Binding SelectedColumn, UpdateSourceTrigger=Explicit}" SelectionChanged="SourceSelectionChanged" AutomationProperties.Name="User ID column"/>
                                         </StackPanel>
                                     </UniformGrid>
                                     <TextBlock Text="Checks existing and new IDs every 60 seconds while VRCGT is open. Previously invited users are skipped."

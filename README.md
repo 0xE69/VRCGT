@@ -58,6 +58,7 @@ Open **Group info** to see **Member history** directly below the group banner. T
 | [Inviter hub](docs/AUTO-INVITE.md) | Choose an invitation source, monitor a SQLite list and check past results. |
 | [Posts and events](docs/PUBLICATION-SETUP.md) | Schedule an event, save a draft and review each publication. |
 | [Audit logs](docs/DISCORD-AND-AUDIT.md) | Choose a channel for each event type and investigate missing notifications. |
+| [Auto closer](docs/AUTO-CLOSER.md) | Protect instances opened by specific members and check the opener before automatic closure. |
 | [Security incidents](docs/DISCORD-AND-AUDIT.md#security-incidents-and-role-recovery) | Review ban limits and restore roles removed by the security monitor. |
 
 ## Data and privacy
@@ -88,7 +89,7 @@ dotnet run --project tests/UiTests -c Release
 
 ## Support
 
-In 1.2.2, select **Support** in the sidebar footer or the sign-in window to open the community Discord. For a bug report, include the version, screen, steps to reproduce and expected result. Remove names, IDs and credentials from examples. Settings and logs can contain webhook URLs or account details. [Report an issue](https://github.com/0xE69/VRCGT/issues)
+Select **Support** in the sidebar footer or the sign-in window to open the community Discord. For a bug report, include the version, screen, steps to reproduce and expected result. Remove names, IDs and credentials from examples. Settings and logs can contain webhook URLs or account details. [Report an issue](https://github.com/0xE69/VRCGT/issues)
 
 ---
 

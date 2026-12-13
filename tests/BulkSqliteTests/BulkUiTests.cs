@@ -18,8 +18,9 @@ static class BulkUiTests
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/VRCGroupTools;component/Themes/ApplicationResources.xaml") });
                 var vm = create();
+                vm.SourceTabIndex = 1;
                 var view = new BulkInviterView { DataContext = vm, Width = 1000, Height = 760, Background = new SolidColorBrush(Color.FromRgb(18, 18, 18)) };
-                var tabs = Descendants(view).OfType<TabControl>().Single(); tabs.SelectedIndex = 1;
+                var tabs = Descendants(view).OfType<TabControl>().Single();
                 Descendants(view).OfType<Expander>().Single().IsExpanded = true;
                 for (var i = 1; i <= 50; i++)
                 {
@@ -28,6 +29,7 @@ static class BulkUiTests
                     vm.AddAuthenticatedAccountAsync(api, false).GetAwaiter().GetResult();
                 }
                 view.Measure(new Size(1000, 760)); view.Arrange(new Rect(0, 0, 1000, 760)); view.UpdateLayout();
+                if (tabs.SelectedIndex != 1) throw new Exception("SQLite source tab was not restored.");
                 var frame = new System.Windows.Threading.DispatcherFrame();
                 System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, new Action(() => frame.Continue = false));
                 System.Windows.Threading.Dispatcher.PushFrame(frame);

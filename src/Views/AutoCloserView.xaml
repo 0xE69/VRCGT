@@ -30,6 +30,78 @@
                 </Border>
                 <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12" >
                     <StackPanel>
+                        <DockPanel Margin="0,0,0,4">
+                            <Button DockPanel.Dock="Right" Content="Add me" Command="{Binding AddMeCommand}"
+                                    Style="{StaticResource VrcSecondaryButton}" ToolTip="Whitelist your signed-in account for this group"/>
+                            <TextBlock Text="{Binding WhitelistedMembers.Count, StringFormat='Opener whitelist  ·  {0:N0}'}"
+                                       Style="{StaticResource VrcSectionTitle}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <TextBlock Text="Instances opened by these members skip automatic closing in this group. Changes save immediately."
+                                   Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Find members" Command="{Binding FindMembersCommand}"
+                                    Style="{StaticResource VrcSecondaryButton}" Margin="8,0,0,0"/>
+                            <Grid>
+                                <TextBox Text="{Binding MemberQuery, UpdateSourceTrigger=PropertyChanged}"
+                                         AutomationProperties.Name="Member name or VRChat user ID" MinHeight="34">
+                                    <TextBox.InputBindings>
+                                        <KeyBinding Key="Enter" Command="{Binding FindMembersCommand}"/>
+                                    </TextBox.InputBindings>
+                                </TextBox>
+                                <TextBlock Text="Search saved members by name or paste a VRChat user ID" Foreground="{DynamicResource VrcSubtle}"
+                                           Margin="12,0" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding MemberQuery.Length, Converter={StaticResource ZeroToVisibilityConverter}}"/>
+                            </Grid>
+                        </DockPanel>
+                        <TextBlock Text="{Binding WhitelistStatus}" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,5,0,0"
+                                   Visibility="{Binding WhitelistStatus.Length, Converter={StaticResource CountGreaterThanZeroToVisibilityConverter}}"
+                                   AutomationProperties.LiveSetting="Polite"/>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="170">
+                            <ItemsControl ItemsSource="{Binding MemberMatches}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,4,4,0">
+                                            <Button DockPanel.Dock="Right" Content="Add" Style="{StaticResource VrcSecondaryButton}"
+                                                    Command="{Binding DataContext.AddMemberCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name, StringFormat='Whitelist {0}'}"/>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding UserId}" ToolTip="{Binding UserId}" Style="{StaticResource VrcFieldLabel}" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="124">
+                            <ItemsControl ItemsSource="{Binding WhitelistedMembers}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource VrcAccentSurface}" CornerRadius="6" Margin="0,6,8,0" Padding="10,2,2,2" ToolTip="{Binding UserId}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Name}" Foreground="{DynamicResource VrcAccent}" FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" MaxWidth="200" TextTrimming="CharacterEllipsis"/>
+                                                <Button Command="{Binding DataContext.RemoveMemberCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}" Margin="6,0,0,0" Style="{StaticResource VrcIconButton}" Width="28" Height="28"
+                                                        ToolTip="{Binding Name, StringFormat='Remove {0} from whitelist'}" AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}">
+                                                    <materialDesign:PackIcon Kind="Close" Width="15" Height="15"/>
+                                                </Button>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <TextBlock Text="If the opener cannot be verified, Auto closer keeps the instance open and checks again."
+                                   Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Visibility="{Binding WhitelistedMembers.Count, Converter={StaticResource CountGreaterThanZeroToVisibilityConverter}}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12">
+                    <StackPanel>
                         <TextBlock Text="Closing rules" Style="{StaticResource VrcSectionTitle}" Margin="0,2,0,10"/>
                         <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource VrcBorder}" Padding="0,10">
                             <Grid>
@@ -130,7 +202,7 @@
                                 </StackPanel>
                             </Grid>
                         </Border>
-                        <TextBlock Text="When you select any options, instances outside the selected regions or access levels will close." Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Foreground="{DynamicResource VrcWarning}"/>
+                        <TextBlock Text="Region and access restrictions apply to instances opened by members outside the whitelist." Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Foreground="{DynamicResource VrcWarning}"/>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12" >
@@ -163,6 +235,7 @@
                                             <!-- World Name -->
                                             <StackPanel Grid.Column="0">
                                                 <TextBlock Text="{Binding WorldName}" ToolTip="{Binding WorldName}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold" FontSize="14"/>
+                                                <TextBlock Text="{Binding OpenerLabel}" ToolTip="{Binding OpenedById}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource VrcAccent}" FontSize="12"/>
                                                 <TextBlock Text="{Binding InstanceId}" ToolTip="{Binding InstanceId}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource VrcSubtle}" FontSize="12"/>
                                             </StackPanel>
 

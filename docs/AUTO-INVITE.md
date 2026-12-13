@@ -26,6 +26,8 @@ Choose the **Active group** first. Group invitations ask a person to join that g
 
 ## Bulk inviter
 
+**Running** beside **Inviter hub** means a Bulk inviter run is active. You can open another workspace page and return to the same source, progress and Stop button. Keep VRCGT open. A group change, logout or application exit stops the run. Existing account, source, permission and rate-limit checks still apply.
+
 Under **Sending accounts**, review the checked accounts. **Add VRChat account** opens a separate sign-in window with the verification methods available for that login, including email codes. **Remember this account on this Windows login** saves the additional session using Windows data protection. Use **Load saved accounts** and select the accounts for this run. **Remove** forgets the selected additional account.
 
 Set **Recipient filters** before starting. The review shows the group and senders. A text list or database feeds one shared queue. Each selected account processes different recipients and keeps its own timer. **Results → Sender** identifies the account that handled a row.
