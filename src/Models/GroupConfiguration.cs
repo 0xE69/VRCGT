@@ -29,6 +29,11 @@ public class GroupConfiguration : ObservableObject
 
     // Keyed by immutable VRChat account ID. The name is for display only.
     public Dictionary<string, string> AutoCloserWhitelist { get; set; } = new();
+
+    public Dictionary<string, string> StaffRoles { get; set; } = new();
+    public Dictionary<string, string> StaffMembers { get; set; } = new();
+    public Dictionary<string, string> AvatarWatchlist { get; set; } = new();
+    public DateTime? StaffHistoryFromUtc { get; set; }
     
     // Discord Webhook URLs per category
     public string? DiscordWebhookMemberEvents { get; set; }

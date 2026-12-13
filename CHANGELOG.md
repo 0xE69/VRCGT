@@ -2,6 +2,13 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
+## [1.2.4] - 2026-12-13
+
+- Added [Staff & safety](docs/STAFF-AND-SAFETY.md). Choose roles and individual members per group. Review observed attendance, hosting time, coverage and room lifetimes for today, seven days or 30 days.
+- Select a person to inspect individual visits or rooms opened. The report updates once a minute while the group is selected. Export a CSV summary or clear the group's local visit history.
+- Added an optional avatar watchlist with local notes and an on-demand scan for exact avatar ID references. A match cannot identify the wearer or diagnose a crash. It triggers no moderation actions.
+- Added update staging checks from 1.2.3.
+
 ## [1.2.3] - 2026-12-13
 
 - Added a per-group [opener whitelist](docs/AUTO-CLOSER.md) to Auto closer. Use **Add me** or find other members. With a whitelist in place, unverified instances stay open until the creator can be identified. Manual closing is still available.

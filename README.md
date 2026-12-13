@@ -54,6 +54,7 @@ Open **Group info** to see **Member history** directly below the group banner. T
 | Guide | What you can do |
 | --- | --- |
 | [Group info](MANAGED-GROUP-REFRESH.md) | Refresh the profile, membership graph or saved roster separately. |
+| [Staff & safety](docs/STAFF-AND-SAFETY.md) | Select roles and people, compare observed visits with hosting time, export staff summaries and review local avatar references. |
 | [Moderation](USER-SEARCH-MODERATION.md) | Review join requests, manage roles, check badges and compare backups. |
 | [Inviter hub](docs/AUTO-INVITE.md) | Choose an invitation source, monitor a SQLite list and check past results. |
 | [Posts and events](docs/PUBLICATION-SETUP.md) | Schedule an event, save a draft and review each publication. |
@@ -68,6 +69,7 @@ Open **Group info** to see **Member history** directly below the group banner. T
 <details>
 <summary><strong>Storage and external services</strong></summary>
 
+- **Staff & safety** · Saving a team enables local attendance reports using this PC's VRChat logs and cached group audits. Avatar checks run on demand and match IDs against a local watchlist. [See a sample report and data controls](docs/STAFF-AND-SAFETY.md)
 - **Local storage** · Settings, drafts, logs and databases live under `%LOCALAPPDATA%\VRCGroupTools\`. The main database, `vrcgrouptools.db`, holds cached rosters and shared invitation history.
 - **VRChat** · Account sign-in, group data and moderation actions use the VRChat API.
 - **VRC Search** · Starting in 1.2.2, VRCGT requests public statistics using the active group ID. It normally reuses the saved figures for 12 hours. **Refresh statistics** requests a new copy. [How the graph works](MANAGED-GROUP-REFRESH.md#data-sources-and-storage)

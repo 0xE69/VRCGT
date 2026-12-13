@@ -10,13 +10,14 @@ From the repository root on Windows, run the following command with the .NET 8 S
 dotnet run --project tests/UiTests -c Release
 ```
 
-Open `installer/Output/ui-review/index.html` to browse the gallery. Each thumbnail opens a full-size 144 DPI image. The suite writes view and binding results to `review.json` in the same folder. The 1.2.3 gallery includes 130 images across the workspace, invitation modes, opener search, background monitoring, incident recovery and dialogs.
+Open `installer/Output/ui-review/index.html` to browse the gallery. Each thumbnail opens a full-size 144 DPI image. The suite writes view and binding results to `review.json` in the same folder. The 1.2.4 gallery includes 142 images across the workspace, staff reports, avatar review, invitation modes, opener search, background monitoring, incident recovery and dialogs.
 
 ## Review a change
 
 | Area | What to check |
 | --- | --- |
 | Navigation | The active group and selected page are easy to identify. The compact workspace keeps actions reachable at 125% scale. |
+| Staff & safety | Check the staff summary and timeline together. Switch to the room view, then check role selection, individual search and avatar watchlist controls. |
 | Group info | **Member history** stays visible below the banner even with a long group description. The card has its own refresh control, figures, timeline and scan date. |
 | Members and join requests | Search, selection, action availability and empty states match the rows on screen. |
 | Badge scanner | Results appear during a scan. Unknown and unverified results are distinct. Selection counts include rows hidden by filters. |

@@ -56,6 +56,8 @@ public class PreviewProxy : DispatchProxy
         if (name == "get_CurrentGroupId") return Owner.Groups[0].GroupId;
         if (name == "GetGroupConfig") return Owner.Groups.FirstOrDefault(g => g.GroupId == (string)args![0]!);
         if (name == "TrySave") return true;
+        if (name == "GetGroupRolesAsync")
+            return Task.FromResult(new List<GroupRole> { new() { RoleId = "grol_11111111-1111-1111-1111-111111111111", Name = "Event host" } });
         if (name == "LoadAsync" && method.ReturnType == typeof(Task<List<GroupMember>>))
             return Task.FromResult(new List<GroupMember>
             {
@@ -108,6 +110,27 @@ static class FixtureData
     public static void Populate(object? model)
     {
         if (model == null) return;
+        if (model is StaffActivityViewModel activity)
+        {
+            var start = new DateTime(2026, 10, 6, 18, 0, 0, DateTimeKind.Utc);
+            activity.Roles = [new("one", "Manager", true), new("two", "Moderator", true), new("three", "Event host", true), new("four", "Member", false)];
+            activity.RosterStatus = "2,691 saved members. Use Members → Refresh after role changes.";
+            activity.Individuals.Add(new("usr_11111111-1111-1111-1111-111111111111", "Alex"));
+            activity.Status = "Updated 20:32:15  ·  Every 60s  ·  4 staff  ·  12 local logs";
+            activity.Report = new(new[] { "Morgan", "Skyler", "Nova", "Rowan" }.Select((name, i) =>
+            {
+                var length = TimeSpan.FromMinutes(52 - i * 10);
+                return new StaffRow("id" + i, name, length + length, length, TimeSpan.FromMinutes(100 - i * 15),
+                    [new("#2048", start, start.AddMinutes(100 - i * 15))],
+                    [new(start, start + length, length, "Host", "Player left", "#2048"),
+                     new(start.AddDays(-1), start.AddDays(-1) + length, TimeSpan.Zero, "Staff", "Observer left", "#1618")]);
+            }).ToList(), TimeSpan.FromMinutes(104));
+            activity.SelectedStaff = activity.Report.Rows[0];
+            activity.Avatars = [new("avtr_11111111-1111-1111-1111-111111111111", "Review at next event", 3, start),
+                new("avtr_22222222-2222-2222-2222-222222222222", null, 1, start.AddMinutes(-15))];
+            activity.AvatarStatus = "12 logs read · 2 IDs · 1 watchlist match";
+            return;
+        }
         if (model is AutoCloserViewModel closer)
         {
             closer.AddMeCommand.Execute(null);

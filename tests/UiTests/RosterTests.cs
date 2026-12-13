@@ -35,6 +35,7 @@ public class RosterDatabase : DispatchProxy
     public string FileName = "";
     protected override object? Invoke(MethodInfo? method, object?[]? args)
     {
+        if (method!.Name == "SearchAuditLogsAsync") return Task.FromResult(new List<VRCGroupTools.Data.Models.AuditLogEntity>());
         using var connection = new SqliteConnection($"Data Source={FileName};Pooling=False");
         connection.Open();
         using var sql = connection.CreateCommand();

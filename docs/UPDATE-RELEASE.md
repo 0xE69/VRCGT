@@ -2,7 +2,7 @@
 
 ## Find an update
 
-Open **Settings → About VRCGT → Version** to see the installed assembly version. The fourth component is usually zero. For example, `1.2.3.0` matches the tag `v1.2.3`. Compare it with the [latest stable release](https://github.com/0xE69/VRCGT/releases/latest).
+Open **Settings → About VRCGT → Version** to see the installed assembly version. The fourth component is usually zero. For example, `1.2.4.0` matches the tag `v1.2.4`. Compare it with the [latest stable release](https://github.com/0xE69/VRCGT/releases/latest).
 
 VRCGT checks `0xE69/VRCGT` on startup before sign-in. It considers stable releases with a newer numeric version and a matching Windows x64 ZIP. Drafts, prereleases, source archives and pull request artifacts are excluded. The **Check for updates** link in Settings opens the repository.
 
@@ -14,14 +14,14 @@ If startup keeps showing the old version, check the release assets, relaunch VRC
 
 Keep these values aligned. The packaging scripts read the project version.
 
-| Location | 1.2.3 example |
+| Location | 1.2.4 example |
 | --- | --- |
-| [Project](../src/VRCGroupTools.csproj) | `Version` = `1.2.3`, `AssemblyVersion` and `FileVersion` = `1.2.3.0` |
-| [Application](../src/App.xaml.cs) | `App.Version` = `1.2.3`, `App.GitHubRepo` = `0xE69/VRCGT` |
-| [Installer](../installer/setup.iss) | `MyAppVersion` = `1.2.3` |
-| [Changelog](../CHANGELOG.md) | Entry for `1.2.3` |
+| [Project](../src/VRCGroupTools.csproj) | `Version` = `1.2.4`, `AssemblyVersion` and `FileVersion` = `1.2.4.0` |
+| [Application](../src/App.xaml.cs) | `App.Version` = `1.2.4`, `App.GitHubRepo` = `0xE69/VRCGT` |
+| [Installer](../installer/setup.iss) | `MyAppVersion` = `1.2.4` |
+| [Changelog](../CHANGELOG.md) | Entry for `1.2.4` |
 | [Updater regression suite](../tests/UpdateTests/Program.cs) | Include the previous stable version in the candidate upgrade cases. |
-| GitHub release | `v1.2.3`, pointing at the commit used to build the assets |
+| GitHub release | `v1.2.4`, pointing at the commit used to build the assets |
 
 ### Build and verify locally
 
@@ -41,13 +41,13 @@ The executable in `src/bin/Publish/` supplies both the installer and portable pa
 
 ### Release assets
 
-A build of 1.2.3 produces three release assets in `installer/Output/`.
+A build of 1.2.4 produces three release assets in `installer/Output/`.
 
 | File | Purpose |
 | --- | --- |
-| `VRCGroupTools-v1.2.3-win-x64.zip` | Portable installation and auto-update payload |
-| `VRCGroupTools-v1.2.3-win-x64.zip.sha256` | SHA-256 digest of the ZIP |
-| `VRCGroupTools_Setup_1.2.3.exe` | Windows installer |
+| `VRCGroupTools-v1.2.4-win-x64.zip` | Portable installation and auto-update payload |
+| `VRCGroupTools-v1.2.4-win-x64.zip.sha256` | SHA-256 digest of the ZIP |
+| `VRCGroupTools_Setup_1.2.4.exe` | Windows installer |
 
 Keep exactly one portable ZIP. Its root contains `VRCGroupTools.exe` and `SHA256SUMS.txt`. The 1.1.18 updater selects the first ZIP and executable. The current updater verifies the supplied archive and executable digests and checks the executable file version before replacement. [Legacy updater fixture](../tests/UpdateTests/Fixtures/LegacyUpdateService.cs.txt) · [Release selection](../src/Services/UpdateCatalog.cs) · [Package checks](../src/Services/UpdatePackage.cs)
 

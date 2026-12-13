@@ -101,6 +101,9 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private AutoCloserViewModel? _autoCloserVM;
 
+    [ObservableProperty]
+    private StaffActivityViewModel? _staffActivityVM;
+
     public string AppVersion => $"v{App.Version}";
 
     public event Action? LogoutRequested;
@@ -158,11 +161,14 @@ public partial class MainViewModel : ObservableObject
         InviterHubVM = App.Services.GetRequiredService<InviterHubViewModel>();
         GroupJoinRequestsVM = App.Services.GetRequiredService<GroupJoinRequestsViewModel>();
         AutoCloserVM = App.Services.GetRequiredService<AutoCloserViewModel>();
+        StaffActivityVM?.ChangeGroup(null);
+        StaffActivityVM = App.Services.GetRequiredService<StaffActivityViewModel>();
         
         // Sync group ID to badge scanner and API service
         _ = GroupInfoVM.LoadStatisticsAsync(GroupId);
         BadgeScannerVM!.GroupId = GroupId;
         _apiService.CurrentGroupId = GroupId;
+        StaffActivityVM.ChangeGroup(GroupId);
         
         // Auto-refresh group info on load
         if (!string.IsNullOrWhiteSpace(GroupId))
@@ -180,6 +186,7 @@ public partial class MainViewModel : ObservableObject
     partial void OnSelectedGroupChanged(GroupConfiguration? value)
     {
         AutoCloserVM?.RefreshGroup(value?.GroupId);
+        StaffActivityVM?.ChangeGroup(null);
         DiscordSettingsVM?.OpenInstances.PauseCommand.Execute(null);
         CalendarEventVM?.PauseDraftChecksCommand.Execute(null);
         if (value != null)
@@ -192,6 +199,9 @@ public partial class MainViewModel : ObservableObject
             
             // Update API service
             _apiService.CurrentGroupId = GroupId;
+            StaffActivityVM?.ChangeGroup(GroupId);
+            if (CurrentModule == "StaffActivity" && StaffActivityVM != null)
+                _ = StaffActivityVM.OpenAsync();
             SecuritySettingsVM?.RefreshGroup();
             if (CurrentModule == "Security" && SecuritySettingsVM != null)
                 _ = SecuritySettingsVM.LoadRecentIncidentsCommand.ExecuteAsync(null);
@@ -387,6 +397,8 @@ public partial class MainViewModel : ObservableObject
         Console.WriteLine($"[DEBUG] AppSettingsVM null? {AppSettingsVM == null}");
         
         CurrentModule = module;
+        if (module == "StaffActivity" && StaffActivityVM != null)
+            _ = StaffActivityVM.OpenAsync();
         if (module == "Security" && SecuritySettingsVM != null)
             _ = SecuritySettingsVM.LoadRecentIncidentsCommand.ExecuteAsync(null);
         
@@ -444,6 +456,7 @@ public partial class MainViewModel : ObservableObject
     private async Task LogoutAsync()
     {
         AutoCloserVM?.RefreshGroup(null);
+        StaffActivityVM?.ChangeGroup(null);
         InviterHubVM?.BulkInviterVM?.StopCommand.Execute(null);
         DiscordSettingsVM?.OpenInstances.PauseCommand.Execute(null);
         CalendarEventVM?.PauseDraftChecksCommand.Execute(null);

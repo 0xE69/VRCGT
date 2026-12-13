@@ -1,0 +1,250 @@
+<UserControl x:Class="VRCGroupTools.Views.StaffActivityView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+    Foreground="{DynamicResource VrcText}">
+    <UserControl.Resources>
+        <Style x:Key="Summary" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,3,0,0"/>
+        </Style>
+        <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource VrcFieldLabel}">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="Table" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="EnableColumnVirtualization" Value="False"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="ColumnHeaderHeight" Value="32"/>
+            <Setter Property="RowHeight" Value="34"/>
+        </Style>
+        <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource VrcText}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Cell" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                <ComboBox SelectedIndex="{Binding Period}" Width="132" AutomationProperties.Name="Reporting period" Margin="0,0,8,0">
+                    <ComboBoxItem Content="Today"/>
+                    <ComboBoxItem Content="Last 7 days"/>
+                    <ComboBoxItem Content="Last 30 days"/>
+                </ComboBox>
+                <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource VrcSecondaryButton}" IsEnabled="{Binding Busy, Converter={StaticResource InverseBooleanConverter}}"/>
+            </StackPanel>
+            <Border Style="{StaticResource VrcHeaderIcon}">
+                <md:PackIcon Kind="AccountClockOutline" Style="{StaticResource VrcHeaderGlyph}"/>
+            </Border>
+            <StackPanel>
+                <TextBlock Text="Staff &amp; safety" Style="{StaticResource VrcPageTitle}"/>
+                <TextBlock Text="{Binding Status}" Style="{StaticResource Label}" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+        </DockPanel>
+        <ProgressBar DockPanel.Dock="Top" Height="2" IsIndeterminate="{Binding Busy}" Visibility="{Binding Busy, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+        <TabControl SelectedIndex="{Binding Tab, Mode=TwoWay}" Background="Transparent" BorderThickness="0" Padding="0">
+            <TabItem Header="Attendance">
+                <Grid Margin="0,12,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="3*" MinHeight="148"/>
+                        <RowDefinition Height="2*" MinHeight="124"/>
+                    </Grid.RowDefinitions>
+                    <UniformGrid Columns="4" Margin="0,0,-8,10">
+                        <Border Style="{StaticResource VrcCompactCard}" Padding="13,9" Margin="0,0,8,0" ToolTip="Selected staff with at least one observed visit">
+                            <StackPanel>
+                                <TextBlock Text="Staff observed" Style="{StaticResource Label}"/>
+                                <TextBlock Text="{Binding Report.Present}" Style="{StaticResource Summary}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource VrcCompactCard}" Padding="13,9" Margin="0,0,8,0" ToolTip="Total time across individual staff members">
+                            <StackPanel>
+                                <TextBlock Text="Staff hours" Style="{StaticResource Label}"/>
+                                <TextBlock Text="{Binding Report.TotalTime}" Style="{StaticResource Summary}" Foreground="{DynamicResource VrcAccent}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource VrcCompactCard}" Padding="13,9" Margin="0,0,8,0" ToolTip="Time with one or more staff observed. Overlapping visits count once.">
+                            <StackPanel>
+                                <TextBlock Text="Coverage" Style="{StaticResource Label}"/>
+                                <TextBlock Text="{Binding Report.CoverageText}" Style="{StaticResource Summary}" Foreground="{DynamicResource VrcSuccess}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource VrcCompactCard}" Padding="13,9" Margin="0,0,8,0" ToolTip="Creation records attributed to selected staff">
+                            <StackPanel>
+                                <TextBlock Text="Rooms opened" Style="{StaticResource Label}"/>
+                                <TextBlock Text="{Binding Report.Opened}" Style="{StaticResource Summary}"/>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+                    <Border Grid.Row="1" Style="{StaticResource VrcCompactCard}" Padding="12,8,12,6" Margin="0,0,0,10">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                                <Button DockPanel.Dock="Right" Content="Export CSV" Command="{Binding ExportCommand}" Style="{StaticResource VrcSecondaryButton}"/>
+                                <TextBlock Text="Staff activity" Style="{StaticResource VrcSectionTitle}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock DockPanel.Dock="Bottom" Text="Attendance covers visits observed on this PC. Hosting counts time present as opener. Room hours use paired open and close records." Style="{StaticResource Label}" Margin="0,5,0,2"/>
+                            <Grid>
+                                <DataGrid ItemsSource="{Binding Report.Rows}" SelectedItem="{Binding SelectedStaff}" Style="{StaticResource Table}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Member" Binding="{Binding Name}" Width="1.5*" MinWidth="100" ElementStyle="{StaticResource Cell}"/>
+                                        <DataGridTextColumn Header="Visits" Binding="{Binding Visits.Count}" Width="68"/>
+                                        <DataGridTextColumn Header="Observed" Binding="{Binding ObservedText}" SortMemberPath="Observed" Width="*" MinWidth="90"/>
+                                        <DataGridTextColumn Header="Hosting" Binding="{Binding HostingText}" SortMemberPath="Hosting" Width="*" MinWidth="90"/>
+                                        <DataGridTextColumn Header="Timed / opened" Binding="{Binding RoomCount}" SortMemberPath="Opened" Width="132"/>
+                                        <DataGridTextColumn Header="Room hours" Binding="{Binding LifetimeText}" SortMemberPath="RoomLifetime" Width="*" MinWidth="107"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Text="No staff selected. Open Staff setup to choose your team." Style="{StaticResource Label}" Margin="8,36,0,0"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding Report.Rows.Count, Converter={StaticResource ZeroToVisibilityConverter}}"/>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+                    <Border Grid.Row="2" Style="{StaticResource VrcCompactCard}" Padding="12,9">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                                <CheckBox DockPanel.Dock="Right" x:Name="ShowRooms" Content="Show rooms opened" Foreground="{DynamicResource VrcText}"/>
+                                <TextBlock DockPanel.Dock="Right" Text="Local time" Margin="8,0,14,0" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding SelectedStaff.Name, StringFormat='Timeline  ·  {0}', FallbackValue='Timeline'}" ToolTip="{Binding SelectedStaff.Id}" TextTrimming="CharacterEllipsis" Style="{StaticResource VrcSectionTitle}"/>
+                            </DockPanel>
+                            <Grid>
+                                <DataGrid ItemsSource="{Binding SelectedStaff.Visits}" Style="{StaticResource Table}"
+                                          Visibility="{Binding IsChecked, ElementName=ShowRooms, Converter={StaticResource InverseBoolToVisConverter}}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Room" Binding="{Binding Number}" Width="78"/>
+                                        <DataGridTextColumn Header="From" Binding="{Binding When}" SortMemberPath="StartUtc" Width="*" MinWidth="110"/>
+                                        <DataGridTextColumn Header="Until" Binding="{Binding Until}" SortMemberPath="EndUtc" Width="*" MinWidth="110"/>
+                                        <DataGridTextColumn Header="Duration" Binding="{Binding Duration}" Width="*" MinWidth="88"/>
+                                        <DataGridTextColumn Header="Hosting" Binding="{Binding HostTime}" Width="*" MinWidth="89"/>
+                                        <DataGridTextColumn Header="End evidence" Binding="{Binding Boundary}" Width="1.25*" MinWidth="124"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <DataGrid ItemsSource="{Binding SelectedStaff.Rooms}" Style="{StaticResource Table}"
+                                          Visibility="{Binding IsChecked, ElementName=ShowRooms, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Room" Binding="{Binding Number}" Width="*"/>
+                                        <DataGridTextColumn Header="Opened" Binding="{Binding When}" SortMemberPath="CreatedUtc" Width="1.3*"/>
+                                        <DataGridTextColumn Header="Closed" Binding="{Binding Until}" SortMemberPath="ClosedUtc" Width="1.3*"/>
+                                        <DataGridTextColumn Header="Room uptime" Binding="{Binding Duration}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Staff setup">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="0,12,4,0" IsEnabled="{Binding Busy, Converter={StaticResource InverseBooleanConverter}}">
+                        <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Save team" Command="{Binding SaveTeamCommand}" Style="{StaticResource VrcPrimaryButton}"/>
+                                    <TextBlock Text="Staff roles" Style="{StaticResource VrcSectionTitle}" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <TextBlock Text="Current role assignments apply to the selected period. A person in multiple roles counts once." Style="{StaticResource Label}" Margin="0,4,0,8"/>
+                                <ItemsControl ItemsSource="{Binding Roles}">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <CheckBox Content="{Binding Name}" IsChecked="{Binding Selected}" ToolTip="{Binding Id}" Foreground="{DynamicResource VrcText}" Margin="0,4,18,5"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{Binding RosterStatus}" Style="{StaticResource Label}" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Add me" Command="{Binding AddMeCommand}" Style="{StaticResource VrcSecondaryButton}"/>
+                                    <TextBlock Text="Additional members" Style="{StaticResource VrcSectionTitle}" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <TextBlock Text="Search the saved roster by name or user ID, then choose a match." Style="{StaticResource Label}" Margin="0,0,0,6"/>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Add" Command="{Binding AddMemberCommand}" Margin="8,0,0,0" Style="{StaticResource VrcSecondaryButton}"/>
+                                    <TextBox Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" Width="176" AutomationProperties.Name="Search roster" Margin="0,0,8,0"/>
+                                    <ComboBox ItemsSource="{Binding Matches}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedMember}" AutomationProperties.Name="Matching members" MaxDropDownHeight="240"/>
+                                </DockPanel>
+                                <ItemsControl ItemsSource="{Binding Individuals}" Margin="0,6,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,3">
+                                                <Button DockPanel.Dock="Right" Content="Remove" CommandParameter="{Binding}" Command="{Binding DataContext.RemoveMemberCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Style="{StaticResource VrcQuietButton}"/>
+                                                <TextBlock Text="{Binding Label}" ToolTip="{Binding Id}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource VrcCompactCard}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Clear history" Command="{Binding ClearHistoryCommand}" Style="{StaticResource VrcSecondaryButton}" VerticalAlignment="Center" Margin="14,0,0,0"/>
+                                <StackPanel>
+                                    <TextBlock Text="Local history" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Inform staff before starting. Saving a team includes available group visits from the last 30 days and refreshes every minute while this group is selected. Clear history to start from now." Style="{StaticResource Label}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Avatar review">
+                <DockPanel Margin="0,12,0,0">
+                    <Border DockPanel.Dock="Top" Style="{StaticResource VrcCompactCard}" Margin="0,0,0,10">
+                        <StackPanel>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Scan logs" Command="{Binding ScanAvatarsCommand}" IsEnabled="{Binding Busy, Converter={StaticResource InverseBooleanConverter}}" Style="{StaticResource VrcPrimaryButton}"/>
+                                <TextBlock Text="Avatar watchlist" Style="{StaticResource VrcSectionTitle}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock Text="Check IDs referenced in local avatar data during this group's visits. A match cannot identify the wearer or establish the cause of a crash. No automatic moderation." Style="{StaticResource Label}" Margin="0,2,0,10"/>
+                            <Grid IsEnabled="{Binding Busy, Converter={StaticResource InverseBooleanConverter}}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="1.7*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,8,0">
+                                    <TextBlock Text="Avatar ID  ·  avtr_…" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+                                    <TextBox Text="{Binding AvatarId, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Avatar ID" MaxLength="60" md:TextFieldAssist.CharacterCounterVisibility="Collapsed"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                                    <TextBlock Text="Local note" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+                                    <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Watchlist note" MaxLength="100" md:TextFieldAssist.CharacterCounterVisibility="Collapsed"/>
+                                </StackPanel>
+                                <WrapPanel Grid.Column="2" VerticalAlignment="Bottom">
+                                    <Button Content="Save ID" Command="{Binding WatchAvatarCommand}" Style="{StaticResource VrcSecondaryButton}"/>
+                                    <Button Content="Remove" Command="{Binding RemoveAvatarCommand}" Margin="5,0,0,0" Style="{StaticResource VrcQuietButton}"/>
+                                </WrapPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource VrcCompactCard}" Padding="12,10">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <CheckBox DockPanel.Dock="Right" Content="Watchlist only" IsChecked="{Binding WatchlistOnly}" Foreground="{DynamicResource VrcText}" Margin="8,0,0,0"/>
+                                <TextBlock Text="{Binding AvatarStatus}" Style="{StaticResource Label}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                            </DockPanel>
+                            <DataGrid ItemsSource="{Binding Avatars}" SelectedItem="{Binding SelectedAvatar}" Style="{StaticResource Table}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Avatar ID" Binding="{Binding Id}" Width="2.5*" MinWidth="165" ElementStyle="{StaticResource Cell}"/>
+                                    <DataGridTextColumn Header="References" Binding="{Binding References}" Width="110"/>
+                                    <DataGridTextColumn Header="Last reference" Binding="{Binding LastSeen}" SortMemberPath="LastUtc" Width="125"/>
+                                    <DataGridTextColumn Header="Watchlist note" Binding="{Binding Review}" Width="1.25*" MinWidth="124" ElementStyle="{StaticResource Cell}"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </Border>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</UserControl>

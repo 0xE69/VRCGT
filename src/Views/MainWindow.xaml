@@ -100,6 +100,10 @@
  <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="InstanceCreator"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
  <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><materialDesign:PackIcon Kind="CubeOutline" Width="17" Height="17" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Instance creator" FontSize="13" VerticalAlignment="Center"/></Grid>
 </Button>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="StaffActivity" HorizontalContentAlignment="Stretch" Height="34" Margin="0,0,0,1" Padding="11,0" ToolTip="Staff activity and avatar review" AutomationProperties.Name="Staff and safety">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="StaffActivity"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><materialDesign:PackIcon Kind="AccountClockOutline" Width="17" Height="17" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Staff &amp; safety" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
 <Button Command="{Binding SelectModuleCommand}" CommandParameter="AuditLogs" HorizontalContentAlignment="Stretch" Height="34" Margin="0,0,0,1" Padding="11,0" ToolTip="Audit logs" AutomationProperties.Name="Audit logs">
  <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="AuditLogs"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
  <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><materialDesign:PackIcon Kind="ClipboardTextOutline" Width="17" Height="17" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Audit logs" FontSize="13" VerticalAlignment="Center"/></Grid>
@@ -194,6 +198,9 @@
                             <DataTemplate x:Key="Security">
                                 <views:SecuritySettingsView DataContext="{Binding SecuritySettingsVM}"/>
                             </DataTemplate>
+                            <DataTemplate x:Key="StaffActivity">
+                                <views:StaffActivityView DataContext="{Binding StaffActivityVM}"/>
+                            </DataTemplate>
                             <DataTemplate x:Key="AutoCloser">
                                 <views:AutoCloserView DataContext="{Binding AutoCloserVM}"/>
                             </DataTemplate>
@@ -254,6 +261,11 @@
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding CurrentModule}" Value="Security">
                                         <Setter Property="ContentTemplate" Value="{StaticResource Security}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding CurrentModule}" Value="StaffActivity">
+                                        <Setter Property="Width" Value="Auto"/>
+                                        <Setter Property="Height" Value="Auto"/>
+                                        <Setter Property="ContentTemplate" Value="{StaticResource StaffActivity}"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding CurrentModule}" Value="AutoCloser">
                                         <Setter Property="ContentTemplate" Value="{StaticResource AutoCloser}"/>

@@ -33,6 +33,8 @@ internal static class Program
         catch (Exception ex) { failed++; Console.WriteLine("FAIL " + ex.Message); }
         try { RosterTests.Run(services).GetAwaiter().GetResult(); Console.WriteLine("PASS SQLite roster edits persist across reloads"); }
         catch (Exception ex) { failed++; Console.WriteLine("FAIL SQLite roster: " + ex); }
+        try { Task.Run(() => StaffActivityTests.Run(services.Root)).GetAwaiter().GetResult(); Console.WriteLine("PASS staff intervals, host attribution, coverage, roster and avatar review"); }
+        catch (Exception ex) { failed++; Console.WriteLine("FAIL staff and safety: " + ex); }
         var assembly = typeof(App).Assembly;
         var main = (MainViewModel)services.GetService(typeof(MainViewModel))!; main.Initialize();
         if (args.Length == 2)
@@ -75,6 +77,28 @@ internal static class Program
                     var host = new UserControl { DataContext = main.InviterHubVM, Content = view };
                     var frame = new Border { Padding = new Thickness(22), Background = (Brush)app.FindResource("VrcCanvas"), Child = host };
                     Render(frame, width, height, Path.Combine(output, type.Name + "-" + label + ".png"));
+                    if (view.DataContext is StaffActivityViewModel activity)
+                    {
+                        if (label == "compact")
+                        {
+                            var rooms = (CheckBox)view.FindName("ShowRooms");
+                            rooms.IsChecked = true; Pump();
+                            Render(frame, width, height, Path.Combine(output, "StaffRooms-compact.png"));
+                            if (!Descendants(view).OfType<DataGrid>().Any(g => g.Visibility == Visibility.Visible && ReferenceEquals(g.ItemsSource, activity.SelectedStaff?.Rooms)))
+                                throw new Exception("Staff timeline did not switch to the selected opener's rooms.");
+                            rooms.IsChecked = false; Pump();
+                        }
+                        foreach (var tab in new[] { 1, 2 })
+                        {
+                            activity.Tab = tab; Pump();
+                            Render(frame, width, height, Path.Combine(output, (tab == 1 ? "StaffSetup-" : "AvatarReview-") + label + ".png"));
+                            var action = Descendants(view).OfType<Button>().Single(b => b.Command == (tab == 1 ? activity.SaveTeamCommand : activity.ScanAvatarsCommand));
+                            var bounds = action.TransformToAncestor(frame).TransformBounds(new Rect(action.RenderSize));
+                            if (bounds.Right > width || bounds.Bottom > height || bounds.Width < 50)
+                                throw new Exception("Staff action clipped on tab " + tab);
+                        }
+                        activity.Tab = 0; Pump();
+                    }
                     if (label == "compact" && view.DataContext is AutoCloserViewModel closer)
                     {
                         closer.MemberQuery = "Luna";
@@ -164,7 +188,7 @@ internal static class Program
             if (chartBounds.Top < 0 || chartBounds.Bottom > 740 || chartBounds.Right > 1100 || chartBounds.Width < 350)
                 throw new Exception("Member history is clipped in the compact workspace at 125% zoom.");
             main.AppSettingsVM.UiZoom = 1;
-            foreach (var module in new[] { "GroupInfo", "GroupPosts", "GroupJoinRequests", "Members", "UserSearch", "Bans", "MemberBackup", "InviterHub", "BadgeScanner", "CalendarEvents", "InstanceCreator", "AuditLogs", "Discord", "Security", "AutoCloser", "KillSwitch", "AppSettings" })
+            foreach (var module in new[] { "GroupInfo", "GroupPosts", "GroupJoinRequests", "Members", "UserSearch", "Bans", "MemberBackup", "InviterHub", "BadgeScanner", "CalendarEvents", "InstanceCreator", "StaffActivity", "AuditLogs", "Discord", "Security", "AutoCloser", "KillSwitch", "AppSettings" })
             {
                 errors.Messages.Clear(); main.SelectModuleCommand.Execute(module); Pump();
                 Render(panel, 1480, 920, Path.Combine(output, "Workspace-" + module + ".png"));
@@ -196,7 +220,7 @@ internal static class Program
                 throw new Exception("Expanded SQLite start control is not reachable in the compact workspace");
             Console.WriteLine("PASS expanded SQLite start remains reachable in compact workspace");
             Dispatcher.CurrentDispatcher.Invoke(() => VerifyBulkNavigation(main, panel, services.Root, output), DispatcherPriority.Normal);
-            Console.WriteLine("PASS 17 workspace navigation routes and compact 125% zoom render");
+            Console.WriteLine("PASS 18 workspace navigation routes and compact 125% zoom render");
             shell.Close(); Console.WriteLine("RENDER MainWindow");
         }
         catch (Exception ex) { failed++; Console.WriteLine("FAIL MainWindow: " + ex); }
