@@ -8,7 +8,7 @@ The Windows workflow verifies the installer, portable package and ten offline te
 | --- | --- |
 | Membership | SQLite role additions, role removals and row removals survive reopening the database. An interrupted member request reports an incomplete result to callers requiring a complete roster. |
 | Group info | The UI suite uses a simulated statistics provider. A second preview reads synthetic history points from a local JSON file and renders the chart, figures and scan date. [Sample chart](images/member-history.png) |
-| Interface | The standard gallery contains 127 renders. The optional sample chart adds a 128th image. [Reproduce the interface review](INTERFACE-REDESIGN.md) |
+| Interface | The standard gallery contains 128 renders, including the role recovery controls. The optional sample chart adds a 129th image. [Reproduce the interface review](INTERFACE-REDESIGN.md) |
 | Updates | The candidate tests check discovery and staging with installed-version fixtures for 1.1.18, 1.1.34 through 1.1.42, 1.2.0 and 1.2.1. The original 1.1.18 updater also runs separately against the candidate. |
 
 These checks exercise offline transports, temporary data and disposable updater targets. Live VRChat operations, Discord delivery and replacement of a user's installed copy require separate verification.
@@ -34,7 +34,7 @@ dotnet run --project tests/UiTests -c Release
 | [SchedulerWebhookTests](../tests/SchedulerWebhookTests) | Local scheduling, destinations, review and cancellation |
 | [AutoInviteTests](../tests/AutoInviteTests) | Encounter history, scope changes and invitation controls |
 | [UpdateTests](../tests/UpdateTests) | Catalog selection, checksums, download interruptions, staging, replacement and rollback |
-| [SecurityAuditTests](../tests/SecurityAuditTests) | Unique audit events, monitoring windows and polling recovery |
+| [SecurityAuditTests](../tests/SecurityAuditTests) | Unique audit events, separate ban thresholds, automatic removal safeguards, incident restoration and polling recovery |
 | [BulkSqliteTests](../tests/BulkSqliteTests) | Read-only scans, shared queue, account sessions, timing and verification methods |
 | [UiTests](../tests/UiTests) | WPF rendering, bindings, navigation, command coverage and SQLite roster edits |
 

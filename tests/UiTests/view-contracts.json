@@ -1270,6 +1270,11 @@
     [
       "Button",
       "Command",
+      "{Binding RestorePermissionsCommand}"
+    ],
+    [
+      "Button",
+      "Command",
       "{Binding LoadRecentIncidentsCommand}"
     ],
     [

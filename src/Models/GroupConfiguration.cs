@@ -81,7 +81,19 @@ public class GroupConfiguration : ObservableObject
     
     // Security Settings per group
     public bool SecurityMonitoringEnabled { get; set; } = false;
-    public bool SecurityAutoRemoveRoles { get; set; } = true;
+    public bool SecurityAutoRemoveRoles { get; set; }
+    public string? SecurityRoleRemovalAccountId { get; set; }
+    public DateTime? SecurityRoleRemovalEnabledAtUtc { get; set; }
+    public bool CanRemoveRoles(string? accountId) => SecurityMonitoringEnabled && SecurityAutoRemoveRoles &&
+        SecurityRoleRemovalEnabledAtUtc.HasValue && !string.IsNullOrWhiteSpace(accountId) &&
+        SecurityRoleRemovalAccountId == accountId;
+
+    public void SetRoleRemoval(string? accountId)
+    {
+        SecurityAutoRemoveRoles = !string.IsNullOrWhiteSpace(accountId);
+        SecurityRoleRemovalAccountId = accountId;
+        SecurityRoleRemovalEnabledAtUtc = SecurityAutoRemoveRoles ? DateTime.UtcNow : null;
+    }
     public string? SecurityAlertWebhookUrl { get; set; }
     public bool SecurityMonitorInstanceKicks { get; set; } = true;
     public int SecurityInstanceKickThreshold { get; set; } = 10;

@@ -46,6 +46,20 @@ This example uses fictional names and activity. In 1.2.2, the stripe and symbol 
 
 Use **Search logs**, **Event type**, **From** and **To** to narrow the list. **Clear** removes the search and event filters and restores the last 30 days. **Refresh** checks for recent activity. **Fetch history** retrieves earlier records. **Export logs** saves the full loaded list as CSV or JSON, including entries hidden by the current filters.
 
+### Security incidents and role recovery
+
+**Security → Monitor activity** applies the same alert limits across groups. Group bans and preemptive bans have separate counters. When VRChat supplies no membership fields, VRCGT checks the audit description for a preemptive ban. An instance kick has its own counter. Repeated polling of the same audit ID does not add to a counter.
+
+Starting with 1.2.2, automatic role removal defaults to off, including for upgrades from versions with the old global switch. To enable it for the selected group and signed-in account, turn on **Automatically remove roles**, select **Save changes** and confirm. Only activity after confirmation qualifies for removal. The signed-in account and group owner are protected. **Require owner role** checks ownership with VRChat. Removing roles requires a verified member record. VRCGT keeps its own matching role changes in the audit history and excludes them from the role-removal limit.
+
+To review and undo a removal, select the original group and open **Security → Recent incidents**. The list covers the past 30 days.
+
+1. Choose **Restore permissions** on the incident that removed the roles. Earlier incidents work if VRCGT recorded the removed role IDs. An alert with no removal has no restore button.
+2. Check the group, member, and missing roles. Cancel to leave the member unchanged. Confirm to assign the listed roles using your signed-in account's VRChat permissions.
+3. Check the result. Existing roles stay in place. VRCGT saves each successful assignment and marks the incident resolved when all recorded roles are accounted for. After a partial failure, retry to review the remaining roles. A deleted role cannot be restored by name.
+
+The original incident remains in the history. Restoring role assignments does not reverse a ban or transfer group ownership.
+
 ### When a message is missing
 
 - **The event is missing from Audit logs.** Check the active group, date range, filters and status line. A session, permission, connection or rate-limit error can leave cached rows visible. Follow the retry time if shown.

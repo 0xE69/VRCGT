@@ -26,7 +26,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
                                     <TextBlock Text="Monitor activity" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Check group activity for unusual changes." Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                    <TextBlock Text="Use the same alert limits across groups. Monitoring alone never removes roles." Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <ToggleButton Style="{StaticResource VrcSwitch}" IsChecked="{Binding SecurityMonitoringEnabled}" AutomationProperties.Name="Monitor activity"/>
@@ -41,10 +41,10 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
                                     <TextBlock Text="Automatically remove roles" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Remove all roles from users who exceed the limits." Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                    <TextBlock Text="Only for this group and signed-in account. Reaching a limit can remove all roles. Save and confirm to enable." Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <ToggleButton Style="{StaticResource VrcSwitch}" IsChecked="{Binding SecurityAutoRemoveRoles}" AutomationProperties.Name="Automatically remove roles"/>
+                                    <ToggleButton Style="{StaticResource VrcSwitch}" IsEnabled="{Binding SecurityMonitoringEnabled}" IsChecked="{Binding SecurityAutoRemoveRoles}" AutomationProperties.Name="Automatically remove roles"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -56,7 +56,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
                                     <TextBlock Text="Require owner role" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Limit automatic role removal to the group owner." Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                    <TextBlock Text="Verify that the signed-in account owns the group before removing roles. The owner and signed-in account are always protected." Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <ToggleButton Style="{StaticResource VrcSwitch}" IsChecked="{Binding SecurityRequireOwnerRole}" AutomationProperties.Name="Require owner role"/>
@@ -290,6 +290,7 @@
                                                 <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
                                             </Grid.RowDefinitions>
 
                                             <!-- Header -->
@@ -300,7 +301,7 @@
                                                 </Grid.ColumnDefinitions>
 
                                                 <StackPanel Grid.Column="0">
-                                                    <TextBlock Text="{Binding IncidentType}" FontWeight="SemiBold" Foreground="{DynamicResource VrcDanger}" FontSize="14"/>
+                                                    <TextBlock Text="{Binding IncidentType}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource VrcDanger}" FontSize="14"/>
                                                     <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource VrcMuted}" FontSize="12">
                                                         <Run Text="{Binding ActorDisplayName}"/>
                                                         <Run Text=" ( " Foreground="{DynamicResource VrcSubtle}"/>
@@ -309,13 +310,13 @@
                                                     </TextBlock>
                                                 </StackPanel>
 
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                                    <Border Background="{DynamicResource VrcSuccessFill}" CornerRadius="3" Padding="6,3" Margin="5,0" Visibility="{Binding RolesRemoved, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                                        <TextBlock Text="Roles Removed" Foreground="{DynamicResource VrcOnAccent}" FontSize="12"/>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border Background="{DynamicResource VrcDangerSurface}" CornerRadius="4" Padding="8,4" Margin="5,0" Visibility="{Binding RolesRemoved, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                        <TextBlock Text="Roles removed" Foreground="{DynamicResource VrcDanger}" FontSize="12"/>
                                                     </Border>
 
                                                     <Border Background="{DynamicResource VrcAccentFill}" CornerRadius="3" Padding="6,3" Margin="5,0" Visibility="{Binding DiscordNotified, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                                        <TextBlock Text="Discord Notified" Foreground="{DynamicResource VrcOnAccent}" FontSize="12"/>
+                                                        <TextBlock Text="Discord notified" Foreground="{DynamicResource VrcOnAccent}" FontSize="12"/>
                                                     </Border>
 
                                                     <Border Background="{DynamicResource VrcSuccessFill}" CornerRadius="3" Padding="6,3" Margin="5,0" Visibility="{Binding IsResolved, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -340,13 +341,21 @@
                                                 </TextBlock>
 
                                                 <TextBlock Foreground="{DynamicResource VrcMuted}" FontSize="12">
-                                                    <Run Text=" Detected: "/>
+                                                    <Run Text=" Detected (UTC): "/>
                                                     <Run Text="{Binding DetectedAt, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss}'}" Foreground="{DynamicResource VrcText}"/>
                                                 </TextBlock>
                                             </StackPanel>
 
                                             <!-- Details -->
                                             <TextBlock Grid.Row="2" Text="{Binding Details}" Foreground="{DynamicResource VrcSubtle}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                                            <DockPanel Grid.Row="3" Margin="0,12,0,0" Visibility="{Binding RolesRemoved, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                <Button DockPanel.Dock="Right" Content="Restore permissions" Command="{Binding RestorePermissionsCommand}"
+                                                        Style="{StaticResource VrcPrimaryButton}" Margin="12,0,0,0"
+                                                        Visibility="{Binding CanRestore, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                        ToolTip="Review the missing roles recorded for this incident before assigning them."/>
+                                                <TextBlock Text="{Binding RestoreStatus}" TextWrapping="Wrap" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource VrcText}" AutomationProperties.LiveSetting="Polite"/>
+                                            </DockPanel>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>

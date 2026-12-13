@@ -17,6 +17,7 @@ public interface ISettingsService
     void AddOrUpdateGroup(GroupConfiguration config);
     void RemoveGroup(string groupId);
     void Save();
+    bool TrySave() { Save(); return true; }
     void Load();
 }
 
@@ -74,7 +75,9 @@ public class SettingsService : ISettingsService
         }
     }
 
-    public void Save()
+    public void Save() => TrySave();
+
+    public bool TrySave()
     {
         try
         {
@@ -88,11 +91,13 @@ public class SettingsService : ISettingsService
             var json = JsonConvert.SerializeObject(data, Formatting.Indented);
             File.WriteAllText(_settingsPath, json);
             Console.WriteLine($"[SETTINGS] Settings saved successfully. Managing {ManagedGroups.Count} groups.");
+            return true;
         }
         catch (Exception ex)
         {
             Console.WriteLine($"[SETTINGS] Failed to save settings: {ex.Message}");
             System.Diagnostics.Debug.WriteLine($"Failed to save settings: {ex.Message}");
+            return false;
         }
     }
 
@@ -109,10 +114,15 @@ public class SettingsService : ISettingsService
                 {
                     // Load global settings
                     Settings = data.GlobalSettings?.ToObject<AppSettings>() ?? new AppSettings();
+                    // Older releases defaulted this global flag to true, even without consent.
+                    Settings.SecurityAutoRemoveRoles = false;
                     
                     // Load managed groups
                     var groups = data.ManagedGroups?.ToObject<List<GroupConfiguration>>();
                     ManagedGroups = groups ?? new List<GroupConfiguration>();
+                    foreach (var group in ManagedGroups)
+                        if (group.SecurityRoleRemovalEnabledAtUtc == null || string.IsNullOrWhiteSpace(group.SecurityRoleRemovalAccountId))
+                            group.SecurityAutoRemoveRoles = false;
                     
                     // Load current group ID
                     CurrentGroupId = data.CurrentGroupId?.ToString();
@@ -243,7 +253,7 @@ public class AppSettings
     
     // Security Settings
     public bool SecurityMonitoringEnabled { get; set; } = false;
-    public bool SecurityAutoRemoveRoles { get; set; } = true;
+    public bool SecurityAutoRemoveRoles { get; set; } // Legacy only. Removal now requires a group-specific opt-in.
     public string? SecurityAlertWebhookUrl { get; set; }
     
     // Instance kick threshold settings

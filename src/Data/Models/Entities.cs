@@ -321,6 +321,9 @@ public class SecurityIncidentEntity
     /// </summary>
     [MaxLength(500)]
     public string? RemovedRoleIds { get; set; }
+    public string? RoleRemoverUserId { get; set; }
+    // Preserve the original evidence separately from successful restoration progress.
+    public string? RestoredRoleIds { get; set; }
     
     /// <summary>
     /// Whether Discord was notified

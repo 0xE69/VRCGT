@@ -191,6 +191,9 @@ public partial class MainViewModel : ObservableObject
             
             // Update API service
             _apiService.CurrentGroupId = GroupId;
+            SecuritySettingsVM?.RefreshGroup();
+            if (CurrentModule == "Security" && SecuritySettingsVM != null)
+                _ = SecuritySettingsVM.LoadRecentIncidentsCommand.ExecuteAsync(null);
             
             // Update badge scanner if initialized
             if (BadgeScannerVM != null)
@@ -383,6 +386,8 @@ public partial class MainViewModel : ObservableObject
         Console.WriteLine($"[DEBUG] AppSettingsVM null? {AppSettingsVM == null}");
         
         CurrentModule = module;
+        if (module == "Security" && SecuritySettingsVM != null)
+            _ = SecuritySettingsVM.LoadRecentIncidentsCommand.ExecuteAsync(null);
         
         Console.WriteLine($"[DEBUG] CurrentModule now set to: {CurrentModule}");
         

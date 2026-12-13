@@ -76,6 +76,30 @@ internal static class Program
                     var frame = new Border { Padding = new Thickness(22), Background = (Brush)app.FindResource("VrcCanvas"), Child = host };
                     Render(frame, width, height, Path.Combine(output, type.Name + "-" + label + ".png"));
                     if (view is BadgeScannerView scanner && label == "compact") VerifyScanner(scanner, frame, output);
+                    if (label == "compact" && view.DataContext is SecuritySettingsViewModel security)
+                    {
+                        security.RecentIncidents.Clear();
+                        foreach (bool removed in new[] { true, false })
+                        {
+                            var sample = new VRCGroupTools.Data.Models.SecurityIncidentEntity
+                            {
+                                ActorDisplayName = removed ? "Morgan" : "Skyler", ActorUserId = $"usr_22222222-2222-2222-2222-{(removed ? 1 : 2):000000000000}",
+                                IncidentType = removed ? "excessive_group_bans" : "excessive_role_removals",
+                                RolesRemoved = removed, RemovedRoleIds = removed ? "grol_11111111-1111-1111-1111-111111111111" : null,
+                                DiscordNotified = true, ActionCount = removed ? 3 : 5, Threshold = removed ? 3 : 5, TimeframeMinutes = 10,
+                                Details = removed ? "Automatically removed one role from this member." : "Alert only. No roles were removed."
+                            };
+                            security.RecentIncidents.Add(new(sample, (ISecurityMonitorService)services.GetService(typeof(ISecurityMonitorService))!));
+                        }
+                        Pump();
+                        var scroll = Descendants(view).OfType<ScrollViewer>().First();
+                        scroll.ScrollToBottom(); Pump();
+                        Render(frame, width, height, Path.Combine(output, "Security-restore-compact.png"));
+                        var restore = Descendants(view).OfType<Button>().Single(b => Equals(b.Content, "Restore permissions") && b.Visibility == Visibility.Visible);
+                        if (restore.Command != security.RecentIncidents[0].RestorePermissionsCommand || !restore.IsEnabled)
+                            throw new Exception("Restore button is missing or targets the wrong incident.");
+                        scroll.ScrollToTop(); Pump();
+                    }
                     if (label == "compact" && view.DataContext is GroupPostsViewModel posts)
                     {
                         posts.ShowCreatePanel = true;

@@ -58,6 +58,7 @@ In **Group info**, scroll below **Group details** to **Member history**. The gra
 | [Inviter hub](docs/AUTO-INVITE.md) | Choose an invitation source, monitor a SQLite list and check past results. |
 | [Posts and events](docs/PUBLICATION-SETUP.md) | Schedule an event, save a draft and review each publication. |
 | [Audit logs](docs/DISCORD-AND-AUDIT.md) | Choose a channel for each event type and investigate missing notifications. |
+| [Security incidents](docs/DISCORD-AND-AUDIT.md#security-incidents-and-role-recovery) | Review ban limits and restore roles removed by the security monitor. |
 
 ## Data and privacy
 

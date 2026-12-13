@@ -2,7 +2,10 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
-## [1.2.2] - 2026-12-12
+## [1.2.2] - 2026-12-13
+
+- Fixed preemptive bans counting toward the regular group ban limit when VRChat only identifies them in the audit description. VRCGT also recognises its own role removals so they do not cause another incident.
+- Automatic role removal now requires confirmation for the selected group and account. Existing installations start in alert-only mode if monitoring was enabled. **Security → Recent incidents → Restore permissions** previews missing roles and saves recovery progress. [Review an incident](docs/DISCORD-AND-AUDIT.md#security-incidents-and-role-recovery)
 
 - Added **Member history** below **Group details** in **Group info**. The graph uses public VRC Search observations. The card shows members, online members, public posts, average daily growth over 90 days and the source scan date. **Refresh statistics** requests newer figures independently of the profile. Saved figures are reused for 12 hours. [Graph and refresh controls](MANAGED-GROUP-REFRESH.md)
 - **Members** reuses the selected group's SQLite roster. Successful role edits, kicks and bans in this view update the saved copy. An interrupted refresh preserves the previous complete roster.

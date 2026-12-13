@@ -59,6 +59,8 @@ public interface IVRChatApiService
     Task<bool> AssignGroupRoleAsync(string groupId, string userId, string roleId);
     Task<bool> RemoveGroupRoleAsync(string groupId, string userId, string roleId);
     Task<bool> RemoveGroupMemberRoleAsync(string groupId, string userId, string roleId);
+    Task<bool> ChangeIncidentRoleAsync(string groupId, string userId, string roleId, bool assign, Func<bool> canChange)
+        => Task.FromResult(false);
     Task<bool> KickGroupMemberAsync(string groupId, string userId, string? reason = null, string? description = null);
     Task<bool> BanGroupMemberAsync(string groupId, string userId, string? reason = null, string? description = null);
     Task<bool> WarnUserAsync(string groupId, string userId, string reason, string? description = null);
@@ -1077,6 +1079,8 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             return new GroupMemberApiResult
             {
                 UserId = data["userId"]?.ToString() ?? userId,
+                HasVerifiedRoles = data["userId"]?.ToString() == userId && data["groupId"]?.ToString() == groupId &&
+                    data["roleIds"] is JArray && data["membershipStatus"]?.ToString() == "member",
                 DisplayName = data["user"]?["displayName"]?.ToString() ?? "Unknown",
                 JoinedAt = data["joinedAt"]?.ToString(),
                 RoleIds = data["roleIds"]?.ToObject<List<string>>() ?? new List<string>(),
@@ -1301,43 +1305,27 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         return roles;
     }
 
-    public async Task<bool> AssignGroupRoleAsync(string groupId, string userId, string roleId)
-    {
-        try
-        {
-            await RateLimitAsync();
-            var request = new HttpRequestMessage(HttpMethod.Put, $"groups/{groupId}/members/{userId}/roles/{roleId}?apiKey={ApiKey}");
-            var response = await _httpClient.SendAsync(request);
-            
-            Console.WriteLine($"[ASSIGN_ROLE] User: {userId}, Role: {roleId}, Status: {response.StatusCode}");
-            return response.IsSuccessStatusCode;
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[ASSIGN_ROLE] Exception: {ex.Message}");
-            return false;
-        }
-    }
+    public Task<bool> AssignGroupRoleAsync(string groupId, string userId, string roleId)
+        => ChangeIncidentRoleAsync(groupId, userId, roleId, true, () => true);
 
-    public async Task<bool> RemoveGroupRoleAsync(string groupId, string userId, string roleId)
+    public Task<bool> RemoveGroupRoleAsync(string groupId, string userId, string roleId)
+        => ChangeIncidentRoleAsync(groupId, userId, roleId, false, () => true);
+
+    public async Task<bool> ChangeIncidentRoleAsync(string groupId, string userId, string roleId, bool assign, Func<bool> canChange)
     {
         try
         {
             await RateLimitAsync();
-            // This endpoint removes a role FROM a user (unassigns the role), NOT deletes the role itself
             var url = $"groups/{groupId}/members/{userId}/roles/{roleId}?apiKey={ApiKey}";
-            var request = new HttpRequestMessage(HttpMethod.Delete, url);
-            var response = await _httpClient.SendAsync(request);
-            
-            var responseBody = await response.Content.ReadAsStringAsync();
-            Console.WriteLine($"[REMOVE_ROLE] URL: {url}");
-            Console.WriteLine($"[REMOVE_ROLE] User: {userId}, Role: {roleId}, Status: {response.StatusCode}");
-            Console.WriteLine($"[REMOVE_ROLE] Response: {responseBody}");
+            using var request = new HttpRequestMessage(assign ? HttpMethod.Put : HttpMethod.Delete, url);
+            if (!canChange()) return false;
+            using var response = await _httpClient.SendAsync(request);
+            Console.WriteLine($"[GROUP_ROLE] {request.Method} returned HTTP {(int)response.StatusCode}");
             return response.IsSuccessStatusCode;
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[REMOVE_ROLE] Exception: {ex.Message}");
+            Console.WriteLine($"[GROUP_ROLE] {ex.GetType().Name}");
             return false;
         }
     }
@@ -2731,6 +2719,7 @@ public class UserSearchResult
 
 public class GroupMemberApiResult
 {
+    public bool HasVerifiedRoles { get; set; }
     public string UserId { get; set; } = "";
     public string DisplayName { get; set; } = "";
     public string? JoinedAt { get; set; }
