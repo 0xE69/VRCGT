@@ -235,8 +235,6 @@ public partial class AuditLogViewModel : ObservableObject
                 Timestamp = l.CreatedAt,
                 FormattedTime = FormatTime(l.CreatedAt),
                 EventType = l.EventType,
-                EventIcon = GetEventIcon(l.EventType),
-                EventColor = GetEventColor(l.EventType),
                 ActorName = l.ActorName ?? "Unknown",
                 TargetName = l.TargetName,
                 Description = l.Description,
@@ -264,15 +262,15 @@ public partial class AuditLogViewModel : ObservableObject
         return dt.ToString("MMM dd, yyyy HH:mm");
     }
 
-    private static string GetEventIcon(string eventType)
+    internal static string GetEventIcon(string eventType)
     {
-        return eventType switch
+        return (eventType ?? "").ToLowerInvariant() switch
         {
-            var t when t.Contains("join") => "➕",
-            var t when t.Contains("leave") => "➖",
-            var t when t.Contains("kick") => "👢",
-            var t when t.Contains("ban") => "🔨",
-            var t when t.Contains("unban") => "✅",
+            var t when t.Contains("join") => "+",
+            var t when t.Contains("leave") => "−",
+            var t when t.Contains("kick") => "↗",
+            var t when t.Contains("unban") => "↶",
+            var t when t.Contains("ban") => "⊘",
             var t when t.Contains("role") => "🏷️",
             var t when t.Contains("update") => "⚙️",
             var t when t.Contains("announcement") => "📢",
@@ -284,15 +282,15 @@ public partial class AuditLogViewModel : ObservableObject
         };
     }
 
-    private static string GetEventColor(string eventType)
+    internal static string GetEventColor(string eventType)
     {
-        return eventType switch
+        return (eventType ?? "").ToLowerInvariant() switch
         {
             var t when t.Contains("join") => "#4CAF50",
             var t when t.Contains("leave") => "#FF9800",
             var t when t.Contains("kick") => "#F44336",
+            var t when t.Contains("unban") => "#31A796",
             var t when t.Contains("ban") => "#D32F2F",
-            var t when t.Contains("unban") => "#4CAF50",
             var t when t.Contains("role") => "#9C27B0",
             var t when t.Contains("update") => "#2196F3",
             var t when t.Contains("announcement") => "#FF5722",
@@ -461,8 +459,8 @@ public class AuditLogDisplayItem
     public DateTime Timestamp { get; set; }
     public string FormattedTime { get; set; } = "";
     public string EventType { get; set; } = "";
-    public string EventIcon { get; set; } = "";
-    public string EventColor { get; set; } = "";
+    public string EventIcon => AuditLogViewModel.GetEventIcon(EventType);
+    public string EventColor => AuditLogViewModel.GetEventColor(EventType);
     public string ActorName { get; set; } = "";
     public string? TargetName { get; set; }
     public string Description { get; set; } = "";

@@ -112,14 +112,18 @@
             <!-- Footer -->
             <Border Grid.Row="2" VerticalAlignment="Bottom" Padding="10" Margin="0,0,0,10">
                 <TextBlock HorizontalAlignment="Center" FontSize="12">
-                    <Run Text=" VRCGT By " Foreground="{DynamicResource VrcSubtle}"/>
+                    <Run Text="VRCGT by " Foreground="{DynamicResource VrcSubtle}"/>
                     <Hyperlink NavigateUri="https://vrchat.com/home/user/usr_a0a7676a-e6d2-4660-9a48-65074e872a29" RequestNavigate="Hyperlink_RequestNavigate" Foreground="{DynamicResource VrcAccent}">
-                        Pĩxęlㄔღ
+                        Pɪxᴇʟ
                     </Hyperlink>
-                    <Run Text=" - " Foreground="{DynamicResource VrcSubtle}"/>
+                    <Run Text=" · " Foreground="{DynamicResource VrcSubtle}"/>
                     <Hyperlink NavigateUri="https://github.com/0xE69/VRCGT" RequestNavigate="Hyperlink_RequestNavigate" Foreground="{DynamicResource VrcAccent}">
                         GitHub
                     </Hyperlink>
+                    <Run Text=" · " Foreground="{DynamicResource VrcSubtle}"/>
+                    <Hyperlink xmlns:app="clr-namespace:VRCGroupTools" NavigateUri="{x:Static app:App.SupportUri}"
+                               RequestNavigate="Hyperlink_RequestNavigate" Foreground="{DynamicResource VrcAccent}"
+                               ToolTip="Get help on Discord">Support</Hyperlink>
                 </TextBlock>
             </Border>
         </Grid>

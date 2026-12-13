@@ -4,7 +4,7 @@
             <DockPanel Margin="0,0,0,16">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="14,0,0,0">
                     <Button Content="Load cached" Command="{Binding LoadFromCacheCommand}" Style="{StaticResource VrcSecondaryButton}" Margin="0,0,8,0" />
-                    <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource VrcPrimaryButton}" />
+                    <Button Content="Refresh" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}" Command="{Binding RefreshCommand}" Style="{StaticResource VrcPrimaryButton}" />
                 </StackPanel>
                 <Border Style="{StaticResource VrcHeaderIcon}">
                     <materialDesign:PackIcon Kind="AccountGroupOutline" Style="{StaticResource VrcHeaderGlyph}" />
@@ -16,66 +16,88 @@
             </DockPanel>
             <TextBlock Text="Refreshing group details…" Foreground="{DynamicResource VrcAccent}" Margin="0,0,0,12" Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
             <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource VrcDanger}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="{Binding ErrorMessage, Converter={StaticResource EmptyStringToVisibilityConverter}}" />
+            <Border Background="{DynamicResource VrcAccentSurface}" CornerRadius="9">
+                <Grid Height="94">
+                    <Border Opacity=".23" CornerRadius="9">
+                        <Border.Background>
+                            <ImageBrush ImageSource="{Binding BannerUrl, Converter={StaticResource OptionalImageUrlConverter}}" Stretch="UniformToFill" />
+                        </Border.Background>
+                    </Border>
+                    <Grid Margin="18,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="62" Height="62" CornerRadius="12" Background="{DynamicResource VrcSurface}" Margin="0,0,14,0">
+                            <Grid>
+                                <TextBlock Text="{Binding Name, Converter={StaticResource InitialsConverter}}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource VrcAccent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Image Source="{Binding IconUrl, Converter={StaticResource OptionalImageUrlConverter}}" Stretch="UniformToFill">
+                                    <Image.Clip>
+                                        <RectangleGeometry Rect="0,0,62,62" RadiusX="12" RadiusY="12" />
+                                    </Image.Clip>
+                                </Image>
+                            </Grid>
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                            <TextBlock Margin="0,4,0,0">
+                                <Hyperlink NavigateUri="{Binding GroupUrl}" RequestNavigate="Hyperlink_RequestNavigate" Foreground="{DynamicResource VrcText}" TextDecorations="None">
+                                    <Run Text="Open on VRChat  ↗" />
+                                </Hyperlink>
+                            </TextBlock>
+                        </StackPanel>
+                        <Border Grid.Column="2" VerticalAlignment="Center" Background="{DynamicResource VrcSurface}" Padding="0,8,10,8" CornerRadius="8" Margin="16,0,0,0">
+                            <UniformGrid Columns="2" MinWidth="210" Margin="16,0,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Members" Style="{StaticResource VrcFieldLabel}" />
+                                    <TextBlock Text="{Binding MemberCount, StringFormat={}{0:N0}}" FontSize="19" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="Online now" Style="{StaticResource VrcFieldLabel}" />
+                                    <TextBlock Text="{Binding OnlineCount, StringFormat={}{0:N0}}" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource VrcSuccess}" />
+                                </StackPanel>
+                            </UniformGrid>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Border>
+            <Border x:Name="StatisticsCard" Style="{StaticResource VrcCompactCard}" Margin="0,14,0,14">
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Refresh statistics" Command="{Binding RefreshStatisticsCommand}" Style="{StaticResource VrcSecondaryButton}"/>
+                        <StackPanel>
+                            <TextBlock Text="Member history" Style="{StaticResource VrcSectionTitle}"/>
+                            <TextBlock><Hyperlink Foreground="{DynamicResource VrcAccent}" NavigateUri="{Binding StatisticsUrl}" RequestNavigate="Hyperlink_RequestNavigate">Data from VRC Search</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </DockPanel>
+                    <WrapPanel Margin="0,12,0,0">
+                        <StackPanel Margin="0,0,30,0"><TextBlock Text="Members at scan" Style="{StaticResource VrcFieldLabel}"/><TextBlock FontSize="17" Text="{Binding Statistics.Members, StringFormat='{}{0:N0}', TargetNullValue=—, FallbackValue=—}"/></StackPanel>
+                        <StackPanel Margin="0,0,30,0"><TextBlock Text="Online at scan" Style="{StaticResource VrcFieldLabel}"/><TextBlock FontSize="17" Text="{Binding Statistics.Online, StringFormat='{}{0:N0}', TargetNullValue=—, FallbackValue=—}"/></StackPanel>
+                        <StackPanel Margin="0,0,30,0"><TextBlock Text="Public posts" Style="{StaticResource VrcFieldLabel}"/><TextBlock FontSize="17" Text="{Binding Statistics.Posts, StringFormat='{}{0:N0}', TargetNullValue=—, FallbackValue=—}"/></StackPanel>
+                        <StackPanel Margin="0,0,30,0"><TextBlock Text="Average daily growth · 90 days" Style="{StaticResource VrcFieldLabel}"/><TextBlock FontSize="17" Text="{Binding Statistics.DailyGrowth, StringFormat='{}{0:+0.00;-0.00;0.00}', TargetNullValue=—, FallbackValue=—}"/></StackPanel>
+                    </WrapPanel>
+                    <views:MemberHistoryChart xmlns:views="clr-namespace:VRCGroupTools.Views" Height="138" Margin="0,8" History="{Binding Statistics.History}" AutomationProperties.Name="Total group members over time"/>
+                    <WrapPanel>
+                        <TextBlock Margin="0,0,18,0" Foreground="{DynamicResource VrcMuted}" Text="{Binding Statistics.LastScan, StringFormat='Last scan {0:dd MMM yyyy}', TargetNullValue='Scan date unavailable', FallbackValue='Scan date unavailable'}"/>
+                        <TextBlock Text="{Binding StatisticsStatus}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.5*" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Border Style="{StaticResource VrcCompactCard}" VerticalAlignment="Top" Padding="0" Margin="0,0,14,0">
+                <Border Style="{StaticResource VrcCompactCard}" VerticalAlignment="Top" Margin="0,0,14,0">
                     <StackPanel>
-                        <Border Background="{DynamicResource VrcAccentSurface}" CornerRadius="9,9,0,0">
-                            <Grid Height="115">
-                                <Border Opacity=".23" CornerRadius="9,9,0,0">
-                                    <Border.Background>
-                                        <ImageBrush ImageSource="{Binding BannerUrl, Converter={StaticResource OptionalImageUrlConverter}}" Stretch="UniformToFill" />
-                                    </Border.Background>
-                                </Border>
-                                <Grid Margin="18,12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Border Width="62" Height="62" CornerRadius="12" Background="{DynamicResource VrcSurface}" Margin="0,0,14,0">
-                                        <Grid>
-                                            <TextBlock Text="{Binding Name, Converter={StaticResource InitialsConverter}}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource VrcAccent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            <Image Source="{Binding IconUrl, Converter={StaticResource OptionalImageUrlConverter}}" Stretch="UniformToFill">
-                                                <Image.Clip>
-                                                    <RectangleGeometry Rect="0,0,62,62" RadiusX="12" RadiusY="12" />
-                                                </Image.Clip>
-                                            </Image>
-                                        </Grid>
-                                    </Border>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding Name}" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
-                                        <TextBlock Margin="0,4,0,0">
-                                            <Hyperlink NavigateUri="{Binding GroupUrl}" RequestNavigate="Hyperlink_RequestNavigate" Foreground="{DynamicResource VrcText}" TextDecorations="None">
-                                                <Run Text="Open on VRChat  ↗" />
-                                            </Hyperlink>
-                                        </TextBlock>
-                                    </StackPanel>
-                                </Grid>
-                            </Grid>
-                        </Border>
-                        <StackPanel Margin="18,16,18,20">
-                            <TextBlock Text="About this group" Style="{StaticResource VrcSectionTitle}" Margin="0,0,0,8" />
-                            <TextBlock Text="{Binding Description}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" LineHeight="21" />
-                        </StackPanel>
+                        <TextBlock Text="About this group" Style="{StaticResource VrcSectionTitle}" Margin="0,0,0,8" />
+                        <TextBlock Text="{Binding Description}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" LineHeight="21" />
                     </StackPanel>
                 </Border>
-                <Border Grid.Column="1" Style="{StaticResource VrcCompactCard}" VerticalAlignment="Top" Padding="18,16">
+                <Border Grid.Column="1" Style="{StaticResource VrcCompactCard}" VerticalAlignment="Top">
                     <StackPanel>
-                        <TextBlock Text="Group details" Style="{StaticResource VrcSectionTitle}" Margin="0,0,0,16" />
-                        <UniformGrid Columns="2">
-                            <StackPanel>
-                                <TextBlock Text="Members" Style="{StaticResource VrcFieldLabel}" />
-                                <TextBlock Text="{Binding MemberCount, StringFormat={}{0:N0}}" FontSize="19" FontWeight="SemiBold" />
-                            </StackPanel>
-                            <StackPanel>
-                                <TextBlock Text="Online now" Style="{StaticResource VrcFieldLabel}" />
-                                <TextBlock Text="{Binding OnlineCount, StringFormat={}{0:N0}}" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource VrcSuccess}" />
-                            </StackPanel>
-                        </UniformGrid>
-                        <Border Height="1" Background="{DynamicResource VrcBorder}" Margin="0,14" />
+                        <TextBlock Text="Group details" Style="{StaticResource VrcSectionTitle}" Margin="0,0,0,12" />
                         <TextBlock Text="Created" Style="{StaticResource VrcFieldLabel}" />
                         <TextBlock Text="{Binding CreatedAt}" TextWrapping="Wrap" Margin="0,0,0,14" />
                         <TextBlock Text="You joined" Style="{StaticResource VrcFieldLabel}" />

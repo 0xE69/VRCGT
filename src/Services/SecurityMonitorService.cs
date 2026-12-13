@@ -11,7 +11,8 @@ namespace VRCGroupTools.Services;
 
 public interface ISecurityMonitorService
 {
-    Task<bool> TrackActionAsync(string groupId, string actorUserId, string actorDisplayName, string actionType, string auditLogId, DateTime actionTime, string? targetUserId = null, string? targetDisplayName = null, object? additionalData = null);
+    Task<bool> TrackActionAsync(string groupId, string actorUserId, string actorDisplayName, string actionType, string auditLogId, DateTime actionTime, string? targetUserId = null, string? targetDisplayName = null, object? additionalData = null, string? roleId = null);
+    Task<IncidentRestoreResult> RestorePermissionsAsync(string groupId, string incidentId, Func<string, bool> confirm);
     Task<List<SecurityIncidentEntity>> GetRecentIncidentsAsync(string groupId, int daysBack = 7);
     Task<List<SecurityActionEntity>> GetUserActionsAsync(string groupId, string userId, int hoursBack = 24);
     Task<List<SecurityActionEntity>> GetAllSecurityActionsAsync(string groupId, int daysBack = 7);
@@ -20,7 +21,7 @@ public interface ISecurityMonitorService
     Task<bool> IsEnabled { get; }
 }
 
-public class SecurityMonitorService : ISecurityMonitorService
+public partial class SecurityMonitorService : ISecurityMonitorService
 {
     private readonly ICacheService _cacheService;
     private readonly ISettingsService _settingsService;
@@ -54,7 +55,8 @@ public class SecurityMonitorService : ISecurityMonitorService
         DateTime actionTime,
         string? targetUserId = null,
         string? targetDisplayName = null,
-        object? additionalData = null)
+        object? additionalData = null,
+        string? roleId = null)
     {
         // Serialize persistence, threshold checks and incident creation across service instances.
         await TrackingGate.WaitAsync();
@@ -130,8 +132,19 @@ public class SecurityMonitorService : ISecurityMonitorService
                 AdditionalData = additionalData != null ? JsonConvert.SerializeObject(additionalData) : null
             };
 
+            // Keep the audit trail without counting our own response as a new violation.
+            if (actionType == "role_remove" && !string.IsNullOrWhiteSpace(roleId) && targetUserId != null)
+            {
+                var match = await MatchAutomaticRemovalAsync(context, action, roleId);
+                if (match != null)
+                {
+                    action.ActionType = "automatic_role_remove";
+                    action.AdditionalData = match;
+                }
+            }
             context.SecurityActions.Add(action);
             await context.SaveChangesAsync();
+            if (action.ActionType == "automatic_role_remove") return true;
 
             // Check if threshold is exceeded
             await CheckThresholdsAsync(groupId, actorUserId, actorDisplayName, actionType);
@@ -234,11 +247,7 @@ public class SecurityMonitorService : ISecurityMonitorService
                 context.SecurityIncidents.Add(incident);
                 await context.SaveChangesAsync();
 
-                // Take action if auto-remove is enabled
-                if (settings.SecurityAutoRemoveRoles)
-                {
-                    await RemoveUserRolesAsync(groupId, actorUserId, actorDisplayName, incident);
-                }
+                await ApplyIncidentPolicyAsync(context, incident, recentActions[threshold - 1].ActionTime);
 
                 // Send Discord notification
                 if (settings.SecurityNotifyDiscord)
@@ -250,95 +259,6 @@ public class SecurityMonitorService : ISecurityMonitorService
         catch (Exception ex)
         {
             LoggingService.Error("SECURITY", ex, "Failed to check thresholds");
-        }
-    }
-
-    private async Task RemoveUserRolesAsync(string groupId, string userId, string displayName, SecurityIncidentEntity incident)
-    {
-        try
-        {
-            var settings = _settingsService.Settings;
-
-            // Check if owner role requirement is enabled
-            if (settings.SecurityRequireOwnerRole)
-            {
-                var currentUser = _apiService.CurrentUserId;
-                if (string.IsNullOrEmpty(currentUser))
-                {
-                    LoggingService.Warn("SECURITY", "Cannot remove roles: Current user ID is not available");
-                    incident.Details += "\n⚠️ Failed to remove roles: Current user not authenticated";
-                    return;
-                }
-
-                // Optionally check if current user is the designated owner
-                if (!string.IsNullOrEmpty(settings.SecurityOwnerUserId) && currentUser != settings.SecurityOwnerUserId)
-                {
-                    LoggingService.Warn("SECURITY", $"Cannot remove roles: Only the designated owner ({settings.SecurityOwnerUserId}) can remove roles");
-                    incident.Details += $"\n⚠️ Failed to remove roles: Only the designated owner can perform this action";
-                    return;
-                }
-            }
-
-            LoggingService.Info("SECURITY", $"Attempting to remove roles from user: {displayName} ({userId})");
-
-            // Get the user's current roles in the group
-            var memberRoles = await _apiService.GetGroupMemberRolesAsync(groupId, userId);
-            
-            if (memberRoles == null || memberRoles.Count == 0)
-            {
-                LoggingService.Warn("SECURITY", $"User {displayName} has no roles to remove");
-                incident.Details += "\n⚠️ User had no roles to remove";
-                return;
-            }
-
-            var removedRoleIds = new List<string>();
-
-            // Remove each role
-            foreach (var roleId in memberRoles)
-            {
-                try
-                {
-                    var success = await _apiService.RemoveGroupMemberRoleAsync(groupId, userId, roleId);
-                    if (success)
-                    {
-                        removedRoleIds.Add(roleId);
-                        LoggingService.Info("SECURITY", $"✓ Removed role {roleId} from {displayName}");
-                    }
-                    else
-                    {
-                        LoggingService.Warn("SECURITY", $"✗ Failed to remove role {roleId} from {displayName}");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    LoggingService.Error("SECURITY", ex, $"Error removing role {roleId} from {displayName}");
-                }
-            }
-
-            // Update incident
-            if (removedRoleIds.Count > 0)
-            {
-                using var context = _createContext();
-                var dbIncident = await context.SecurityIncidents.FirstOrDefaultAsync(i => i.IncidentId == incident.IncidentId);
-                if (dbIncident != null)
-                {
-                    incident.RolesRemoved = dbIncident.RolesRemoved = true;
-                    incident.RemovedRoleIds = dbIncident.RemovedRoleIds = string.Join(",", removedRoleIds);
-                    incident.Details = dbIncident.Details += $"\n✓ Automatically removed {removedRoleIds.Count} role(s) from user";
-                    await context.SaveChangesAsync();
-                }
-
-                LoggingService.Info("SECURITY", $"✓ Successfully removed {removedRoleIds.Count} roles from {displayName}");
-            }
-            else
-            {
-                LoggingService.Warn("SECURITY", "No roles were successfully removed");
-            }
-        }
-        catch (Exception ex)
-        {
-            LoggingService.Error("SECURITY", ex, $"Failed to remove roles from user {userId}");
-            incident.Details += $"\n✗ Error removing roles: {ex.Message}";
         }
     }
 
@@ -379,7 +299,7 @@ public class SecurityMonitorService : ISecurityMonitorService
             if (recentActions.Count > 0)
             {
                 var actionsList = string.Join("\n", recentActions.Take(10).Select(a => 
-                    $"• {a.ActionTime:HH:mm:ss} - {a.ActionType} → {a.TargetDisplayName ?? "N/A"}"));
+                    $"• {a.ActionTime:HH:mm:ss} - {a.ActionType} → {(string.IsNullOrWhiteSpace(a.TargetDisplayName) ? a.TargetUserId ?? "Unknown" : a.TargetDisplayName)}"));
                 
                 var fieldsList = embed.fields.ToList();
                 fieldsList.Add(new { name = $"Recent Actions ({recentActions.Count} total)", value = actionsList, inline = false });

@@ -16,6 +16,7 @@ public partial class SecuritySettingsViewModel : ObservableObject
     private readonly ISecurityMonitorService _securityMonitor;
     private readonly IVRChatApiService _apiService;
     private readonly IDiscordWebhookService _discordService;
+    private string? _displayedGroupId;
 
     [ObservableProperty]
     private bool _securityMonitoringEnabled;
@@ -151,7 +152,7 @@ public partial class SecuritySettingsViewModel : ObservableObject
         var settings = _settingsService.Settings;
 
         SecurityMonitoringEnabled = settings.SecurityMonitoringEnabled;
-        SecurityAutoRemoveRoles = settings.SecurityAutoRemoveRoles;
+        RefreshGroup();
         SecurityAlertWebhookUrl = settings.SecurityAlertWebhookUrl;
 
         SecurityMonitorInstanceKicks = settings.SecurityMonitorInstanceKicks;
@@ -196,6 +197,14 @@ public partial class SecuritySettingsViewModel : ObservableObject
         SecurityPreemptiveBanTimeframeMinutes = settings.SecurityPreemptiveBanTimeframeMinutes;
     }
 
+    public void RefreshGroup()
+    {
+        _displayedGroupId = _settingsService.CurrentGroupId;
+        SecurityAutoRemoveRoles = _settingsService.GetCurrentGroupConfig()?.CanRemoveRoles(_apiService.CurrentUserId) == true;
+        RecentIncidents.Clear();
+        StatusMessage = "";
+    }
+
     [RelayCommand]
     private void SaveSettings()
     {
@@ -203,8 +212,43 @@ public partial class SecuritySettingsViewModel : ObservableObject
         {
             var settings = _settingsService.Settings;
 
+            var group = _settingsService.GetCurrentGroupConfig();
+            var account = _apiService.CurrentUserId;
+            var session = _apiService.InvitationSession;
+            if (SecurityAutoRemoveRoles && SecurityMonitoringEnabled)
+            {
+                if (group == null || group.GroupId != _displayedGroupId || group.GroupId != _apiService.CurrentGroupId ||
+                    !_apiService.IsLoggedIn || string.IsNullOrWhiteSpace(account))
+                {
+                    StatusMessage = "Sign in and select the group before enabling automatic role removal.";
+                    return;
+                }
+                if (!group.CanRemoveRoles(account))
+                {
+                    var answer = MessageBox.Show(
+                        $"Allow automatic role removal in {group.GroupName} ({group.GroupId}) while signed in as {_apiService.CurrentUserDisplayName}?\n\n" +
+                        "Reaching a monitored limit can remove all roles from the responsible member. This applies only to new activity. The signed-in account and group owner are protected.",
+                        "Enable automatic role removal?", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+                    if (answer != MessageBoxResult.Yes || group != _settingsService.GetCurrentGroupConfig() ||
+                        session != _apiService.InvitationSession || account != _apiService.CurrentUserId)
+                    {
+                        SecurityAutoRemoveRoles = false;
+                        StatusMessage = "Automatic role removal was not enabled. Changes were not saved.";
+                        return;
+                    }
+                    group.SetRoleRemoval(account);
+                }
+            }
+            else
+            {
+                SecurityAutoRemoveRoles = false;
+                group?.SetRoleRemoval(null);
+                if (!SecurityMonitoringEnabled)
+                    foreach (var managed in _settingsService.ManagedGroups) managed.SetRoleRemoval(null);
+            }
+            if (group != null) group.SecurityMonitoringEnabled = SecurityMonitoringEnabled;
             settings.SecurityMonitoringEnabled = SecurityMonitoringEnabled;
-            settings.SecurityAutoRemoveRoles = SecurityAutoRemoveRoles;
+            settings.SecurityAutoRemoveRoles = false;
             settings.SecurityAlertWebhookUrl = SecurityAlertWebhookUrl;
 
             settings.SecurityMonitorInstanceKicks = SecurityMonitorInstanceKicks;
@@ -238,7 +282,7 @@ public partial class SecuritySettingsViewModel : ObservableObject
             settings.SecurityRequireOwnerRole = SecurityRequireOwnerRole;
             settings.SecurityNotifyDiscord = SecurityNotifyDiscord;
             settings.SecurityLogAllActions = SecurityLogAllActions;
-            settings.SecurityOwnerUserId = SecurityOwnerUserId;
+            settings.SecurityOwnerUserId = SecurityOwnerUserId.Trim();
             
             // Parse trusted user IDs from text (newline or comma separated)
             settings.SecurityTrustedUserIds = TrustedUserIdsText
@@ -252,13 +296,17 @@ public partial class SecuritySettingsViewModel : ObservableObject
             settings.SecurityPreemptiveBanThreshold = SecurityPreemptiveBanThreshold;
             settings.SecurityPreemptiveBanTimeframeMinutes = SecurityPreemptiveBanTimeframeMinutes;
 
-            _settingsService.Save();
+            if (!_settingsService.TrySave())
+            {
+                group?.SetRoleRemoval(null);
+                SecurityAutoRemoveRoles = false;
+                StatusMessage = "Settings could not be saved. Check file access before restarting. Automatic removal is off for this group in this session.";
+                return;
+            }
 
             StatusMessage = "✓ Security settings saved successfully!";
             LoggingService.Info("SECURITY-UI", "Security settings saved");
 
-            // Clear status after 3 seconds
-            Task.Delay(3000).ContinueWith(_ => StatusMessage = "");
         }
         catch (Exception ex)
         {
@@ -275,7 +323,7 @@ public partial class SecuritySettingsViewModel : ObservableObject
             IsLoadingIncidents = true;
             RecentIncidents.Clear();
 
-            var groupId = _settingsService.Settings.GroupId;
+            var groupId = _settingsService.CurrentGroupId;
             if (string.IsNullOrEmpty(groupId))
             {
                 StatusMessage = "⚠ Please set a Group ID first";
@@ -283,6 +331,7 @@ public partial class SecuritySettingsViewModel : ObservableObject
             }
 
             var incidents = await _securityMonitor.GetRecentIncidentsAsync(groupId, 30); // Last 30 days
+            if (groupId != _settingsService.CurrentGroupId) return;
 
             foreach (var incident in incidents)
             {
@@ -420,7 +469,7 @@ public partial class SecurityIncidentViewModel : ObservableObject
         IncidentId = incident.IncidentId;
         ActorDisplayName = incident.ActorDisplayName;
         ActorUserId = incident.ActorUserId;
-        IncidentType = incident.IncidentType;
+        IncidentType = System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(incident.IncidentType.Replace('_', ' '));
         ActionCount = incident.ActionCount;
         Threshold = incident.Threshold;
         TimeframeMinutes = incident.TimeframeMinutes;
@@ -429,6 +478,35 @@ public partial class SecurityIncidentViewModel : ObservableObject
         DetectedAt = incident.DetectedAt;
         IsResolved = incident.IsResolved;
         Details = incident.Details ?? "";
+        var removed = SecurityMonitorService.RoleIds(incident.RemovedRoleIds);
+        var restored = SecurityMonitorService.RoleIds(incident.RestoredRoleIds).Intersect(removed).Count();
+        CanRestore = RolesRemoved && removed.Length > restored;
+        if (restored > 0) RestoreStatus = $"{restored} of {removed.Length} roles restored or already present.";
+        else if (RolesRemoved) RestoreStatus = CanRestore
+            ? "Review missing roles before assigning them back to this member."
+            : "No role IDs were saved for this incident.";
+    }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RestorePermissionsCommand))]
+    private bool _canRestore;
+
+    [ObservableProperty]
+    private string _restoreStatus = "";
+
+    [RelayCommand(CanExecute = nameof(CanRestore))]
+    private async Task RestorePermissionsAsync()
+    {
+        RestoreStatus = "Checking current membership and roles…";
+        var result = await _securityMonitor.RestorePermissionsAsync(_incident.GroupId, IncidentId, review =>
+            MessageBox.Show(review, "Restore permissions for this incident?", MessageBoxButton.YesNo,
+                MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);
+        RestoreStatus = result.Message;
+        if (result.Complete)
+        {
+            CanRestore = false;
+            IsResolved = true;
+        }
     }
 
     [RelayCommand]

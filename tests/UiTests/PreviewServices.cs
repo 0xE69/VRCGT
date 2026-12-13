@@ -58,6 +58,9 @@ public class PreviewProxy : DispatchProxy
         if (name == "get_CurrentUserDisplayName") return "Alex";
         if (name == "get_IsLoggedIn") return true;
         if (name == "get_CurrentUserProfilePicUrl") return null;
+        if (method.DeclaringType == typeof(IVrcSearchService))
+            return Task.FromResult(new VrcGroupStats((string)args![0]!, 9805, 248, 16, 2.4, DateTimeOffset.UtcNow,
+                new VrcMemberHistory(new() { new(1780000000, 8400), new(1781000000, 8900), new(1781500000, 8725), new(1790000000, 9805) })));
         var result = method.ReturnType;
         if (name == "LoadAsync" && result == typeof(Task<List<MemberScanResult>>))
         {

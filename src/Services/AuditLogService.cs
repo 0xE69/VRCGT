@@ -408,6 +408,8 @@ public class AuditLogService : IAuditLogService, IDisposable
             {
                 log.Description = desc.GetString() ?? "";
             }
+            if (string.IsNullOrWhiteSpace(log.TargetName) && eventType is "group.user.ban" or "group.member.ban")
+                log.TargetName = BanDescription(log).Target;
 
             // Generate a readable description if not provided
             if (string.IsNullOrEmpty(log.Description))
@@ -538,6 +540,43 @@ public class AuditLogService : IAuditLogService, IDisposable
         StopPolling();
     }
 
+    // Some VRChat audit records contain an empty data object. Match the full sentence
+    // including its actor, so words in a display name cannot change the category.
+    private static (bool Preemptive, string? Target) BanDescription(AuditLogEntry log)
+    {
+        var text = log.Description.Trim().TrimEnd('.', '!', 'ǃ');
+        if (!text.StartsWith("User ", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(log.ActorName))
+            return default;
+        foreach (var preemptive in new[] { true, false })
+        {
+            var verb = preemptive ? "was preemptively banned" : "was banned";
+            var suffix = $" {verb} by {log.ActorName.Trim().TrimEnd('.', '!', 'ǃ')}";
+            if (text.Length > 5 + suffix.Length && text.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                return (preemptive, text[5..^suffix.Length].Trim());
+        }
+        return default;
+    }
+
+    private static bool? PreemptiveFlag(JsonElement data)
+    {
+        if (data.ValueKind != JsonValueKind.Object) return null;
+        if (data.TryGetProperty("wasMember", out var wasMember) && wasMember.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            return !wasMember.GetBoolean();
+        if (data.TryGetProperty("targetMembershipStatus", out var status) && status.ValueKind == JsonValueKind.String)
+        {
+            if (string.Equals(status.GetString(), "member", StringComparison.OrdinalIgnoreCase)) return false;
+            if (!string.IsNullOrWhiteSpace(status.GetString())) return true;
+        }
+        if (data.TryGetProperty("member", out var member))
+            return member.ValueKind switch
+            {
+                JsonValueKind.Null or JsonValueKind.False => true,
+                JsonValueKind.True or JsonValueKind.Object => false,
+                _ => null
+            };
+        return null;
+    }
+
     private async Task TrackSecurityActionAsync(AuditLogEntry log, string groupId)
     {
         if (_securityMonitor == null || groupId != _currentGroupId)
@@ -553,42 +592,23 @@ public class AuditLogService : IAuditLogService, IDisposable
             eventType = "group.user." + eventType["group.member.".Length..];
         bool isInstanceAction = eventType.StartsWith("group.instance.", StringComparison.Ordinal)
             || !string.IsNullOrEmpty(log.InstanceId);
-        bool isPreemptiveBan = false;
+        bool isPreemptiveBan = eventType == "group.user.ban" && BanDescription(log).Preemptive;
+        string? roleId = null;
         
         if (!string.IsNullOrEmpty(log.RawData))
         {
             try
             {
-                var additionalData = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(log.RawData);
-                isInstanceAction |= additionalData?.ContainsKey("instanceId") == true;
-                
-                // Check if this is a preemptive ban (target was not a group member)
-                // VRChat may include "wasMember" or similar field, or we check if target had no role
-                if (additionalData != null && eventType == "group.user.ban")
-                {
-                    // If the data contains wasMember field
-                    if (additionalData.TryGetValue("wasMember", out var wasMemberEl))
-                    {
-                        isPreemptiveBan = !wasMemberEl.GetBoolean();
-                    }
-                    // Alternative: check if targetMembershipStatus exists
-                    else if (additionalData.TryGetValue("targetMembershipStatus", out var statusEl))
-                    {
-                        var status = statusEl.GetString();
-                        isPreemptiveBan = status != "member";
-                    }
-                    // Alternative: check data.member field
-                    else if (additionalData.TryGetValue("data", out var dataEl) && dataEl.ValueKind == JsonValueKind.Object)
-                    {
-                        var dataDict = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(dataEl.GetRawText());
-                        if (dataDict != null && dataDict.TryGetValue("member", out var memberEl))
-                        {
-                            // If member is null or false, it's a preemptive ban
-                            isPreemptiveBan = memberEl.ValueKind == JsonValueKind.Null || 
-                                              (memberEl.ValueKind == JsonValueKind.False);
-                        }
-                    }
-                }
+                using var json = JsonDocument.Parse(log.RawData);
+                var entry = json.RootElement;
+                entry.TryGetProperty("data", out var data);
+                isInstanceAction |= entry.TryGetProperty("instanceId", out var instance)
+                    && instance.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(instance.GetString());
+                if (eventType == "group.user.ban")
+                    isPreemptiveBan = PreemptiveFlag(entry) ?? PreemptiveFlag(data) ?? isPreemptiveBan;
+                if (data.ValueKind == JsonValueKind.Object && data.TryGetProperty("roleId", out var role)
+                    && role.ValueKind == JsonValueKind.String)
+                    roleId = role.GetString();
             }
             catch { /* Ignore parse errors */ }
         }
@@ -621,7 +641,8 @@ public class AuditLogService : IAuditLogService, IDisposable
                 log.CreatedAt,
                 log.TargetId,
                 log.TargetName,
-                new { EventType = log.EventType, Timestamp = log.CreatedAt, IsInstanceAction = isInstanceAction, IsPreemptiveBan = isPreemptiveBan }
+                new { EventType = log.EventType, Timestamp = log.CreatedAt, IsInstanceAction = isInstanceAction, IsPreemptiveBan = isPreemptiveBan },
+                roleId
             );
         }
     }

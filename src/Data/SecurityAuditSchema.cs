@@ -20,5 +20,14 @@ public static class SecurityAuditSchema
             await context.Database.ExecuteSqlRawAsync("ALTER TABLE SecurityActions ADD COLUMN AuditLogId TEXT NULL");
         await context.Database.ExecuteSqlRawAsync(
             "CREATE UNIQUE INDEX IF NOT EXISTS IX_SecurityActions_GroupId_AuditLogId ON SecurityActions(GroupId, AuditLogId)");
+
+        command.CommandText = "PRAGMA table_info(SecurityIncidents)";
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var reader = await command.ExecuteReaderAsync())
+            while (await reader.ReadAsync()) columns.Add(reader.GetString(1));
+        if (!columns.Contains("RoleRemoverUserId"))
+            await context.Database.ExecuteSqlRawAsync("ALTER TABLE SecurityIncidents ADD COLUMN RoleRemoverUserId TEXT NULL");
+        if (!columns.Contains("RestoredRoleIds"))
+            await context.Database.ExecuteSqlRawAsync("ALTER TABLE SecurityIncidents ADD COLUMN RestoredRoleIds TEXT NULL");
     }
 }

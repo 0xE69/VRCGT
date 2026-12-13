@@ -160,6 +160,7 @@ public partial class MainViewModel : ObservableObject
         AutoCloserVM = App.Services.GetRequiredService<AutoCloserViewModel>();
         
         // Sync group ID to badge scanner and API service
+        _ = GroupInfoVM.LoadStatisticsAsync(GroupId);
         BadgeScannerVM!.GroupId = GroupId;
         _apiService.CurrentGroupId = GroupId;
         
@@ -190,6 +191,9 @@ public partial class MainViewModel : ObservableObject
             
             // Update API service
             _apiService.CurrentGroupId = GroupId;
+            SecuritySettingsVM?.RefreshGroup();
+            if (CurrentModule == "Security" && SecuritySettingsVM != null)
+                _ = SecuritySettingsVM.LoadRecentIncidentsCommand.ExecuteAsync(null);
             
             // Update badge scanner if initialized
             if (BadgeScannerVM != null)
@@ -382,6 +386,8 @@ public partial class MainViewModel : ObservableObject
         Console.WriteLine($"[DEBUG] AppSettingsVM null? {AppSettingsVM == null}");
         
         CurrentModule = module;
+        if (module == "Security" && SecuritySettingsVM != null)
+            _ = SecuritySettingsVM.LoadRecentIncidentsCommand.ExecuteAsync(null);
         
         Console.WriteLine($"[DEBUG] CurrentModule now set to: {CurrentModule}");
         
@@ -406,12 +412,8 @@ public partial class MainViewModel : ObservableObject
             _ = GroupPostsVM.LoadPostsCommand.ExecuteAsync(null);
         }
 
-        // Load Members from cache when switching to it
-        if (module == "Members" && MembersListVM != null && MembersListVM.Members.Count == 0)
-        {
-            Console.WriteLine("[DEBUG] Loading MembersListVM from cache...");
-            _ = MembersListVM.LoadFromCacheCommand.ExecuteAsync(null);
-        }
+        if (module == "Members" && MembersListVM != null)
+            _ = MembersListVM.EnsureRosterAsync(GroupId);
 
         // Load Bans from cache when switching to Ban Management
         if (module == "BanManagement" && BansListVM != null && BansListVM.Bans.Count == 0)
@@ -420,12 +422,6 @@ public partial class MainViewModel : ObservableObject
             _ = BansListVM.LoadFromCacheCommand.ExecuteAsync(null);
         }
 
-        // Load Members from cache when switching to it
-        if (module == "Members" && MembersListVM != null && MembersListVM.Members.Count == 0)
-        {
-            Console.WriteLine("[DEBUG] Loading MembersListVM from cache...");
-            _ = MembersListVM.LoadFromCacheCommand.ExecuteAsync(null);
-        }
 
         // Load Bans from cache when switching to Ban Management
         if (module == "Bans" && BansListVM != null && BansListVM.Bans.Count == 0)
@@ -435,7 +431,13 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    partial void OnGroupIdChanged(string value) => InviterHubVM?.BulkInviterVM?.StopCommand.Execute(null);
+    partial void OnGroupIdChanged(string value)
+    {
+        InviterHubVM?.BulkInviterVM?.StopCommand.Execute(null);
+        if (GroupInfoVM != null) _ = GroupInfoVM.LoadStatisticsAsync(value);
+        MembersListVM?.ResetGroup();
+        if (CurrentModule == "Members" && MembersListVM != null) _ = MembersListVM.EnsureRosterAsync(value);
+    }
 
     [RelayCommand]
     private async Task LogoutAsync()

@@ -135,7 +135,7 @@ public partial class FriendInviterViewModel : ObservableObject
                 {
                     StatusMessage = $"Syncing members... ({count})";
                 });
-            });
+            }, requireComplete: true);
 
             // Save to cache
             await _cacheService.SaveAsync($"group_members_{currentGroupId}", members);

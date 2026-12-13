@@ -1,64 +1,62 @@
-# Update delivery and legacy compatibility — 1.1.22
+# Windows builds and auto-update
 
-## Actual consumer and root cause
+## Find an update
 
-`App.GitHubRepo` is **0xE69/VRCGT**, not this checkout's `RE-LITY/VRCGT` git origin. Installed 1.1.18 checks that public release feed and selects a ZIP; an unpublished local 1.1.20 installer cannot be discovered. Public release upload/readback is a separately authorised parent-agent operation. Until that readback succeeds, local packages alone are not a working public update feed.
+Open **Settings → About VRCGT → Version** to see the installed assembly version. The fourth component is usually zero. For example, `1.2.2.0` matches the tag `v1.2.2`. Compare it with the [latest stable release](https://github.com/0xE69/VRCGT/releases/latest).
 
-The exact 1.1.18 updater source was retrieved read-only from `0xE69/VRCGT` at tag `v1.1.18` and retained at `tests/UpdateTests/Fixtures/LegacyUpdateService.cs.txt`:
+VRCGT checks `0xE69/VRCGT` on startup before sign-in. It considers stable releases with a newer numeric version and a matching Windows x64 ZIP. Drafts, prereleases, source archives and pull request artifacts are excluded. The **Check for updates** link in Settings opens the repository.
 
-- Git blob: `9ed376c8af4fcd1ae973760bf8723384ccc5b17e`
-- UTF-8 source SHA256: `1bd2ca1801022fd796160f65f720f0876f77b39d1ed64c4f2afcfb4838171130`
+When you accept an update, the progress window reports download and verification stages. **Cancel** during download lets startup continue. The download deadline is ten minutes, with a 30-second limit for a stalled response body. The replacement helper starts once verification finishes. It waits for the running app to exit, replaces the executable and launches the new version. An immediate launch failure triggers rollback.
 
-The old code takes the first non-prerelease, first ZIP, then first recursively found EXE. Therefore the release must have exactly one portable ZIP with **only the intended root VRCGroupTools.exe**, never an installer or second EXE in that ZIP. Do not publish a newer stable release without its compatible ZIP.
+If startup keeps showing the old version, check the release assets, relaunch VRCGT and compare the version again. Download and verification messages are in `%LOCALAPPDATA%\VRCGroupTools\Logs\`. Replacement logs are in `%LOCALAPPDATA%\VRCGroupTools\update-logs\`. The installer on the release page is also available for manual updates.
 
-## Artifacts
+## Prepare a release
 
-From the repository root, after all tests/full Release build:
+Keep these values aligned. The packaging scripts read the project version.
 
-```bash
-'C:/Users/mail/AppData/Local/hermes/cache/tools/dotnet8/dotnet.exe' publish src/VRCGroupTools.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true --no-build --no-restore -o src/bin/Publish
-installer/Output/tooling/InnoSetup/ISCC.exe installer/setup.iss
+| Location | 1.2.2 example |
+| --- | --- |
+| [Project](../src/VRCGroupTools.csproj) | `Version` = `1.2.2`, `AssemblyVersion` and `FileVersion` = `1.2.2.0` |
+| [Application](../src/App.xaml.cs) | `App.Version` = `1.2.2`, `App.GitHubRepo` = `0xE69/VRCGT` |
+| [Installer](../installer/setup.iss) | `MyAppVersion` = `1.2.2` |
+| [Changelog](../CHANGELOG.md) | Entry for `1.2.2` |
+| [Updater regression suite](../tests/UpdateTests/Program.cs) | Include the previous stable version in the candidate upgrade cases. |
+| GitHub release | `v1.2.2`, pointing at the commit used to build the assets |
+
+### Build and verify locally
+
+Use Windows x64 with the .NET 8 SDK, Python 3 and Inno Setup 6. Run these commands from the checkout root in PowerShell, stopping on any failure. Adjust the compiler path if Inno Setup is installed elsewhere.
+
+```powershell
+dotnet build src/VRCGroupTools.csproj -c Release -r win-x64 --self-contained true
+dotnet publish src/VRCGroupTools.csproj -c Release -r win-x64 --self-contained true --no-build --no-restore -o src/bin/Publish
+$compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+& $compiler installer/setup.iss
 python installer/package-update.py
 python installer/verify-package.py
+python installer/verify-history-release.py release-tests
 ```
 
-Expected release assets:
+The executable in `src/bin/Publish/` supplies both the installer and portable package. The verifier compares the bundled assembly with the Release DLL, checks WPF and SQLite dependencies, inspects version metadata, and verifies the ZIP contents and hashes. Rebuild and repackage together after changing application inputs. [Verification guide](RELEASE-VERIFICATION.md)
 
-- `installer/Output/VRCGroupTools-v1.1.22-win-x64.zip`
-- `installer/Output/VRCGroupTools-v1.1.22-win-x64.zip.sha256`
-- `installer/Output/VRCGroupTools_Setup_1.1.22.exe`
-- Optionally the package/source-verification manifests and release notes after reviewing provenance/privacy.
+### Release assets
 
-Portable ZIP entries are exactly `VRCGroupTools.exe` and `SHA256SUMS.txt`. The sidecar verifies the ZIP; the internal manifest verifies the executable. Both are checked by the new updater when supplied. Checksums are integrity checks, not a publisher signature. Existing 1.1.18 ignores these manifests but still selects the sole correct executable. `verify-package.py` verifies source/PE versions, bundled Release DLL equality, self-contained runtime/WPF/SQLite content, ZIP-root equality with the same published EXE and hashes of actual artifacts.
+A build of 1.2.2 produces three release assets in `installer/Output/`.
 
-A WPF rebuild may change assembly bytes. After any rebuild affecting frozen binaries, republish/recompile/repackage/recompute hashes. Independently rerun frozen suites with `run --no-build` when source has not changed.
+| File | Purpose |
+| --- | --- |
+| `VRCGroupTools-v1.2.2-win-x64.zip` | Portable installation and auto-update payload |
+| `VRCGroupTools-v1.2.2-win-x64.zip.sha256` | SHA-256 digest of the ZIP |
+| `VRCGroupTools_Setup_1.2.2.exe` | Windows installer |
 
-## New updater hardening
+Keep exactly one portable ZIP. Its root contains `VRCGroupTools.exe` and `SHA256SUMS.txt`. The 1.1.18 updater selects the first ZIP and executable. The current updater verifies the supplied archive and executable digests and checks the executable file version before replacement. [Legacy updater fixture](../tests/UpdateTests/Fixtures/LegacyUpdateService.cs.txt) · [Release selection](../src/Services/UpdateCatalog.cs) · [Package checks](../src/Services/UpdatePackage.cs)
 
-- Sort usable stable releases by parsed version, ignoring drafts/prereleases/malformed tags and releases without the exact versioned win-x64 portable ZIP. Reject unrelated download origins; clear stale latest/download state on error/no candidate.
-- Bound compressed download and expanded payload to 512 MiB, ZIP entry count to 64 and checksum text to 4 KiB. Reject traversal/absolute/ADS paths, duplicates, symlinks, other/nested executable names and missing exact root EXE. Only the expected executable is staged; no arbitrary archive files are installed.
-- Verify supplied ZIP and executable SHA256; verify the selected executable's file version before starting replacement. Use unique staging directories.
-- A Unicode-safe encoded PowerShell helper waits at most 60 seconds for an existing parent, tolerates an already-exited parent, verifies staged/copied bytes, and attempts atomic replacement at most twenty times with 500 ms waits. It retains the old executable as a unique backup, rolls it back on an immediate launch failure and records success/errors under `%LOCALAPPDATA%/VRCGroupTools/update-logs`. A visible error dialog is enabled in production. It does not delete a global shared .NET extraction cache.
-- Backup/staging files are intentionally retained for recovery/inspection; clean up old ones only after verifying a successful installation. A later crash after a successful OS launch is not detected or automatically rolled back. Non-writable application directories, endpoint/security policy or disabled PowerShell may still block an update and require the installer/manual update.
+## GitHub workflow
 
-## Offline acceptance evidence
+The [Build and Release workflow](../.github/workflows/build.yml) runs on pull requests, manual dispatch, pushes to `main`, `master` or `release/**`, and `v*` tags. The Windows job builds and verifies the installer, ZIP and checksums, runs the offline suites and uploads the package and UI gallery as separate artifacts.
 
-Candidate checks now require both the ZIP and explicit expected release version:
+A push to `main` that increases the project version or a matching `vX.Y.Z` tag push enables publication after the build passes. The workflow checks the tag target, preserves an existing published release and stops on a conflicting draft. It uploads all three files before publishing. Documentation-only changes at the same version do not trigger another stable release.
 
-```bash
-'C:/Users/mail/AppData/Local/hermes/cache/tools/dotnet8/dotnet.exe' run --no-build --project tests/UpdateTests -c Release -- C:/Users/mail/Projects/VRCGT/installer/Output/VRCGroupTools-v1.1.22-win-x64.zip 1.1.22
-```
+After publication, confirm that the tag resolves to the build commit and the [latest release](https://github.com/0xE69/VRCGT/releases/latest) lists all three assets. Compare the downloaded ZIP digest with the sidecar and the package manifest. The installed version after relaunch is the final check on that computer.
 
-The unchanged legacy source still simulates installed 1.1.18; only fixture release metadata/expected candidate version are parameterized. A base invocation is 31 checks; candidate acceptance adds two.
-
-`UpdateTests` runs the actual 1.1.18 source with isolation-only substitutions (namespace/version/repository, disposable temp/target paths, process-launch capture and app-shutdown capture). Its real GitHub client reads loopback release metadata; its real HttpClient downloads a fixture ZIP. The original staging and generated batch are exercised against a compiled disposable dummy EXE, and that EXE actually relaunches and writes a marker. No production App or installed executable is started or replaced.
-
-The legacy self-deleting batch can return a nonzero cmd exit after successful copy/start, and redirected Windows `timeout` warns about noninteractive input. The test asserts actual destination bytes and a real relaunch marker, not an invented zero helper exit. The new helper has independent real-process success, Unicode/metacharacter, missing-parent, tamper-rejection and launch-failure rollback tests. Catalog/download/archive tests use local fixtures/fake HTTP, not live releases or API writes.
-
-## Source provenance and publication handoff
-
-The checkout includes preserved uncommitted 1.1.20 features plus this fix. An executable built from that dirty tree is **not** the contents of the old HEAD merely because informational metadata contains its SHA. Do not attach a new release tag to old HEAD and describe it as matching source. The parent must review the full candidate diff/untracked source, exclude runtime/user data/credentials, and choose an authorised release commit/source snapshot before public publication. This child does not commit, push, create tags or publish.
-
-After review, commit the exact frozen source paths (including untracked production/tests/docs) to the authorized public release-source commit and tag that new commit, not old HEAD. Compare each committed blob's working-tree bytes or normalized checkout SHA256 against `installer/Output/verification-1.1.22/source-manifest.json` before tagging; Git autocrlf can change blob line endings, so compare a checkout with the same attributes rather than naïvely comparing raw blob SHA256. No application rebuild is needed if the compile inputs remain identical: this release explicitly retains the build-time informational suffix `+8d68b4b94717d0767cd244b3436d2194577d178c`, while the tag/commit plus frozen manifest identifies the reviewed dirty-tree source actually compiled. The suffix is historical build metadata, not a claim that old HEAD contains the release source. Documentation-only publication receipts can be recorded separately. If code/build inputs change at review, rebuild/retest/repackage instead of reusing these hashes.
-
-After the parent publishes, read back exact release/tag/stable/latest status and asset names from **0xE69/VRCGT**, download the public portable ZIP into a fresh scratch directory, and compare its ZIP and contained EXE hashes with the frozen package manifest. Public discoverability is not proof that a particular user's installed 1.1.18 GUI has completed the real upgrade; that final installed-app acceptance remains separate.
+[Release verification](RELEASE-VERIFICATION.md) · [Version history](../CHANGELOG.md) · [README](../README.md)

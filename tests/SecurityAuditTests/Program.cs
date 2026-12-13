@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using VRCGroupTools.Data;
 using VRCGroupTools.Data.Models;
 using VRCGroupTools.Services;
+using VRCGroupTools.Models;
 
 var root = Path.Combine(Path.GetTempPath(), "VRCGT-security-tests-" + Guid.NewGuid());
 Directory.CreateDirectory(root);
@@ -35,6 +36,7 @@ await Test("Repeated and concurrent polls count two bans once across restart", a
 await Test("Three genuine events enforce once; persisted and Discord role status agree", async () =>
 {
     var f = await Fixture.Create(root);
+    f.Authorize();
     f.Events = [f.Event("a"), f.Event("b"), f.Event("c")];
     using var audit = f.Audit(); await audit.StartPollingAsync("group");
     await audit.RefreshLogsAsync();
@@ -90,6 +92,8 @@ await Test("Upgrade migration is repeatable and preserves legacy records without
         await db.SaveChangesAsync();
         await db.Database.ExecuteSqlRawAsync("DROP INDEX IX_SecurityActions_GroupId_AuditLogId");
         await db.Database.ExecuteSqlRawAsync("ALTER TABLE SecurityActions DROP COLUMN AuditLogId");
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE SecurityIncidents DROP COLUMN RoleRemoverUserId");
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE SecurityIncidents DROP COLUMN RestoredRoleIds");
         await SecurityAuditSchema.EnsureAsync(db); await SecurityAuditSchema.EnsureAsync(db);
     }
     await f.Monitor().TrackActionAsync("group", "actor", "Actor", "group_ban", "new", DateTime.UtcNow.AddSeconds(-1));
@@ -138,6 +142,7 @@ await Test("Group change during API fetch discards response without enforcement"
 });
 
 foreach (var (name, test) in AuditFetchTests.All(root)) await Test(name, test);
+foreach (var (name, test) in IncidentTests.All(root)) await Test(name, test);
 
 Console.WriteLine($"{passed} passed; {failures} failed. Isolated fixtures: {root}");
 return failures == 0 ? 0 : 1;
@@ -151,6 +156,21 @@ public sealed class Fixture
     public List<AuditLogEntry> Cached = new();
     public List<JsonElement> Alerts = new();
     public int RoleRemovals;
+    public string CurrentGroupId = "group";
+    public string Account = "owner";
+    public string? LiveOwner = "owner";
+    public GroupConfiguration Group = new() { GroupId = "group", SecurityMonitoringEnabled = true };
+    public const string RoleA = "grol_11111111-1111-1111-1111-111111111111";
+    public const string RoleB = "grol_22222222-2222-2222-2222-222222222222";
+    public GroupMemberApiResult? Member = new() { UserId = "actor", HasVerifiedRoles = true, RoleIds = [RoleA, RoleB] };
+    public List<(string Group, string User, string Role)> Assignments = new();
+    public List<string> FailedRoles = new();
+    public Action? BeforeRoleChange;
+    public void Authorize()
+    {
+        Group.SetRoleRemoval(Account);
+        Group.SecurityRoleRemovalEnabledAtUtc = DateTime.UtcNow.AddMinutes(-15);
+    }
     public Func<Task<JsonElement?>>? Fetch;
     private DbContextOptions<AppDbContext> _options = null!;
     public AppDbContext Context() => new(_options);
@@ -159,10 +179,12 @@ public sealed class Fixture
         var f = new Fixture { _options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite("Data Source=" + Path.Combine(root, Guid.NewGuid() + ".db")).Options };
         using var db = f.Context(); await db.Database.EnsureCreatedAsync(); return f;
     }
-    public object Event(string id, string eventType = "group.user.ban", int minutes = 0, bool missingTime = false, object? data = null)
+    public object Event(string id, string eventType = "group.user.ban", int minutes = 0, bool missingTime = false, object? data = null,
+        string? description = null, string actorId = "actor", string targetId = "target")
     {
         var item = new Dictionary<string, object?> { ["id"] = id, ["eventType"] = eventType,
-            ["actorId"] = "actor", ["actorDisplayName"] = "Actor", ["targetId"] = "target", ["data"] = data };
+            ["actorId"] = actorId, ["actorDisplayName"] = "Actor", ["targetId"] = targetId, ["data"] = data,
+            ["description"] = description };
         if (!missingTime) item["created_at"] = DateTime.UtcNow.AddMinutes(minutes).AddSeconds(-2);
         return item;
     }
@@ -179,9 +201,25 @@ public class Stub : DispatchProxy
         switch (method!.Name)
         {
             case "get_Settings": return State.Settings;
-            case "get_CurrentUserId": return "owner";
-            case "GetGroupMemberRolesAsync": return Task.FromResult(new List<string> { "role-a", "role-b" });
-            case "RemoveGroupMemberRoleAsync": State.RoleRemovals++; return Task.FromResult(true);
+            case "get_CurrentUserId": return State.Account;
+            case "get_IsLoggedIn": return true;
+            case "get_InvitationSession": return 1L;
+            case "get_CurrentGroupId": return State.CurrentGroupId;
+            case "GetGroupConfig": return (string)args![0]! == State.Group.GroupId ? State.Group : null;
+            case "GetGroupAsync": return Task.FromResult(new GroupInfo { Id = State.CurrentGroupId, OwnerId = State.LiveOwner });
+            case "GetGroupMemberRolesAsync": return Task.FromResult(new List<string> { Fixture.RoleA, Fixture.RoleB });
+            case "GetGroupMemberAsync": return Task.FromResult(State.Member);
+            case "GetGroupRolesAsync": return Task.FromResult(new List<GroupRole> {
+                new() { RoleId = Fixture.RoleA, Name = "Moderator" }, new() { RoleId = Fixture.RoleB, Name = "Admin" },
+                new() { RoleId = "unrelated", Name = "Another role" } });
+            case "ChangeIncidentRoleAsync":
+                State.BeforeRoleChange?.Invoke();
+                if (!((Func<bool>)args![4]!)()) return Task.FromResult(false);
+                var role = (string)args[2]!;
+                if ((bool)args[3]!) State.Assignments.Add(((string)args[0]!, (string)args[1]!, role));
+                else State.RoleRemovals++;
+                return Task.FromResult(!State.FailedRoles.Contains(role));
+            case "EditCachedMemberAsync": return Task.CompletedTask;
             case "SendWebhookAsync": State.Alerts.Add(JsonSerializer.SerializeToElement(args![1])); return Task.FromResult(true);
             case "IsConfiguredForGroup": return false;
             case "GetAuditLogCountAsync": return Task.FromResult(State.Cached.Count);

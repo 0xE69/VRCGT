@@ -31,8 +31,29 @@ internal static class Program
         var results = new List<object>(); var failed = 0;
         try { VerifyContracts(); Console.WriteLine("PASS retained command, event and named-control contracts"); }
         catch (Exception ex) { failed++; Console.WriteLine("FAIL " + ex.Message); }
+        try { RosterTests.Run(services).GetAwaiter().GetResult(); Console.WriteLine("PASS SQLite roster edits persist across reloads"); }
+        catch (Exception ex) { failed++; Console.WriteLine("FAIL SQLite roster: " + ex); }
         var assembly = typeof(App).Assembly;
         var main = (MainViewModel)services.GetService(typeof(MainViewModel))!; main.Initialize();
+        if (args.Length == 2)
+        {
+            var snapshot = JsonSerializer.Deserialize<VrcGroupStats>(File.ReadAllText(args[1]), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            if (snapshot?.History?.Points is not { Count: > 0 }) throw new InvalidDataException("Snapshot has no member history.");
+            var page = new GroupInfoView();
+            var card = (Border)page.FindName("StatisticsCard");
+            ((Panel)card.Parent).Children.Remove(card);
+            var model = new GroupInfoViewModel
+            {
+                Statistics = snapshot,
+                StatisticsUrl = $"https://search.vrcwwt.com/groups/{snapshot.GroupId}/",
+                StatisticsStatus = "Saved public snapshot."
+            };
+            card.DataContext = model;
+            var frame = new Border { Background = (Brush)app.FindResource("VrcCanvas"), Child = card, Padding = new Thickness(16) };
+            TextElement.SetForeground(frame, (Brush)app.FindResource("VrcText"));
+            frame.Measure(new Size(850, double.PositiveInfinity));
+            Render(frame, 850, (int)Math.Ceiling(frame.DesiredSize.Height), Path.Combine(output, "Public-member-history.png"));
+        }
         foreach (var type in assembly.GetTypes().Where(t => t.Namespace == "VRCGroupTools.Views" && typeof(UserControl).IsAssignableFrom(t)).OrderBy(t => t.Name))
         {
             try
@@ -54,7 +75,44 @@ internal static class Program
                     var host = new UserControl { DataContext = main.InviterHubVM, Content = view };
                     var frame = new Border { Padding = new Thickness(22), Background = (Brush)app.FindResource("VrcCanvas"), Child = host };
                     Render(frame, width, height, Path.Combine(output, type.Name + "-" + label + ".png"));
+                    if (label == "compact" && view.DataContext is GroupInfoViewModel group)
+                    {
+                        var previous = group.Description;
+                        group.Description = string.Join("\n", Enumerable.Repeat("Long profile with multiple paragraphs.", 40));
+                        frame.UpdateLayout(); Pump();
+                        var chart = Descendants(view).OfType<MemberHistoryChart>().Single();
+                        var bounds = chart.TransformToAncestor(view).TransformBounds(new Rect(chart.RenderSize));
+                        if (chart.History?.Points is not { Count: > 1 } || bounds.Top < 0 ||
+                            bounds.Bottom > view.ActualHeight || bounds.Height < 100 || bounds.Width < 300)
+                            throw new Exception("Group history is missing or hidden below a long profile.");
+                        group.Description = previous;
+                        Console.WriteLine("PASS member history visible in the compact view above a long description");
+                    }
                     if (view is BadgeScannerView scanner && label == "compact") VerifyScanner(scanner, frame, output);
+                    if (label == "compact" && view.DataContext is SecuritySettingsViewModel security)
+                    {
+                        security.RecentIncidents.Clear();
+                        foreach (bool removed in new[] { true, false })
+                        {
+                            var sample = new VRCGroupTools.Data.Models.SecurityIncidentEntity
+                            {
+                                ActorDisplayName = removed ? "Morgan" : "Skyler", ActorUserId = $"usr_22222222-2222-2222-2222-{(removed ? 1 : 2):000000000000}",
+                                IncidentType = removed ? "excessive_group_bans" : "excessive_role_removals",
+                                RolesRemoved = removed, RemovedRoleIds = removed ? "grol_11111111-1111-1111-1111-111111111111" : null,
+                                DiscordNotified = true, ActionCount = removed ? 3 : 5, Threshold = removed ? 3 : 5, TimeframeMinutes = 10,
+                                Details = removed ? "Automatically removed one role from this member." : "Alert only. No roles were removed."
+                            };
+                            security.RecentIncidents.Add(new(sample, (ISecurityMonitorService)services.GetService(typeof(ISecurityMonitorService))!));
+                        }
+                        Pump();
+                        var scroll = Descendants(view).OfType<ScrollViewer>().First();
+                        scroll.ScrollToBottom(); Pump();
+                        Render(frame, width, height, Path.Combine(output, "Security-restore-compact.png"));
+                        var restore = Descendants(view).OfType<Button>().Single(b => Equals(b.Content, "Restore permissions") && b.Visibility == Visibility.Visible);
+                        if (restore.Command != security.RecentIncidents[0].RestorePermissionsCommand || !restore.IsEnabled)
+                            throw new Exception("Restore button is missing or targets the wrong incident.");
+                        scroll.ScrollToTop(); Pump();
+                    }
                     if (label == "compact" && view.DataContext is GroupPostsViewModel posts)
                     {
                         posts.ShowCreatePanel = true;
@@ -90,6 +148,10 @@ internal static class Program
             }
             WorkspaceTheme.Apply("Dark"); main.AppSettingsVM.UiZoom = 1.25;
             Render(panel, 1100, 740, Path.Combine(output, "MainWindow-compact-125.png"));
+            var history = Descendants(panel).OfType<MemberHistoryChart>().Single();
+            var chartBounds = history.TransformToAncestor(panel).TransformBounds(new Rect(history.RenderSize));
+            if (chartBounds.Top < 0 || chartBounds.Bottom > 740 || chartBounds.Right > 1100 || chartBounds.Width < 350)
+                throw new Exception("Member history is clipped in the compact workspace at 125% zoom.");
             main.AppSettingsVM.UiZoom = 1;
             foreach (var module in new[] { "GroupInfo", "GroupPosts", "GroupJoinRequests", "Members", "UserSearch", "Bans", "MemberBackup", "InviterHub", "BadgeScanner", "CalendarEvents", "InstanceCreator", "AuditLogs", "Discord", "Security", "AutoCloser", "KillSwitch", "AppSettings" })
             {

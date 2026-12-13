@@ -25,8 +25,9 @@ public partial class App : Application
     private static extern bool FreeConsole();
 
     public static IServiceProvider Services { get; private set; } = null!;
-    public static string Version => "1.2.1";
+    public static string Version => "1.2.2";
     public static string GitHubRepo => "0xE69/VRCGT";
+    public static Uri SupportUri { get; } = new("http://discord.gg/conclavevr");
     public static string BindingLogPath { get; private set; } = string.Empty;
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -224,6 +225,7 @@ public partial class App : Application
         // Database & Cache
         services.AddSingleton<IDatabaseService, DatabaseService>();
         services.AddSingleton<ICacheService, CacheService>();
+        services.AddSingleton<IVrcSearchService, VrcSearchService>();
         
         // Services
         services.AddSingleton<IVRChatApiService, VRChatApiService>();

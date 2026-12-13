@@ -11,6 +11,7 @@ public interface ICacheService
     // Generic cache operations
     Task SaveAsync<T>(string key, T data);
     Task<T?> LoadAsync<T>(string key);
+    Task EditCachedMemberAsync(string groupId, string userId, string? roleId = null, bool add = false);
     Task<bool> ExistsAsync(string key);
     Task DeleteAsync(string key);
     Task ClearAllAsync();
@@ -113,6 +114,7 @@ public class CachedSession
 public class CacheService : ICacheService
 {
     private readonly IDatabaseService _db;
+    private readonly SemaphoreSlim _rosterWrites = new(1, 1);
 
     public CacheService(IDatabaseService databaseService)
     {
@@ -129,9 +131,32 @@ public class CacheService : ICacheService
 
     public async Task SaveAsync<T>(string key, T data)
     {
-        var json = JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true });
-        await _db.SaveSettingAsync(key, json);
+        bool roster = key.StartsWith("group_members_", StringComparison.Ordinal);
+        if (roster) await _rosterWrites.WaitAsync();
+        try { await _db.SaveSettingAsync(key, JsonSerializer.Serialize(data)); }
+        finally { if (roster) _rosterWrites.Release(); }
         Console.WriteLine($"[CACHE] Saved: {key}");
+    }
+
+    public async Task EditCachedMemberAsync(string groupId, string userId, string? roleId = null, bool add = false)
+    {
+        var key = $"group_members_{groupId}";
+        await _rosterWrites.WaitAsync();
+        try
+        {
+            var members = await LoadAsync<List<GroupMember>>(key);
+            var member = members?.Find(m => m.UserId == userId);
+            if (members == null || member == null) return;
+            if (roleId == null) members.RemoveAll(m => m.UserId == userId);
+            else
+            {
+                member.RoleIds ??= new();
+                if (add && !member.RoleIds.Contains(roleId)) member.RoleIds.Add(roleId);
+                if (!add) member.RoleIds.Remove(roleId);
+            }
+            await _db.SaveSettingAsync(key, JsonSerializer.Serialize(members));
+        }
+        finally { _rosterWrites.Release(); }
     }
 
     public async Task<T?> LoadAsync<T>(string key)

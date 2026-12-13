@@ -503,6 +503,16 @@
     [
       "Button",
       "Command",
+      "{Binding RefreshStatisticsCommand}"
+    ],
+    [
+      "MemberHistoryChart",
+      "History",
+      "{Binding Statistics.History}"
+    ],
+    [
+      "Button",
+      "Command",
       "{Binding LoadFromCacheCommand}"
     ],
     [
@@ -1267,6 +1277,11 @@
     ]
   ],
   "SecuritySettingsView.xaml": [
+    [
+      "Button",
+      "Command",
+      "{Binding RestorePermissionsCommand}"
+    ],
     [
       "Button",
       "Command",

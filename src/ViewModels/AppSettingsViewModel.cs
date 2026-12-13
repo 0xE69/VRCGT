@@ -51,7 +51,7 @@ public partial class AppSettingsViewModel : ObservableObject
     // App Info (Read-only)
     public string AppVersion { get; }
     public string RepositoryUrl { get; } = "https://github.com/0xE69/VRCGT";
-    public string SupportUrl { get; } = "https://github.com/0xE69/VRCGT/issues";
+    public string SupportUrl => App.SupportUri.AbsoluteUri;
     public string LegalNotice { get; } = 
         "VRCGT is an assistant tool for VRChat that provides information and manages groups. " +
         "This application makes use of the unofficial VRChat API and is not endorsed by VRChat Inc. " +
