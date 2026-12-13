@@ -39,23 +39,34 @@ public sealed class MemberHistoryChart : FrameworkElement
 
         var guide = new Pen((Brush)FindResource("VrcBorder"), 1);
         var color = (Brush)FindResource("VrcAccent");
-        var pen = new Pen(color, 2);
-        foreach (var value in new[] { max, min }.Distinct())
+        var pen = new Pen(color, 2) { LineJoin = PenLineJoin.Round };
+        foreach (var value in new[] { max, min + (max - min) / 2, min }.Distinct())
         {
-            double y = max == min ? (top + bottom) / 2 : value == max ? top : bottom;
+            double y = Y(value);
             drawing.DrawText(Label(value.ToString("N0")), new Point(0, y - 8));
             drawing.DrawLine(guide, new Point(left, y), new Point(right, y));
         }
-        Point? previous = null;
-        foreach (var sample in samples)
+        double Y(int value) => max == min ? (top + bottom) / 2 : bottom - (value - min) * (bottom - top) / (max - min);
+        var points = samples.Select(sample => new Point(
+            last == first ? (left + right) / 2 : left + (sample.Timestamp - first) * (right - left) / (last - first),
+            Y(sample.Members!.Value))).ToArray();
+        if (points.Length > 1)
         {
-            double x = last == first ? (left + right) / 2 : left + (sample.Timestamp - first) * (right - left) / (last - first);
-            double y = max == min ? (top + bottom) / 2 : bottom - (sample.Members!.Value - min) * (bottom - top) / (max - min);
-            var point = new Point(x, y);
-            if (previous.HasValue) drawing.DrawLine(pen, previous.Value, point);
-            drawing.DrawEllipse(color, null, point, 2, 2);
-            previous = point;
+            var area = new StreamGeometry();
+            using (var path = area.Open())
+            {
+                path.BeginFigure(new Point(points[0].X, bottom), true, false);
+                path.LineTo(points[0], false, false);
+                path.PolyLineTo(points[1..], true, false);
+                path.LineTo(new Point(points[^1].X, bottom), false, false);
+            }
+            var accent = (color as SolidColorBrush)?.Color ?? Colors.Transparent;
+            var fill = new LinearGradientBrush(Color.FromArgb(54, accent.R, accent.G, accent.B),
+                Color.FromArgb(0, accent.R, accent.G, accent.B), 90);
+            drawing.DrawGeometry(fill, pen, area);
         }
+        foreach (var point in points) drawing.DrawEllipse(color, null, point, 2, 2);
+        drawing.DrawEllipse(color, new Pen((Brush)FindResource("VrcSurface"), 1.5), points[^1], 4, 4);
         FormattedText Date(long ts) => Label(DateTimeOffset.FromUnixTimeSeconds(ts).ToString("dd MMM yyyy"));
         drawing.DrawText(Date(first), new Point(left, bottom + 6));
         var end = Date(last);

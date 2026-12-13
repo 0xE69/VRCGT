@@ -24,7 +24,7 @@ VRCGT checks for updates at startup. Check your version under **Settings → Abo
 
 ## Inside the workspace
 
-In **Group info**, scroll below **Group details** to **Member history**. The graph shows membership over time, with the last scan date and the average daily change over 90 days.
+Open **Group info** to see **Member history** directly below the group banner. The graph tracks total membership over time. The banner shows the current online count separately.
 
 ![Example member history chart with a 90-day trend and a separate Refresh statistics button](docs/images/member-history.png)
 

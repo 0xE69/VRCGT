@@ -5,7 +5,7 @@ Select the group under **Active group**. The name, member graph and roster updat
 ## Find the graph in 1.2.2
 
 1. Open **Community → Group info**.
-2. Scroll down past the profile and **Group details**. **Member history** fills the row below both columns.
+2. Find **Member history** directly below the group banner, above **About this group**. The graph tracks total membership. **Online now** shows the latest online count from the VRChat profile.
 3. Check **Last scan** under the graph. Use **Data from VRC Search** to open the group's public listing, or **Refresh statistics** to request the latest available figures.
 
 ![Member history with a fictional roster growing from 1,800 to 2,691 members](docs/images/member-history.png)
@@ -38,7 +38,7 @@ A roster can become stale after another user or another screen changes membershi
 | --- | --- |
 | The page ends after **Group details** | Check **Settings → About VRCGT → Version**. The graph first appears in 1.2.2. [Available releases](https://github.com/0xE69/VRCGT/releases) |
 | A blank graph or “No member history available” | Check the group ID and open its public listing. Some listings lack historical samples. Other group tools still work. |
-| Different counts in the two panels | The upper panel uses the VRChat profile. The lower panel uses the public **Last scan**. Refreshing the public data may return the same scan. |
+| Different counts in the two panels | The banner uses the VRChat profile. **Member history** uses the public **Last scan**. Refreshing the public data may return the same scan. |
 | A saved copy or a retry time | Check the status below the chart. Wait until the displayed time and choose **Refresh statistics**. A failed lookup can leave the previous figures on screen. |
 
 ## Data sources and storage

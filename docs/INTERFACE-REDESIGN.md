@@ -17,7 +17,7 @@ Open `installer/Output/ui-review/index.html` to browse the gallery. Each thumbna
 | Area | What to check |
 | --- | --- |
 | Navigation | The active group and selected page are easy to identify. The compact workspace keeps actions reachable at 125% scale. |
-| Group info | The profile and details appear above **Member history**. The card has its own refresh control, figures, timeline and scan date. |
+| Group info | **Member history** stays visible below the banner even with a long group description. The card has its own refresh control, figures, timeline and scan date. |
 | Members and join requests | Search, selection, action availability and empty states match the rows on screen. |
 | Badge scanner | Results appear during a scan. Unknown and unverified results are distinct. Selection counts include rows hidden by filters. |
 | Inviter hub | All five modes open. The SQLite table and column selectors and monitoring controls are reachable in the compact view. |

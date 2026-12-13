@@ -75,6 +75,19 @@ internal static class Program
                     var host = new UserControl { DataContext = main.InviterHubVM, Content = view };
                     var frame = new Border { Padding = new Thickness(22), Background = (Brush)app.FindResource("VrcCanvas"), Child = host };
                     Render(frame, width, height, Path.Combine(output, type.Name + "-" + label + ".png"));
+                    if (label == "compact" && view.DataContext is GroupInfoViewModel group)
+                    {
+                        var previous = group.Description;
+                        group.Description = string.Join("\n", Enumerable.Repeat("Long profile with multiple paragraphs.", 40));
+                        frame.UpdateLayout(); Pump();
+                        var chart = Descendants(view).OfType<MemberHistoryChart>().Single();
+                        var bounds = chart.TransformToAncestor(view).TransformBounds(new Rect(chart.RenderSize));
+                        if (chart.History?.Points is not { Count: > 1 } || bounds.Top < 0 ||
+                            bounds.Bottom > view.ActualHeight || bounds.Height < 100 || bounds.Width < 300)
+                            throw new Exception("Group history is missing or hidden below a long profile.");
+                        group.Description = previous;
+                        Console.WriteLine("PASS member history visible in the compact view above a long description");
+                    }
                     if (view is BadgeScannerView scanner && label == "compact") VerifyScanner(scanner, frame, output);
                     if (label == "compact" && view.DataContext is SecuritySettingsViewModel security)
                     {
@@ -135,6 +148,10 @@ internal static class Program
             }
             WorkspaceTheme.Apply("Dark"); main.AppSettingsVM.UiZoom = 1.25;
             Render(panel, 1100, 740, Path.Combine(output, "MainWindow-compact-125.png"));
+            var history = Descendants(panel).OfType<MemberHistoryChart>().Single();
+            var chartBounds = history.TransformToAncestor(panel).TransformBounds(new Rect(history.RenderSize));
+            if (chartBounds.Top < 0 || chartBounds.Bottom > 740 || chartBounds.Right > 1100 || chartBounds.Width < 350)
+                throw new Exception("Member history is clipped in the compact workspace at 125% zoom.");
             main.AppSettingsVM.UiZoom = 1;
             foreach (var module in new[] { "GroupInfo", "GroupPosts", "GroupJoinRequests", "Members", "UserSearch", "Bans", "MemberBackup", "InviterHub", "BadgeScanner", "CalendarEvents", "InstanceCreator", "AuditLogs", "Discord", "Security", "AutoCloser", "KillSwitch", "AppSettings" })
             {

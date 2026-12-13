@@ -129,7 +129,21 @@
     </Grid>
    </Border>
    <Grid Grid.Column="1" Margin="22,20,22,18" TextElement.Foreground="{DynamicResource VrcText}">
-    <Border><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"><ContentControl Content="{Binding}" Foreground="{DynamicResource VrcText}" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource ViewportSizeConverter}, ConverterParameter=600}" Width="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource ViewportSizeConverter}, ConverterParameter=800}">
+    <Border><ScrollViewer>
+        <ScrollViewer.Style>
+            <Style TargetType="ScrollViewer">
+                <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+                <Setter Property="HorizontalScrollBarVisibility" Value="Auto"/>
+                <Style.Triggers>
+                    <!-- Let Group info use the available width after zoom and scroll only inside its page. -->
+                    <DataTrigger Binding="{Binding CurrentModule}" Value="GroupInfo">
+                        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+                        <Setter Property="VerticalScrollBarVisibility" Value="Disabled"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </ScrollViewer.Style>
+        <ContentControl Content="{Binding}" Foreground="{DynamicResource VrcText}">
  <ContentControl.LayoutTransform><ScaleTransform ScaleX="{Binding AppSettingsVM.UiZoom}" ScaleY="{Binding AppSettingsVM.UiZoom}"/></ContentControl.LayoutTransform>
                         <ContentControl.Resources>
                             <DataTemplate x:Key="GroupInfo">
@@ -187,9 +201,13 @@
 
                         <ContentControl.Style>
                             <Style TargetType="ContentControl">
+                                <Setter Property="Height" Value="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource ViewportSizeConverter}, ConverterParameter=600}"/>
+                                <Setter Property="Width" Value="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource ViewportSizeConverter}, ConverterParameter=800}"/>
                                 <Setter Property="ContentTemplate" Value="{StaticResource GroupInfo}"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding CurrentModule}" Value="GroupInfo">
+                                        <Setter Property="Width" Value="Auto"/>
+                                        <Setter Property="Height" Value="Auto"/>
                                         <Setter Property="ContentTemplate" Value="{StaticResource GroupInfo}"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding CurrentModule}" Value="GroupPosts">
