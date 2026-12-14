@@ -1,5 +1,9 @@
 # Release verification
 
+## Local review of 1.2.8
+
+Private reporting checks include synthetic log and configuration filtering, optional sections, preview, confirmation, edit reset, recipient separation, corruption rejection and file overwrite protection. The public tests use temporary key pairs. The separate owner check opens a synthetic file with the matching Windows key. It is excluded from CI. [Private report guide](PRIVATE-REPORTS.md)
+
 ## Local review of 1.2.7
 
 The desktop application and all ten test projects now target .NET 11. For a security update, use the [runtime and package checks](UPDATE-RELEASE.md#check-the-bundled-net-version) and run the upgrade fixture from the previous local version as well as the published releases. The fixture uses offline packages and a disposable destination.

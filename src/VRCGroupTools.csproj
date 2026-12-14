@@ -10,9 +10,9 @@
     <AssemblyName>VRCGroupTools</AssemblyName>
     <DefineConstants>DEBUG</DefineConstants>
     <RootNamespace>VRCGroupTools</RootNamespace>
-    <Version>1.2.7</Version>
-    <AssemblyVersion>1.2.7.0</AssemblyVersion>
-    <FileVersion>1.2.7.0</FileVersion>
+    <Version>1.2.8</Version>
+    <AssemblyVersion>1.2.8.0</AssemblyVersion>
+    <FileVersion>1.2.8.0</FileVersion>
     <Company>0xE69</Company>
     <Product>VRC Group Tools</Product>
     <Authors>0xE69</Authors>
@@ -41,6 +41,7 @@
 
   <ItemGroup>
     <Resource Include="Resources\**\*" />
+    <EmbeddedResource Include="Services\ReportRecipient.spki" LogicalName="VRCGT.ReportRecipient" />
   </ItemGroup>
 
 </Project>

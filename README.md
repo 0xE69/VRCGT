@@ -16,7 +16,7 @@
 
 ## Quick start
 
-1. **Install** on 64-bit Windows 10 or 11. Run the Setup installer. For a portable copy, extract the ZIP and open `VRCGroupTools.exe`. Both include the .NET runtime. The local 1.2.7 preview bundles .NET 11.
+1. **Install** on 64-bit Windows 10 or 11. Run the Setup installer. For a portable copy, extract the ZIP and open `VRCGroupTools.exe`. Both include the .NET runtime. The local 1.2.8 preview bundles .NET 11.0.1.
 2. **Sign in** with your VRChat account. If prompted, choose an available verification method and enter the code from your email, authenticator app or recovery list.
 3. **Choose a group** under **Active group**. To add one, select **Manage groups → Add group** and paste the full group ID. Your VRChat permissions determine which actions are available.
 
@@ -99,7 +99,7 @@ dotnet run --project tests/UiTests -c Release
 
 ## Support
 
-Select **Support** in the sidebar footer or the sign-in window to open the community Discord. For a bug report, include the version, screen, steps to reproduce and expected result. Remove names, IDs and credentials from examples. Settings and logs can contain webhook URLs or account details. [Report an issue](https://github.com/0xE69/VRCGT/issues)
+Select **Support** in the sidebar footer or sign-in window to open the community Discord. In the 1.2.8 preview, use **Report a bug** to review sanitized diagnostics and save an encrypted file for Pɪxᴇʟ. Send the file privately. Keep raw logs, databases, settings and credentials out of public posts. [Private report guide](docs/PRIVATE-REPORTS.md)
 
 ---
 

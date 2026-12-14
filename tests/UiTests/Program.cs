@@ -70,12 +70,21 @@ internal static class Program
     static int Main(string[] args)
     {
         var output = Path.GetFullPath(args.FirstOrDefault() ?? "installer/Output/ui-review"); Directory.CreateDirectory(output);
+        if (args.Contains("--owner-report-test")) { BugReportTests.OwnerRoundTrip(output); return 0; }
+        if (args.Contains("--report-only"))
+        {
+            BugReportTests.Run(Directory.CreateDirectory(Path.Combine(output, Guid.NewGuid().ToString("N"))).FullName);
+            Console.WriteLine("PASS private report diagnostics and encryption");
+            return 0;
+        }
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/VRCGroupTools;component/Themes/ApplicationResources.xaml") });
         using var services = new PreviewServices(); typeof(App).GetProperty("Services")!.SetValue(null, services);
         var errors = new BindingErrors(); PresentationTraceSources.DataBindingSource.Listeners.Add(errors);
         PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
         var results = new List<object>(); var failed = 0;
+        try { BugReportTests.Run(Directory.CreateDirectory(Path.Combine(services.Root, "report")).FullName); Console.WriteLine("PASS private report diagnostics and encryption"); }
+        catch (Exception ex) { failed++; Console.WriteLine("FAIL reporting " + ex); }
         try { VerifyContracts(); Console.WriteLine("PASS retained command, event and named-control contracts"); }
         catch (Exception ex) { failed++; Console.WriteLine("FAIL " + ex.Message); }
         try { RosterTests.Run(services).GetAwaiter().GetResult(); Console.WriteLine("PASS SQLite roster edits persist across reloads"); }
@@ -308,6 +317,7 @@ internal static class Program
         WorkspaceTheme.Apply("Dark");
         var dialogs = new (string, Func<Window>)[]
         {
+            ("BugReportWindow", () => new BugReportWindow()),
             ("LoginWindow", () => new LoginWindow(false)),
             ("LoginWindow-email", () => { var window = new LoginWindow(false); var vm = (LoginViewModel)window.DataContext; vm.AvailableAuthTypes = ["emailotp", "totp", "otp"]; vm.SelectedAuthType = "emailotp"; vm.ShowTwoFactor = true; return window; }),
             ("BulkAccountLoginWindow", () => new BulkAccountLoginWindow((IVRChatApiService)services.GetService(typeof(IVRChatApiService))!)),
@@ -333,6 +343,26 @@ internal static class Program
                 frame.Measure(new Size(width, double.PositiveInfinity));
                 var height = (int)(double.IsNaN(window.Height) ? Math.Ceiling(frame.DesiredSize.Height) : window.Height);
                 Render(frame, width, height, Path.Combine(output, name + ".png"));
+                if (window is BugReportWindow)
+                {
+                    T Find<T>(string key) where T : FrameworkElement => Descendants(content).OfType<T>().Single(c => c.Name == key);
+                    void Click(string key) => Find<Button>(key).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Find<TextBox>("Description").Text = "The history page did not refresh after changing groups.";
+                    Find<CheckBox>("IncludeLogs").IsChecked = false; // Never read local user logs in the gallery.
+                    Click("ReviewButton");
+                    WaitFor(() => Find<DockPanel>("Review").Visibility == Visibility.Visible);
+                    Pump();
+                    if (Find<Button>("SaveButton").IsEnabled || !Find<TextBox>("Preview").Text.Contains("CONFIGURATION"))
+                        throw new Exception("Report preview or consent missing.");
+                    Render(frame, width, height, Path.Combine(output, "BugReportWindow-review.png"));
+                    Find<CheckBox>("Consent").IsChecked = true;
+                    Pump();
+                    if (!Find<Button>("SaveButton").IsEnabled) throw new Exception("Cannot save a reviewed report.");
+                    Click("EditButton");
+                    if (Find<CheckBox>("Consent").IsChecked == true || Find<TextBox>("Preview").Text.Length != 0)
+                        throw new Exception("Editing retained an outdated report or consent.");
+                    Console.WriteLine("PASS bug report preview, consent and edit reset");
+                }
                 results.Add(new { view = name, size = "dialog", bindingErrors = errors.Messages.Distinct().ToArray() });
                 if (errors.Messages.Count > 0) { failed++; Console.WriteLine("FAIL bindings " + name + ": " + string.Join("\n", errors.Messages)); }
                 frame.Child = null; window.Close(); Console.WriteLine("RENDER " + name);

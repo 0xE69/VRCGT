@@ -72,6 +72,9 @@ public partial class MainWindow : Window
         Application.Current.Shutdown();
     }
 
+    private void ReportBug_Click(object sender, System.Windows.RoutedEventArgs e) =>
+        BugReportWindow.ShowFor(System.Windows.Window.GetWindow(this));
+
     private void Hyperlink_RequestNavigate(object sender, RequestNavigateEventArgs e)
     {
         Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });

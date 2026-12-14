@@ -2,6 +2,12 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
+## [1.2.8] - 2026-12-14 (local preview)
+
+- Added [private bug reports](docs/PRIVATE-REPORTS.md) from the sidebar, sign-in window and Settings. Review a description and optional sanitized diagnostics before saving a file for private delivery.
+- Added an owner-only local report reader. The public application contains only the recipient public key. No automatic uploads or public issue submissions.
+- Retained the .NET 11.0.1 security update.
+
 ## [1.2.7] - 2026-12-14 (local preview)
 
 - Updated the self-contained Windows build and all ten test projects to .NET 11. The preview bundles .NET 11.0.1, including the December security update.

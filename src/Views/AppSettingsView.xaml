@@ -265,7 +265,10 @@
                 </Border>
                 <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12" >
                     <StackPanel>
-                        <TextBlock Text="About VRCGT" Style="{StaticResource VrcSectionTitle}" Margin="0,2,0,10"/>
+                        <DockPanel Margin="0,2,0,10">
+                            <Button DockPanel.Dock="Right" Content="Report a bug" Click="ReportBug_Click" Style="{StaticResource VrcSecondaryButton}"/>
+                            <TextBlock Text="About VRCGT" Style="{StaticResource VrcSectionTitle}" VerticalAlignment="Center"/>
+                        </DockPanel>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="120"/>

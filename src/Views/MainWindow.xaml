@@ -139,7 +139,10 @@
 </Button>
 </StackPanel></ScrollViewer>
      <StackPanel Grid.Row="2" Margin="0,12,0,0">
-      <Button Content="Sign out" Command="{Binding LogoutCommand}" Style="{StaticResource VrcQuietButton}" HorizontalContentAlignment="Left"/>
+      <DockPanel>
+       <Button DockPanel.Dock="Right" Content="Sign out" Command="{Binding LogoutCommand}" Style="{StaticResource VrcQuietButton}" HorizontalContentAlignment="Left"/>
+       <Button Content="Report a bug" Click="ReportBug_Click" Style="{StaticResource VrcQuietButton}" HorizontalContentAlignment="Left" ToolTip="Create a private, encrypted report"/>
+      </DockPanel>
       <TextBlock Margin="12,8,0,0" FontSize="12" Foreground="{DynamicResource VrcSubtle}">
        <Run Text="By "/><Hyperlink NavigateUri="https://vrchat.com/home/user/usr_a0a7676a-e6d2-4660-9a48-65074e872a29" RequestNavigate="Hyperlink_RequestNavigate" Foreground="{DynamicResource VrcMuted}">Pɪxᴇʟ</Hyperlink>
        <Run Text=" · "/><Hyperlink NavigateUri="https://github.com/0xE69/VRCGT" RequestNavigate="Hyperlink_RequestNavigate" Foreground="{DynamicResource VrcMuted}">GitHub</Hyperlink>
