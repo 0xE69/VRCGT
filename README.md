@@ -16,7 +16,7 @@
 
 ## Quick start
 
-1. **Install** on 64-bit Windows 10 or 11. Run the Setup installer. For a portable copy, extract the ZIP and open `VRCGroupTools.exe`. Both include the .NET runtime. Version 1.2.8 includes .NET 11.0.1.
+1. **Install** on 64-bit Windows 10 or 11. Run the Setup installer. For a portable copy, extract the ZIP and open `VRCGroupTools.exe`. Both include the .NET runtime. Version 1.2.9 includes .NET 11.0.1.
 2. **Sign in** with your VRChat account. If prompted, choose an available verification method and enter the code from your email, authenticator app or recovery list.
 3. **Choose a group** under **Active group**. To add one, select **Manage groups → Add group** and paste the full group ID. Your VRChat permissions determine which actions are available.
 
@@ -58,7 +58,7 @@ Open **Group info** to see **Member history** directly below the group banner. T
 | Guide | What you can do |
 | --- | --- |
 | [Dashboard and Activity centre](docs/DASHBOARD-AND-ACTIVITY.md) | Explore trends, inspect service status and manage background jobs. |
-| [World Explorer](docs/WORLD-EXPLORER.md) | Local 1.2.9 preview. Choose an illustrated theme and find worlds for your next group meetup. |
+| [World Explorer](docs/WORLD-EXPLORER.md) | Browse 24 illustrated themes in Instance creator, filter by capacity or Quest support and save favourites for each group. |
 | [Instance history and database backups](docs/INSTANCE-HISTORY-AND-STORAGE.md) | Find the opener, review local joins, prepare a new room and move the SQLite workspace. |
 | [Feature review and roadmap](docs/ROADMAP.md) | Check what is available, current limits and proposed next steps. |
 | [Group info](MANAGED-GROUP-REFRESH.md) | Refresh the profile, membership graph or saved roster separately. |

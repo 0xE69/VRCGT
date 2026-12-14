@@ -1,5 +1,9 @@
 # Release verification
 
+## Version 1.2.9
+
+The [World Explorer tests](../tests/UiTests/DiscoveryTests.cs) use simulated VRChat responses. They cover the theme gallery, filters, saved worlds, recommendations and returning to the instance draft. The local run passed 417 checks across ten suites, including 56 updater checks. The interface review produced 170 renders with no binding errors. The nine World Explorer views matched the packaged build. A live search with a signed-in VRChat account remains unverified.
+
 ## Local review of 1.2.8
 
 The release runner unpacks the ZIP into a temporary directory and uses a test-only startup hook to load application resources and draw text. This checks DirectWrite initialization in the shipped WPF package. The test exits before sign-in, update checks or database access. See the [packaged startup check](../tests/InstanceInviteTests/README.md#packaged-wpf-startup-check).

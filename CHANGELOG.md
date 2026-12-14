@@ -2,7 +2,7 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
-## [1.2.9] - 2026-12-14 (local preview)
+## [1.2.9] - 2026-12-14
 
 - Open [World Explorer](docs/WORLD-EXPLORER.md) in Instance creator to browse 24 illustrated themes, popular worlds or a random theme.
 - Filter six suggestions at a time by capacity or Quest support. Save worlds locally for the selected group and use **For you** to find other worlds with similar creator tags.

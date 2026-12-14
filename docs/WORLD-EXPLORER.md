@@ -1,6 +1,6 @@
 # World Explorer
 
-Available in the local 1.2.9 preview under **Instance creator → World Explorer**. Select a managed group first.
+Available from version 1.2.9. Select a managed group, then open **Instance creator → World Explorer**.
 
 ![World Explorer theme gallery](images/world-explorer.png)
 
