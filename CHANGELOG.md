@@ -6,7 +6,7 @@ The entries describe changes by version. Check [GitHub Releases](https://github.
 
 - Added [private bug reports](docs/PRIVATE-REPORTS.md) from the sidebar, sign-in window and Settings. Review a description and optional sanitized diagnostics before saving a file for private delivery.
 - Added an owner-only local report reader. The public application contains only the recipient public key. No automatic uploads or public issue submissions.
-- Retained the .NET 11.0.1 security update.
+- Fixed a launch failure in the self-contained .NET 11.0.1 build and added a packaged WPF text rendering test.
 
 ## [1.2.7] - 2026-12-14 (local preview)
 

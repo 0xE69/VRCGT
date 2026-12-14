@@ -16,7 +16,7 @@ The suite exercises **Friends → Invite to Current Instance** using synthetic l
 - **Outcomes** distinguish accepted, failed, uncertain and unsent requests. Transport loss leaves the result uncertain.
 - **WPF integration** exercises the compiled Friends view and service registrations with test dependencies. Keep this check last because WPF allows a single application instance per process. The harness uses a plain WPF application to isolate production startup.
 
-## Optional package check
+## Packaged WPF startup check
 
 After [building the Windows package](../../docs/UPDATE-RELEASE.md#build-and-verify-locally) and the test project, the following Git Bash command loads the published app host with a test-only startup hook. Run it from the repository root.
 
@@ -24,6 +24,6 @@ After [building the Windows package](../../docs/UPDATE-RELEASE.md#build-and-veri
 DOTNET_STARTUP_HOOKS="$(cygpath -m "$PWD")/tests/InstanceInviteTests/bin/Release/net11.0-windows/win-x64/InstanceInviteTests.dll" VRCGT_ARTIFACT_SMOKE=1 ./src/bin/Publish/VRCGroupTools.exe
 ```
 
-The expected marker is `ARTIFACT_SMOKE_PASS`. The hook exits before normal application startup. This check covers runtime loading. The offline suite uses synthetic session data and simulated delivery.
+The expected marker is `ARTIFACT_SMOKE_PASS`. The hook loads the packaged application resources and verifies that WPF draws visible text offscreen. It exits before normal startup. The release runner also checks a fresh copy from the ZIP. Run just that check with `python installer/verify-history-release.py package-smoke`. The offline suite uses synthetic session data and simulated delivery.
 
 [Inviter hub](../../docs/AUTO-INVITE.md) · [Release verification](../../docs/RELEASE-VERIFICATION.md)

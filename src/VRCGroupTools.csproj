@@ -25,6 +25,8 @@
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- .NET 11.0.1 WPF fails to initialize DirectWriteForwarder from the in-memory bundle. -->
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
     <ApplicationIcon>icon.ico</ApplicationIcon>
   </PropertyGroup>
 

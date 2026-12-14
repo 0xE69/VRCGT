@@ -2,6 +2,8 @@
 
 ## Local review of 1.2.8
 
+The release runner unpacks the ZIP into a temporary directory and uses a test-only startup hook to load application resources and draw text. This checks DirectWrite initialization in the shipped WPF package. The test exits before sign-in, update checks or database access. See the [packaged startup check](../tests/InstanceInviteTests/README.md#packaged-wpf-startup-check).
+
 Private reporting checks include synthetic log and configuration filtering, optional sections, preview, confirmation, edit reset, recipient separation, corruption rejection and file overwrite protection. The public tests use temporary key pairs. The separate owner check opens a synthetic file with the matching Windows key. It is excluded from CI. [Private report guide](PRIVATE-REPORTS.md)
 
 ## Local review of 1.2.7

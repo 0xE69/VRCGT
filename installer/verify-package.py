@@ -86,7 +86,7 @@ def verify(portable_only=False, expected_runtime=None):
         stored_size = compressed_size or size
         assert name not in entries and offset >= 0 and offset + stored_size <= header_offset, name
         entries[name] = {"offset": offset, "size": size, "compressed_size": compressed_size, "kind": kind}
-    required = ["VRCGroupTools.dll", "System.Private.CoreLib.dll", "e_sqlite3.dll", "wpfgfx_cor3.dll", "PresentationFramework.dll"]
+    required = ["VRCGroupTools.dll", "System.Private.CoreLib.dll", "e_sqlite3.dll", "wpfgfx_cor3.dll", "DirectWriteForwarder.dll", "PresentationFramework.dll"]
     # Windows singlefilehost statically links CoreCLR/JIT/hostpolicy rather than listing those DLLs in the manifest.
     optional = pe + 24
     section_count = struct.unpack_from("<H", data, pe + 6)[0]

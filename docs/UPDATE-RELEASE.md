@@ -47,6 +47,8 @@ python installer/verify-history-release.py release-tests
 
 The executable in `src/bin/Publish/` supplies both the installer and portable package. The verifier compares the bundled assembly with the Release DLL, checks WPF and SQLite dependencies, inspects version metadata, and verifies the ZIP contents and hashes. Rebuild and repackage together after changing application inputs. [Verification guide](RELEASE-VERIFICATION.md)
 
+The .NET 11.0.1 Windows build uses [single-file extraction](https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file) so WPF can load DirectWriteForwarder from disk. This adds temporary disk usage and SDK warning `NETSDK1244`. Keep extraction enabled until the packaged text test passes without it. After building InstanceInviteTests in Release, run `python installer/verify-history-release.py package-smoke` to test the ZIP separately. The release tests also run this check automatically.
+
 ### Release assets
 
 A build of 1.2.5 produces three release assets in `installer/Output/`.
