@@ -1,8 +1,8 @@
 # Group tools roadmap
 
-## Local review for v1.2.6
+## Workspace features in v1.2.8
 
-[Instance history and database backups](INSTANCE-HISTORY-AND-STORAGE.md) are available in the local preview. Next priorities are a per-group retention control for observed joins, optional scheduled snapshots with a storage limit and a restore preview that compares the dates of invitation and publication records before switching files.
+[Instance history and database backups](INSTANCE-HISTORY-AND-STORAGE.md) are available alongside [private bug reports](PRIVATE-REPORTS.md). Next priorities are a per-group retention control for observed joins, optional scheduled snapshots with a storage limit and a restore preview that compares the dates of invitation and publication records before switching files.
 
 ## Published baseline for v1.2.5
 

@@ -1,6 +1,6 @@
 # Instance history and database backups
 
-**Local review build · 1.2.6**
+**Available from version 1.2.8**
 
 Close earlier copies of VRCGT before starting this build. Its first launch upgrades the local workspace. The pictures below use fictional groups and people.
 

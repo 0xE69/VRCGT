@@ -2,7 +2,9 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
-## [1.2.8] - 2026-12-14 (local preview)
+## [1.2.8] - 2026-12-14
+
+Upgrading from 1.2.5 includes the changes below from both local previews. Close other copies of VRCGT before the first launch while the [SQLite workspace](docs/INSTANCE-HISTORY-AND-STORAGE.md) is upgraded.
 
 - Added [private bug reports](docs/PRIVATE-REPORTS.md) from the sidebar, sign-in window and Settings. Review a description and optional sanitized diagnostics before saving a file for private delivery.
 - Added an owner-only local report reader. The public application contains only the recipient public key. No automatic uploads or public issue submissions.

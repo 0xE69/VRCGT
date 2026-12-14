@@ -1,6 +1,6 @@
 # Private bug reports
 
-Available in the local 1.2.8 preview. No online service or GitHub account is required.
+Available from version 1.2.8. No online service or GitHub account is required.
 
 ## Send a report to Pɪxᴇʟ
 

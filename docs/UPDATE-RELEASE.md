@@ -12,7 +12,7 @@ If startup keeps showing the old version, check the release assets, relaunch VRC
 
 ## Check the bundled .NET version
 
-In the 1.2.7 preview, **Settings → About VRCGT → .NET runtime** shows the runtime actually running the app. The portable EXE contains its own Windows Desktop and .NET Core runtime files. A system-wide runtime update does not replace those files. Rebuild and distribute the application after a [Microsoft servicing release](https://dotnet.microsoft.com/en-us/download/dotnet/11.0).
+From version 1.2.8, **Settings → About VRCGT → .NET runtime** shows the runtime actually running the app. The portable EXE contains its own Windows Desktop and .NET Core runtime files. A system-wide runtime update does not replace those files. Rebuild and distribute the application after a [Microsoft servicing release](https://dotnet.microsoft.com/en-us/download/dotnet/11.0).
 
 Use a stable .NET 11 SDK at least as recent as 11.0.101. The build workflow requests the latest 11.0 SDK, audits direct and transitive NuGet dependencies and compares both bundled frameworks with Microsoft's current 11.0 release metadata. A local review without an installer can check the ZIP and EXE with `python installer/verify-package.py --portable-only --require-runtime 11.0.1`. Substitute the current stable patch on future builds. The full release verifier still requires an installer.
 
