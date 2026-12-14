@@ -21,10 +21,12 @@ static class AuditFetchTests
         yield return ("Group validation and dashboard reads preserve HTTP failures without leaking response text", async () =>
         {
             var status = HttpStatusCode.Forbidden;
-            using var handler = new Handler(() => Response(status, "{\"error\":\"PRIVATE\"}"));
+            var id = "grp_11111111-1111-1111-1111-111111111111";
+            var group = "/groups/" + id;
+            using var handler = new Handler(() => Response(status, "{\"error\":\"PRIVATE\"}"),
+                [group, group + "/instances", group + "/requests", group, group]);
             using var http = new HttpClient(handler) { BaseAddress = new("https://offline.invalid/") };
             using var api = new VRChatApiService(http);
-            var id = "grp_11111111-1111-1111-1111-111111111111";
             foreach (Func<Task> read in new Func<Task>[] {
                 () => api.GetGroupAsync(id, requireSuccess: true),
                 () => api.GetGroupInstancesAsync(id),
@@ -148,13 +150,15 @@ static class AuditFetchTests
             Check(!statuses.Any(s => s.Contains("Old group connection")) && statuses[^1].Contains("No new logs"), "Stale request overwrote current status");
         });
     }
-    private sealed class Handler(Func<HttpResponseMessage> next) : HttpMessageHandler
+    private sealed class Handler(Func<HttpResponseMessage> next, string[]? expectedPaths = null) : HttpMessageHandler
     {
         public Func<HttpResponseMessage> Next = next;
         public int Calls;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
-            if (request.RequestUri!.Host != "offline.invalid" || !request.RequestUri.AbsolutePath.EndsWith("/auditLogs"))
+            var uri = request.RequestUri!;
+            if (uri.Host != "offline.invalid" || request.Method != HttpMethod.Get ||
+                (expectedPaths == null ? !uri.AbsolutePath.EndsWith("/auditLogs") : uri.AbsolutePath != expectedPaths.ElementAtOrDefault(Calls)))
                 throw new Exception("Unexpected endpoint");
             Calls++; return Task.FromResult(Next());
         }
