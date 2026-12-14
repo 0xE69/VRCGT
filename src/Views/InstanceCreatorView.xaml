@@ -1,5 +1,6 @@
-<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" x:Class="VRCGroupTools.Views.InstanceCreatorView">
-    <DockPanel>
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" xmlns:discovery="clr-namespace:VRCGroupTools.Views.Discovery" x:Class="VRCGroupTools.Views.InstanceCreatorView">
+    <Grid>
+    <DockPanel Visibility="{Binding Discovery.IsOpen, Converter={StaticResource InverseBoolToVisConverter}}">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
                 <Button Content="Create instance link" Command="{Binding GenerateInstanceCommand}" Style="{StaticResource VrcPrimaryButton}"/>
@@ -25,6 +26,41 @@
                         <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12" >
                             <StackPanel>
                                 <TextBlock Text="Choose a world" Style="{StaticResource VrcSectionTitle}" Margin="0,2,0,10"/>
+                                <Button Command="{Binding DiscoverWorldsCommand}" Cursor="Hand" Height="84" Margin="0,0,0,10"
+                                        FocusVisualStyle="{StaticResource VrcFocus}" AutomationProperties.Name="Open World Explorer">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="#161332" CornerRadius="11">
+                                                <Grid>
+                                                    <Border CornerRadius="11">
+                                                        <Border.Background>
+                                                            <ImageBrush ImageSource="/VRCGroupTools;component/Resources/Discovery/Portal.png" Stretch="UniformToFill"/>
+                                                        </Border.Background>
+                                                    </Border>
+                                                    <Border x:Name="Rim" CornerRadius="11" BorderBrush="#946EE0" BorderThickness="1">
+                                                        <Border.Background>
+                                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                                                <GradientStop Color="#FF201340" Offset="0.06"/>
+                                                                <GradientStop Color="#E6201340" Offset="0.32"/>
+                                                                <GradientStop Color="#00161228" Offset="0.7"/>
+                                                            </LinearGradientBrush>
+                                                        </Border.Background>
+                                                    </Border>
+                                                    <StackPanel VerticalAlignment="Center" Margin="16,0">
+                                                        <TextBlock FontSize="19" FontWeight="ExtraBold" Foreground="White">World <Run Foreground="#E8BAFF">Explorer</Run></TextBlock>
+                                                        <TextBlock Text="Explore 24 themes  &#x2192;" Foreground="#F0E4FF" FontWeight="SemiBold" FontSize="12" Margin="0,3,0,0"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Rim" Property="BorderBrush" Value="#E8BAFF"/>
+                                                    <Setter TargetName="Rim" Property="BorderThickness" Value="2"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
                                 <TextBlock Text="World ID" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" />
                                 <DockPanel>
                                     <Button Content="Load world" Command="{Binding FetchWorldCommand}" Style="{StaticResource VrcSecondaryButton}" DockPanel.Dock="Right" Margin="8,0,0,0" MinWidth="104"/>
@@ -101,13 +137,13 @@
                             <StackPanel>
                                 <TextBlock Text="Instance summary" Style="{StaticResource VrcSectionTitle}" Margin="0,2,0,10"/>
                                 <TextBlock Text="Selected world" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding WorldName}" Visibility="{Binding WorldName, Converter={StaticResource EmptyStringToVisibilityConverter}}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding WorldName}" Foreground="{DynamicResource VrcText}" Visibility="{Binding WorldName, Converter={StaticResource EmptyStringToVisibilityConverter}}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                 <TextBlock Text="{Binding WorldId}" Visibility="{Binding WorldId, Converter={StaticResource EmptyStringToVisibilityConverter}}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" FontSize="12"/>
                                 <TextBlock Text="Choose a world to continue." Foreground="{DynamicResource VrcMuted}" Visibility="{Binding WorldId.Length, Converter={StaticResource ZeroToVisibilityConverter}, FallbackValue=Visible}"/>
                                 <TextBlock Text="Access" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,8,0,4"/>
-                                <TextBlock Text="{Binding GroupAccess}" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding GroupAccess}" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold"/>
                                 <TextBlock Text="Region" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap" Margin="0,8,0,4"/>
-                                <TextBlock Text="{Binding Region}" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding Region}" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12" >
@@ -162,4 +198,6 @@
             </StackPanel>
         </ScrollViewer>
     </DockPanel>
+    <discovery:WorldExplorer DataContext="{Binding Discovery}" Visibility="{Binding IsOpen, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+    </Grid>
 </UserControl>

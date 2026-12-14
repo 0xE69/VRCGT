@@ -80,6 +80,13 @@ internal static class Program
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/VRCGroupTools;component/Themes/ApplicationResources.xaml") });
         using var services = new PreviewServices(); typeof(App).GetProperty("Services")!.SetValue(null, services);
+        if (args.Contains("--discovery-only"))
+        {
+            var model = (MainViewModel)services.GetService(typeof(MainViewModel))!;
+            model.Initialize();
+            DiscoveryTests.Run(model.InstanceCreatorVM!, services, output);
+            return 0;
+        }
         var errors = new BindingErrors(); PresentationTraceSources.DataBindingSource.Listeners.Add(errors);
         PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
         var results = new List<object>(); var failed = 0;
@@ -100,6 +107,8 @@ internal static class Program
         try { WorkspaceTests.History(main, services.Root); Console.WriteLine("PASS instance history, log isolation, reopen draft, room reuse and status"); }
         catch (Exception ex) { failed++; Console.WriteLine("FAIL history " + ex); }
         if (args.Contains("--workspace-only")) return failed;
+        try { DiscoveryTests.Run(main.InstanceCreatorVM!, services, output); }
+        catch (Exception ex) { failed++; Console.WriteLine("FAIL discovery " + ex); }
         Console.WriteLine("PASS dashboard history, unavailable responses, group switch and read-only checks");
         if (args.Length == 2)
         {

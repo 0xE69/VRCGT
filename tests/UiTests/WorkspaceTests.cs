@@ -69,6 +69,9 @@ internal static class WorkspaceTests
         WorkspaceDatabase.Verify(store.DatabasePath);
         var settings = new SettingsService(store);
         Check(settings.Settings.Theme == "Light" && !settings.Settings.SecurityAutoRemoveRoles, "Settings or safety migration lost");
+        settings.AddOrUpdateGroup(new() { GroupId = "world-test", SavedWorlds = [DiscoveryTests.Example(3)] });
+        var saved = new SettingsService(store).GetGroupConfig("world-test")?.SavedWorlds.Single();
+        Check(saved?.Name == DiscoveryTests.Example(3).Name && saved.Tags.Contains("chill"), "Local world bookmarks did not survive SQLite reload");
         settings.Settings.Theme = "Dark";
         Check(settings.TrySave(), "Settings save failed");
         Check(File.ReadAllText(legacy).Contains("Light"), "Changed old settings");

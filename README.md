@@ -58,6 +58,7 @@ Open **Group info** to see **Member history** directly below the group banner. T
 | Guide | What you can do |
 | --- | --- |
 | [Dashboard and Activity centre](docs/DASHBOARD-AND-ACTIVITY.md) | Explore trends, inspect service status and manage background jobs. |
+| [World Explorer](docs/WORLD-EXPLORER.md) | Local 1.2.9 preview. Choose an illustrated theme and find worlds for your next group meetup. |
 | [Instance history and database backups](docs/INSTANCE-HISTORY-AND-STORAGE.md) | Find the opener, review local joins, prepare a new room and move the SQLite workspace. |
 | [Feature review and roadmap](docs/ROADMAP.md) | Check what is available, current limits and proposed next steps. |
 | [Group info](MANAGED-GROUP-REFRESH.md) | Refresh the profile, membership graph or saved roster separately. |

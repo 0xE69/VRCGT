@@ -42,11 +42,15 @@ public partial class InstanceCreatorViewModel : ObservableObject
     public ObservableCollection<InstancePlan> Plans { get; } = new();
     public ObservableCollection<WorldInfo> SearchResults { get; } = new();
 
+    public WorldDiscoveryViewModel Discovery { get; }
+
     public InstanceCreatorViewModel()
     {
         _mainViewModel = App.Services.GetRequiredService<MainViewModel>();
         _apiService = App.Services.GetRequiredService<IVRChatApiService>();
         _settingsService = App.Services.GetRequiredService<ISettingsService>();
+
+        Discovery = new(_apiService, _settingsService, () => _mainViewModel.GroupId, UseWorld);
 
         // Apply defaults from settings
         Region = _settingsService.Settings.DefaultRegion ?? Region;
@@ -55,8 +59,18 @@ public partial class InstanceCreatorViewModel : ObservableObject
 
     private int _request;
 
+    [RelayCommand]
+    private void DiscoverWorlds()
+    {
+        // A pending manual lookup must not replace a later discovery selection.
+        _request++;
+        IsBusy = false;
+        Discovery.Open();
+    }
+
     public void ResetGroup()
     {
+        Discovery.Reset();
         _request++;
         IsBusy = false;
         Plans.Clear();
@@ -71,6 +85,7 @@ public partial class InstanceCreatorViewModel : ObservableObject
 
     public void PrepareReopen(HistoryRoom room)
     {
+        Discovery.Close();
         _request++;
         IsBusy = false;
         SearchResults.Clear();

@@ -14,6 +14,8 @@ public sealed class PreviewServices : IServiceProvider, IDisposable
     public List<GroupConfiguration> Groups = new() { new GroupConfiguration { GroupId = "grp_11111111-1111-1111-1111-111111111111", GroupName = "Aurora Collective" } };
     public PreviewServices() { Directory.CreateDirectory(Root); }
     public bool DenyRequests;
+    public bool FailSettingsSave;
+    public Func<WorldCategory, CancellationToken, Task<IReadOnlyList<WorldSuggestion>>>? Discover;
     public int ModerationCalls;
     public bool Polling;
     public TaskCompletionSource<List<GroupJoinRequest>>? PendingRequests;
@@ -61,7 +63,9 @@ public class PreviewProxy : DispatchProxy
         if (name == "get_ManagedGroups") return Owner.Groups;
         if (name == "get_CurrentGroupId") return Owner.Groups[0].GroupId;
         if (name == "GetGroupConfig") return Owner.Groups.FirstOrDefault(g => g.GroupId == (string)args![0]!);
-        if (name == "TrySave") return true;
+        if (name == "TrySave") return !Owner.FailSettingsSave;
+        if (name == "DiscoverWorldsAsync")
+            return Owner.Discover!((WorldCategory)args![0]!, (CancellationToken)args[1]!);
         if (name == "get_IsPolling") return Owner.Polling;
         if (name == "StartPollingAsync") Owner.Polling = true;
         if (name == "StopPolling") Owner.Polling = false;

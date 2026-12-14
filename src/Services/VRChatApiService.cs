@@ -37,6 +37,7 @@ public interface IVRChatApiService
     Task<UserDetails?> LookupUserByIdAsync(string userId) => GetUserAsync(userId);
     Task<List<UserSearchResult>> SearchUsersAsync(string query);
     Task<WorldInfo?> GetWorldAsync(string worldId);
+    Task<IReadOnlyList<Models.WorldSuggestion>> DiscoverWorldsAsync(WorldCategory category, CancellationToken token);
     Task<List<WorldInfo>> SearchWorldsAsync(string query, int n = 20, int offset = 0, string sort = "relevance");
     Task<bool> SelfInviteAsync(string worldId, string instanceId, string? shortName = null, string? userId = null);
     Task<InstanceCreateResult?> CreateInstanceAsync(

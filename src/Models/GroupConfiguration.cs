@@ -33,6 +33,7 @@ public class GroupConfiguration : ObservableObject
     public Dictionary<string, string> StaffRoles { get; set; } = new();
     public Dictionary<string, string> StaffMembers { get; set; } = new();
     public Dictionary<string, string> AvatarWatchlist { get; set; } = new();
+    public List<WorldSuggestion> SavedWorlds { get; set; } = new();
     public DateTime? StaffHistoryFromUtc { get; set; }
     
     // Discord Webhook URLs per category
@@ -132,3 +133,7 @@ public class GroupConfiguration : ObservableObject
     // Display property for UI
     public string DisplayName => string.IsNullOrWhiteSpace(GroupName) ? GroupId : $"{GroupName} ({GroupId})";
 }
+
+// Only public listing details are saved with the group's local workspace.
+public sealed record WorldSuggestion(string Id, string Name, string Author, int Capacity,
+    string? Thumbnail, bool Quest, string[] Tags);
