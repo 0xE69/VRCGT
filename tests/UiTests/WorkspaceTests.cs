@@ -1,0 +1,198 @@
+using System.IO;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.Sqlite;
+using VRCGroupTools.Data;
+using VRCGroupTools.Services;
+using VRCGroupTools.ViewModels;
+
+internal static class WorkspaceTests
+{
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+
+    private static void Reject(Action action, string message)
+    {
+        try { action(); }
+        catch (Exception e) when (e is IOException or InvalidDataException or SqliteException or JsonException) { return; }
+        throw new Exception(message);
+    }
+
+    private static string Connect(string path) => new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();
+
+    private static object? Query(string path, string sql)
+    {
+        using var connection = new SqliteConnection(Connect(path));
+        connection.Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = sql;
+        return cmd.ExecuteScalar();
+    }
+
+    private static void Create(WorkspaceDatabase store)
+    {
+        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(Connect(store.DatabasePath)).Options);
+        db.Database.EnsureCreated();
+    }
+
+    public static async Task Storage(PreviewServices fixtures)
+    {
+        var root = Directory.CreateDirectory(Path.Combine(fixtures.Root, "storage")).FullName;
+        var store = new WorkspaceDatabase(root);
+        store.Prepare();
+        Create(store);
+        var legacy = Path.Combine(root, "settings.json");
+        File.WriteAllText(legacy, """{"GlobalSettings":{"Theme":"Light","SecurityAutoRemoveRoles":true},"ManagedGroups":[]}""");
+        File.WriteAllText(Path.Combine(root, "events.json"), """[{"name":"Opening night"}]""");
+        File.WriteAllText(Path.Combine(root, "events.json.pending-posts.json"), """[{"key":"draft"}]""");
+        var templates = Path.Combine(root, "event_templates.json");
+        File.WriteAllText(templates, "[");
+        Query(Path.Combine(root, "instance-announcements.db"), """
+            CREATE TABLE Configuration (GroupId TEXT, Enabled INTEGER, Secret BLOB, Fingerprint TEXT, RetryUtc TEXT);
+            INSERT INTO Configuration VALUES ('group',1,X'1234','dest',NULL);
+            CREATE TABLE Delivery (GroupId TEXT,WorldId TEXT,InstanceId TEXT,Destination TEXT,State TEXT,MessageId TEXT);
+            INSERT INTO Delivery VALUES ('group','world','1','dest','Unknown',NULL);
+            """);
+        var effects = Path.Combine(root, "publication-effects.db");
+        Query(effects, "CREATE TABLE PublicationEffects (EffectKey TEXT, Digest TEXT, State TEXT);");
+        store.Prepare();
+        Check(Directory.GetFiles(store.Backups, "*.db").Length == 1, "No pre-migration snapshot");
+        Reject(store.Migrate, "Corrupt JSON imported");
+        File.WriteAllText(templates, "[]");
+        Reject(store.Migrate, "Incomplete publication schema imported");
+        Check((long)Query(store.DatabasePath, "SELECT count(*) FROM sqlite_master WHERE name IN ('WorkspaceDocuments','Delivery')")! == 0,
+            "Failed migration left partial tables");
+        Query(effects, "ALTER TABLE PublicationEffects ADD COLUMN TargetId TEXT; INSERT INTO PublicationEffects VALUES ('key','digest','InFlight',NULL)");
+        store.Migrate();
+        WorkspaceDatabase.Verify(store.DatabasePath);
+        var settings = new SettingsService(store);
+        Check(settings.Settings.Theme == "Light" && !settings.Settings.SecurityAutoRemoveRoles, "Settings or safety migration lost");
+        settings.Settings.Theme = "Dark";
+        Check(settings.TrySave(), "Settings save failed");
+        Check(File.ReadAllText(legacy).Contains("Light"), "Changed old settings");
+        using var calendar = new CalendarEventService((IVRChatApiService)fixtures.GetService(typeof(IVRChatApiService))!,
+            (IDiscordWebhookService)fixtures.GetService(typeof(IDiscordWebhookService))!, root, () => DateTime.UtcNow, store);
+        Check((await calendar.GetEventsAsync()).Single().Name == "Opening night" && (await calendar.GetPendingPostsAsync()).Single().Key == "draft",
+            "Schedule missing");
+        await calendar.AddOrUpdateEventAsync(new CalendarEvent { Name = "Next meeting" });
+        Check(store.Read("events.json")!.Contains("Next meeting") && !File.ReadAllText(Path.Combine(root, "events.json")).Contains("Next meeting"),
+            "Calendar still wrote side files");
+        store.Prepare();
+        store.Migrate();
+        Check(new SettingsService(store).Settings.Theme == "Dark", "Old settings re-imported");
+        using var writer = new SqliteConnection(Connect(store.DatabasePath));
+        writer.Open();
+        using var command = writer.CreateCommand();
+        command.CommandText = "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE TestWal (Id INTEGER); INSERT INTO TestWal VALUES(27);";
+        command.ExecuteNonQuery();
+        var backup = store.Backup();
+        var export = store.Export(Path.Combine(root, "copy; with spaces.db"));
+        foreach (var copy in new[] { backup, export })
+        {
+            WorkspaceDatabase.Verify(copy);
+            Check((long)Query(copy, "SELECT Id FROM TestWal")! == 27 && Query(copy, "SELECT hex(Secret) FROM Configuration") as string == "1234"
+                && Query(copy, "SELECT State FROM Delivery") as string == "Unknown"
+                && Query(copy, "SELECT State FROM PublicationEffects") as string == "InFlight", "Snapshot data mismatch");
+        }
+        Reject(() => store.Export(backup), "Allowed overwrite");
+        var broken = store.Export(Path.Combine(root, "broken.db"));
+        Query(broken, "UPDATE WorkspaceDocuments SET Payload='{' WHERE Key='settings.json'");
+        Reject(() => store.SelectForRestart(broken), "Allowed corrupt settings");
+        Check(store.NextPath == store.DatabasePath, "A failed integrity check switched databases");
+        Reject(() => store.SelectForRestart(effects), "Accepted unrelated database");
+        store.SelectForRestart(export);
+        Check(store.DatabasePath != export && store.NextPath == export, "Switched an active database");
+        var next = new WorkspaceDatabase(root);
+        next.Prepare();
+        next.Migrate();
+        Check(next.DatabasePath == export && new SettingsService(next).Settings.Theme == "Dark", "Restart did not load selected database");
+        File.Move(export, export + ".moved");
+        Reject(next.Prepare, "Re-created unavailable database");
+        Check(!File.Exists(export), "Unavailable file silently replaced");
+
+        var clean = new WorkspaceDatabase(Path.Combine(root, "clean"));
+        clean.Prepare();
+        Create(clean);
+        clean.Migrate();
+        WorkspaceDatabase.Verify(clean.DatabasePath);
+        Check(new SettingsService(clean).TrySave(), "Clean startup failed");
+    }
+
+    public static void History(MainViewModel main, string root)
+    {
+        var group = main.GroupId;
+        var other = "grp_99999999-9999-9999-9999-999999999999";
+        var world = "wrld_33333333-3333-3333-3333-333333333333";
+        var user = "usr_22222222-2222-2222-2222-222222222222";
+        var location = $"{world}:125~group({group})~groupAccessType(plus)~region(eu)~ageGate~nonce(secret)";
+        var folder = Directory.CreateDirectory(Path.Combine(root, "rooms")).FullName;
+        var file = Path.Combine(folder, "output_log_fixture.txt");
+        var start = DateTime.Today.AddDays(-1).AddHours(12);
+        string Line(int i, string body) => start.AddSeconds(i).ToString("yyyy.MM.dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
+            + " Log - [Behaviour] " + body + "\n";
+        File.WriteAllText(file, Line(0, "Entering Room: Test world") + Line(1, "Joining " + location) +
+            Line(2, "Joining or Creating Room: ignored") + Line(3, "OnPlayerJoined Before") +
+            Line(4, "Successfully joined room") + Line(5, $"OnPlayerJoined Pat ({user})") +
+            Line(6, "OnPlayerJoined Name only") + Line(7, $"OnPlayerJoined Pat ({user})") +
+            Line(8, "OnLeftRoom") + Line(9, "OnPlayerJoined Outside") +
+            Line(10, "Joining " + location.Replace(group, other)) + Line(11, "OnJoinedRoom") +
+            Line(12, "OnPlayerJoined Someone else") + Line(20, "Joining " + location) +
+            Line(21, "OnJoinedRoom") + Line(22, "OnPlayerJoined Short").TrimEnd());
+        var reader = new InstanceLogReader();
+        var archive = new InstanceArchive();
+        archive.Merge(reader.Scan(folder, group));
+        Check(archive.Rooms.Count == 2 && archive.Rooms.Sum(r => r.Joins.Count) == 3, "Incomplete or unrelated joins imported");
+        File.AppendAllText(file, " name\n");
+        archive.Merge(reader.Scan(folder, group));
+        archive.Merge(reader.Scan(folder, group));
+        var json = JsonSerializer.Serialize(archive);
+        Check(!json.Contains("secret") && !json.Contains(other), "Saved raw location");
+        archive = JsonSerializer.Deserialize<InstanceArchive>(json)!;
+        AuditLogEntry Event(int i, string action, string actor) => new()
+            { TargetId = location, EventType = "group.instance." + action, ActorName = actor, ActorId = user, CreatedAt = start.AddSeconds(i).ToUniversalTime() };
+        var page = JsonSerializer.SerializeToElement(new { results = new[]
+        {
+            new { groupId = group, eventType = "group.instance.create", targetId = location, actorDisplayName = "Host",
+                actorId = user, created_at = start.ToUniversalTime().ToString("O") },
+            new { groupId = other, eventType = "group.instance.create", targetId = location, actorDisplayName = "Wrong group",
+                actorId = user, created_at = start.ToUniversalTime().ToString("O") }
+        } });
+        var open = InstanceHistory.AuditPage(page, group).Single();
+        Check(open.ActorName == "Host", "API audit opener incorrect");
+        var close = Event(15, "close", "Moderator");
+        List<AuditLogEntry> events = [close, open, open, Event(19, "create", "Second host")];
+        var now = start.AddMinutes(1).ToUniversalTime();
+        var active = new GroupInstanceDetails { WorldId = world, InstanceId = location.Split(':')[1], WorldName = "Test world" };
+        var rows = InstanceHistory.Build(group, events, archive, [active], now);
+        var closed = rows.Single(r => r.State == "Closed");
+        Check(rows.Count == 2 && rows[0].Live && rows[0].Joins.Single().Name == "Short name", "Reused room mixed visits");
+        Check(closed.Opener == "Host" && closed.ClosedUtc == close.CreatedAt && closed.Joins.Count == 3 &&
+            closed.Joins.Count(j => j.UserId == user) == 2, "Audit actor or repeated visits incorrect");
+        Check(InstanceHistory.Build(group, [], archive, [], now)[0].State == "Unknown", "Stale open or fabricated closure");
+        Check(InstanceHistory.Build(other, events, new(), [active], now).Count == 0, "Cross-group room");
+        Reject(() => InstanceHistory.Build(other, events, archive, [], now), "Reused another group's archive");
+        Check(rows[0].Players == 0 && closed.Players == null, "Occupancy was missing or applied to an older room");
+        var vm = main.InstanceHistoryVM!;
+        closed.World = new WorldInfo { Id = world, Name = "Test world", ThumbnailImageUrl = "https://invalid.example/thumbnail" };
+        Check(closed.Thumbnail == null, "Untrusted thumbnail");
+        vm.Busy = true;
+        vm.SetRows(rows);
+        vm.Query = "Pat";
+        Check(vm.Rows.Count == 1 && vm.Selected == closed, "Player filter incorrect");
+        vm.Filter = "Open";
+        Check(vm.Selected == null && !vm.CanReopen, "Stale selection");
+        vm.Filter = "Closed";
+        main.InstanceCreatorVM!.ShortName = "999";
+        vm.QuickReopenCommand.Execute(null);
+        var draft = main.InstanceCreatorVM;
+        Check(main.CurrentModule == "InstanceCreator" && draft.WorldId == world && draft.Region == "Europe"
+            && draft.GroupAccess == "Plus" && draft.AgeGateEnabled && draft.ShortName == "" && !draft.SchedulingEnabled && draft.Plans.Count == 0,
+            "Quick reopen did not prepare a fresh draft");
+        vm.ChangeGroup(null);
+        Check(vm.Rows.Count == 0 && vm.Selected == null, "Group change retained visits");
+        vm.ChangeGroup(group);
+        main.SelectModuleCommand.Execute("Dashboard");
+    }
+}

@@ -1,4 +1,3 @@
-using System.IO;
 using Microsoft.EntityFrameworkCore;
 using VRCGroupTools.Data.Models;
 
@@ -12,11 +11,7 @@ public class AppDbContext : DbContext
 
     public AppDbContext()
     {
-        // Store in AppData like VRCX does
-        var appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var appFolder = Path.Combine(appDataPath, "VRCGroupTools");
-        Directory.CreateDirectory(appFolder);
-        _dbPath = Path.Combine(appFolder, "vrcgrouptools.db");
+        _dbPath = WorkspaceDatabase.Current.DatabasePath;
     }
 
     public DbSet<AuditLogEntity> AuditLogs { get; set; } = null!;
@@ -34,7 +29,7 @@ public class AppDbContext : DbContext
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         if (!optionsBuilder.IsConfigured)
-            optionsBuilder.UseSqlite($"Data Source={_dbPath}");
+            optionsBuilder.UseSqlite(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = _dbPath }.ToString());
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

@@ -12,7 +12,7 @@ public sealed record GroupLogScan(List<StaffVisit> Visits, List<AvatarReference>
 
 public sealed class GroupActivityReader
 {
-    private static readonly Regex Envelope = new("^" + VrchatLogFormat.OptionalHeader + @"(?<body>.*)$", RegexOptions.Compiled);
+    internal static readonly Regex Envelope = new("^" + VrchatLogFormat.OptionalHeader + @"(?<body>.*)$", RegexOptions.Compiled);
     private static readonly Regex Player = new(@"^OnPlayer(?<action>Joined|Left)\s+.+\s+\((?<id>" +
         VrchatLogFormat.UserId + @")\)\s*$", RegexOptions.Compiled);
     private static readonly Regex Avatar = new(@"^(?:Saving|Loading) Avatar Data:\s*(?<id>avtr_[a-fA-F0-9-]{36})\s*$", RegexOptions.Compiled);
@@ -148,11 +148,11 @@ public sealed class GroupActivityReader
         return result;
     }
 
-    private static bool Marker(string message, string value) => message == value ||
+    internal static bool Marker(string message, string value) => message == value ||
         message.StartsWith(value + " ", StringComparison.Ordinal) || message.StartsWith(value + ":", StringComparison.Ordinal);
 
     // Bound individual records, ignore a partially written last line and stop at the snapshot size.
-    private static IEnumerable<string> CompleteRecords(Stream input, long remaining, CancellationToken token)
+    internal static IEnumerable<string> CompleteRecords(Stream input, long remaining, CancellationToken token)
     {
         var chunk = new byte[65536];
         var line = new byte[16384];

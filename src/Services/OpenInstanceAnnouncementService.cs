@@ -38,7 +38,7 @@ public sealed class OpenInstanceAnnouncementService : IDisposable
     public IReadOnlyList<AnnouncementPreview> Ready { get; private set; } = Array.Empty<AnnouncementPreview>();
 
     public OpenInstanceAnnouncementService(IVRChatApiService api, ISettingsService settings)
-        : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VRCGroupTools", "instance-announcements.db"),
+        : this(VRCGroupTools.Data.WorkspaceDatabase.Current.DatabasePath,
             () => new(api.CurrentUserId, settings.CurrentGroupId, api.IsLoggedIn, api is IApprovalPublicationTransport publishing ? publishing.Context(settings.CurrentGroupId ?? "").Session : 0),
             (g, c) => api is VRChatApiService concrete ? concrete.DiscoverAnnouncementInstancesAsync(g, c) : Task.FromResult(new AnnouncementSnapshot(false, Array.Empty<AnnounceableInstance>())),
             new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(25), MaxResponseContentBufferSize = 1024 * 1024 }, () => DateTime.UtcNow) { }

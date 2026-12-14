@@ -1,5 +1,11 @@
 # Release verification
 
+## Local review of 1.2.6
+
+The [workspace tests](../tests/UiTests/WorkspaceTests.cs) exercise first start, migration rollback, repeat startup, saved drafts, preserved delivery records, a live SQLite write-ahead log, backup and export, invalid restores, restart selection and a missing drive. History fixtures cover group isolation, incomplete lines, room reuse, repeat visits, opener attribution, filters and the handoff to a new draft. The UI gallery contains 159 renders across 21 workspace routes and related dialogs.
+
+Run `dotnet run --project tests/UiTests -c Release -- installer/Output/ui-review` for offline tests and the gallery. Append `--workspace-only` to skip the render pass during iteration. The local package is separate from public releases.
+
 ## Version 1.2.5
 
 The Windows workflow verifies the installer, portable package and ten offline test suites. Pull requests run the checks before publication. The [build results](https://github.com/0xE69/VRCGT/actions/workflows/build.yml) record each run. The [release feed](https://github.com/0xE69/VRCGT/releases) lists downloadable versions.

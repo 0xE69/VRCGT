@@ -1,0 +1,135 @@
+<UserControl x:Class="VRCGroupTools.Views.InstanceHistoryView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+    Foreground="{DynamicResource VrcText}">
+    <UserControl.Resources>
+        <Style x:Key="Table" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="EnableColumnVirtualization" Value="False"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="ColumnHeaderHeight" Value="32"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+        </Style>
+        <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource VrcText}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Cell" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </Style>
+        <Style x:Key="Meta" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+            <Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+        <Style x:Key="Opener" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+            <Setter Property="ToolTip" Value="{Binding OpenerDetails}"/>
+        </Style>
+        <Style x:Key="StateText" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding State}" Value="Open">
+                    <Setter Property="Foreground" Value="{DynamicResource VrcSuccess}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="Unknown">
+                    <Setter Property="Foreground" Value="{DynamicResource VrcWarning}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="3*"/><RowDefinition Height="Auto"/><RowDefinition Height="2*"/>
+        </Grid.RowDefinitions>
+        <DockPanel Margin="0,0,0,14">
+            <Button DockPanel.Dock="Right" Content="Refresh" Style="{StaticResource VrcSecondaryButton}"
+                Command="{Binding RefreshCommand}" IsEnabled="{Binding Busy, Converter={StaticResource InverseBooleanConverter}}"
+                ToolTip="Rescan local files, open instances and the latest 100 opening and closing events from VRChat"/>
+            <Border Style="{StaticResource VrcHeaderIcon}"><md:PackIcon Kind="History" Style="{StaticResource VrcHeaderGlyph}"/></Border>
+            <StackPanel>
+                <TextBlock Style="{StaticResource VrcPageTitle}" Text="Instance history"/>
+                <TextBlock Style="{StaticResource VrcFieldLabel}" Text="{Binding Status}" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+        </DockPanel>
+        <DockPanel Grid.Row="1" Margin="0,0,0,10">
+            <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" Style="{StaticResource Meta}" Margin="16,0,4,0"/>
+            <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding States}" SelectedItem="{Binding Filter}" Width="142"
+                AutomationProperties.Name="Instance state" Margin="12,0,0,0"/>
+            <TextBox Text="{Binding Query, UpdateSourceTrigger=PropertyChanged, Delay=160}" md:HintAssist.Hint="Search world, room, opener or player"
+                AutomationProperties.Name="Search instance history"/>
+        </DockPanel>
+        <Border Grid.Row="2" Style="{StaticResource VrcCompactCard}" Padding="1" ClipToBounds="True">
+            <Grid>
+                <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" Style="{StaticResource Table}" RowHeight="58"
+                    AutomationProperties.Name="Group instance history">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="World &amp; instance" Width="2.2*" MinWidth="194" SortMemberPath="WorldName">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <DockPanel VerticalAlignment="Center">
+                                        <Border Width="52" Height="36" Margin="0,0,10,0" Background="{DynamicResource VrcSurfaceRaised}" CornerRadius="5">
+                                            <Grid ClipToBounds="True">
+                                                <md:PackIcon Kind="Earth" Width="20" Height="20" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource VrcMuted}"/>
+                                                <Image Stretch="UniformToFill" Source="{Binding Thumbnail, TargetNullValue={x:Null}}"/>
+                                            </Grid>
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding WorldName}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Summary}" Style="{StaticResource Meta}" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="State" Binding="{Binding State}" ElementStyle="{StaticResource StateText}" Width="86"/>
+                        <DataGridTextColumn Header="Opened by" Binding="{Binding Opener}" ElementStyle="{StaticResource Opener}" Width="*" MinWidth="105"/>
+                        <DataGridTextColumn Header="Opened on" Binding="{Binding Opened}" SortMemberPath="OpenedUtc" ElementStyle="{StaticResource Cell}" Width="144"/>
+                        <DataGridTextColumn Header="Closed on" Binding="{Binding Closed}" SortMemberPath="ClosedUtc" ElementStyle="{StaticResource Cell}" Width="144"/>
+                        <DataGridTextColumn Header="Joins" Binding="{Binding Joins.Count}" ElementStyle="{StaticResource Cell}" Width="66"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Text="No matching instances. Refresh or change your filters." HorizontalAlignment="Center" VerticalAlignment="Center"
+                    IsHitTestVisible="False" Foreground="{DynamicResource VrcMuted}">
+                    <TextBlock.Style><Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers><DataTrigger Binding="{Binding Rows.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                    </Style></TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </Border>
+        <DockPanel Grid.Row="3" Margin="0,13,0,10">
+            <Button DockPanel.Dock="Right" Style="{StaticResource VrcPrimaryButton}" Command="{Binding QuickReopenCommand}" Content="Quick reopen"
+                IsEnabled="{Binding CanReopen}" Margin="12,0,0,0" ToolTip="Review a new instance in Instance creator. No one is moved or invited."/>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{Binding Selected.WorldName, FallbackValue=Select an instance}" Style="{StaticResource Cell}" FontWeight="SemiBold" FontSize="16"/>
+                <TextBlock Text="{Binding Selected.WorldDetails}" Style="{StaticResource Meta}" ToolTip="{Binding Selected.Address.WorldId}" Margin="0,3,0,0"/>
+            </StackPanel>
+        </DockPanel>
+        <Border Grid.Row="4" Style="{StaticResource VrcCompactCard}" Padding="1">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="12,9,12,8">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Selected.JoinSummary}" Style="{StaticResource Meta}" Margin="8,0,0,0"/>
+                    <TextBlock Text="Player joins" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <TextBlock Text="Only visits recorded in your local VRChat logs appear here." Style="{StaticResource Meta}"/>
+                </DockPanel>
+                <DataGrid ItemsSource="{Binding Selected.Joins}" RowHeight="32" Style="{StaticResource Table}" AutomationProperties.Name="Observed player joins">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Joined on" Binding="{Binding LocalTime}" SortMemberPath="AtUtc" Width="190" ElementStyle="{StaticResource Cell}"/>
+                        <DataGridTextColumn Header="Player" Binding="{Binding Name}" Width="*" MinWidth="120" ElementStyle="{StaticResource Cell}"/>
+                        <DataGridTextColumn Header="VRChat user ID" Binding="{Binding Identity}" Width="2*" MinWidth="250" ElementStyle="{StaticResource Meta}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

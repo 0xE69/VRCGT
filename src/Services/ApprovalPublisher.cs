@@ -49,7 +49,7 @@ public sealed class ApprovalPublisher
     public ApprovalPublisher(IApprovalPublicationTransport transport, string? database = null, Func<DateTime>? now = null)
     {
         _transport = transport;
-        _database = database ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VRCGroupTools", "publication-effects.db");
+        _database = database ?? VRCGroupTools.Data.WorkspaceDatabase.Current.DatabasePath;
         _now = now ?? (() => DateTime.UtcNow);
     }
     public static PublicationPreview Preview(PublicationDraft draft)

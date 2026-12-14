@@ -53,6 +53,46 @@ public partial class InstanceCreatorViewModel : ObservableObject
         TimeZoneId = _settingsService.Settings.TimeZoneId;
     }
 
+    private int _request;
+
+    public void ResetGroup()
+    {
+        _request++;
+        IsBusy = false;
+        Plans.Clear();
+        SearchResults.Clear();
+        SelectedWorld = null;
+        WorldName = WorldId = WorldAuthor = DisplayName = SearchWorldId = ShortName = Status = SearchText = "";
+        WorldCapacity = 0;
+        SchedulingEnabled = QueueEnabled = AgeGateEnabled = false;
+        GroupAccess = "Members";
+        Region = _settingsService.Settings.DefaultRegion ?? "US West";
+    }
+
+    public void PrepareReopen(HistoryRoom room)
+    {
+        _request++;
+        IsBusy = false;
+        SearchResults.Clear();
+        SearchText = ShortName = DisplayName = "";
+        SchedulingEnabled = false;
+        ScheduledDate = null;
+        ApplyWorld(room.World ?? new WorldInfo { Id = room.Address.WorldId, Name = room.WorldName });
+        Region = room.Address.Region.ToLowerInvariant() switch
+        {
+            "eu" or "europe" => "Europe", "jp" or "japan" => "Japan",
+            "use" or "us east" => "US East", "us" or "usw" or "us west" => "US West",
+            _ => _settingsService.Settings.DefaultRegion ?? "US West"
+        };
+        GroupAccess = room.Address.Access.ToLowerInvariant() switch
+        {
+            "public" => "Public", "plus" => "Plus", _ => "Members"
+        };
+        QueueEnabled = room.Queue;
+        AgeGateEnabled = room.Address.AgeGated;
+        Status = "New instance draft. Review access, age gate, queue and region before generating a new room.";
+    }
+
     [RelayCommand]
     private async Task FetchWorldAsync()
     {
@@ -63,7 +103,9 @@ public partial class InstanceCreatorViewModel : ObservableObject
             return;
         }
         IsBusy = true;
+        var request = ++_request;
         var world = await _apiService.GetWorldAsync(SearchWorldId.Trim());
+        if (request != _request) return;
         IsBusy = false;
         if (world == null)
         {
@@ -81,7 +123,9 @@ public partial class InstanceCreatorViewModel : ObservableObject
         Status = string.Empty;
         IsBusy = true;
         SearchResults.Clear();
+        var request = ++_request;
         var list = await _apiService.SearchWorldsAsync(SearchText ?? string.Empty, n: 20, offset: 0, sort: "relevance");
+        if (request != _request) return;
         foreach (var w in list)
         {
             SearchResults.Add(w);

@@ -23,19 +23,17 @@ public interface ISettingsService
 
 public class SettingsService : ISettingsService
 {
-    private readonly string _settingsPath;
+    private readonly Data.WorkspaceDatabase _workspace;
 
     public AppSettings Settings { get; private set; } = new();
     public List<GroupConfiguration> ManagedGroups { get; private set; } = new();
     public string? CurrentGroupId { get; set; }
 
-    public SettingsService()
-    {
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var appFolder = Path.Combine(appData, "VRCGroupTools");
-        Directory.CreateDirectory(appFolder);
-        _settingsPath = Path.Combine(appFolder, "settings.json");
+    public SettingsService() : this(Data.WorkspaceDatabase.Current) { }
 
+    public SettingsService(Data.WorkspaceDatabase workspace)
+    {
+        _workspace = workspace;
         Load();
     }
 
@@ -81,7 +79,7 @@ public class SettingsService : ISettingsService
     {
         try
         {
-            Console.WriteLine($"[SETTINGS] Saving to: {_settingsPath}");
+            Console.WriteLine($"[SETTINGS] Saving to: {_workspace.DatabasePath}");
             var data = new
             {
                 GlobalSettings = Settings,
@@ -89,7 +87,7 @@ public class SettingsService : ISettingsService
                 CurrentGroupId
             };
             var json = JsonConvert.SerializeObject(data, Formatting.Indented);
-            File.WriteAllText(_settingsPath, json);
+            _workspace.Write(("settings.json", json));
             Console.WriteLine($"[SETTINGS] Settings saved successfully. Managing {ManagedGroups.Count} groups.");
             return true;
         }
@@ -105,9 +103,8 @@ public class SettingsService : ISettingsService
     {
         try
         {
-            if (File.Exists(_settingsPath))
+            if (_workspace.Read("settings.json") is string json)
             {
-                var json = File.ReadAllText(_settingsPath);
                 var data = JsonConvert.DeserializeObject<dynamic>(json);
                 
                 if (data != null)
@@ -148,8 +145,7 @@ public class SettingsService : ISettingsService
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"Failed to load settings: {ex.Message}");
-            Settings = new AppSettings();
-            ManagedGroups = new List<GroupConfiguration>();
+            throw new InvalidDataException("Cannot load workspace settings. The stored settings were preserved.", ex);
         }
     }
 }

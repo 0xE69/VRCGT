@@ -39,7 +39,7 @@ Open **Calendar events → Publication history → Refresh publication history**
 | `NotSent` | The action stopped before dispatch, for example after cancellation or a failed permission check. |
 | `NotRequired` | The publication required no image upload. |
 
-VRCGT stores the attempt records in `%LOCALAPPDATA%\VRCGroupTools\publication-effects.db`. Keep this file with your backup. It protects against repeated submissions of the same draft. Reopening a draft cannot resolve an uncertain prior result. A confirmed post update can be followed by a new, separately approved edit.
+The 1.2.6 preview imports attempt records from `publication-effects.db` into the [SQLite workspace](INSTANCE-HISTORY-AND-STORAGE.md). Earlier releases need that separate file backed up. Attempt history protects against repeated submissions of the same draft. Reopening a draft cannot resolve an uncertain prior result. A confirmed post update can be followed by a new, separately approved edit.
 
 ## Instance announcements
 
@@ -48,6 +48,6 @@ VRCGT stores the attempt records in `%LOCALAPPDATA%\VRCGroupTools\publication-ef
 3. Choose **Start checks**. Every two minutes, VRCGT looks for verified open group-public instances. **Refresh status** displays available drafts.
 4. Choose **Review messages**. Check the server, channel, instance and text for each draft before approving. The app rechecks the destination, instance and session before delivery.
 
-**Pause** stops the checks for this session. **Disable for group** turns off the group's opt-in. Restarting, signing out or switching groups pauses checks. A closed or stale instance, changed destination or expired approval blocks delivery. A rate-limited message needs fresh approval after the cooldown. The history in `instance-announcements.db` helps prevent repeat announcements for the same instance and destination.
+**Pause** stops the checks for this session. **Disable for group** turns off the group's opt-in. Restarting, signing out or switching groups pauses checks. A closed or stale instance, changed destination or expired approval blocks delivery. A rate-limited message needs fresh approval after the cooldown. Announcement history, imported from `instance-announcements.db` in the 1.2.6 preview, helps prevent repeat announcements for the same instance and destination.
 
 [Discord audit notifications](DISCORD-AND-AUDIT.md) · [Scheduling and delivery checks](SCHEDULER-WEBHOOK-AUDIT.md) · [Publication implementation](../src/Services/ApprovalPublisher.cs) · [README](../README.md)

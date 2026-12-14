@@ -86,6 +86,11 @@ internal static class Program
         var main = (MainViewModel)services.GetService(typeof(MainViewModel))!; main.Initialize();
         if (main.CurrentModule != "Dashboard") throw new Exception("Dashboard was not selected at startup.");
         VerifyDashboard(main, services);
+        try { Task.Run(() => WorkspaceTests.Storage(services)).GetAwaiter().GetResult(); Console.WriteLine("PASS storage migration, rollback, WAL backup, export and switching"); }
+        catch (Exception ex) { failed++; Console.WriteLine("FAIL storage " + ex); }
+        try { WorkspaceTests.History(main, services.Root); Console.WriteLine("PASS instance history, log isolation, reopen draft, room reuse and status"); }
+        catch (Exception ex) { failed++; Console.WriteLine("FAIL history " + ex); }
+        if (args.Contains("--workspace-only")) return failed;
         Console.WriteLine("PASS dashboard history, unavailable responses, group switch and read-only checks");
         if (args.Length == 2)
         {
@@ -259,9 +264,14 @@ internal static class Program
                     throw new Exception("Clipped action on " + module);
             }
             main.AppSettingsVM.UiZoom = 1;
-            foreach (var module in new[] { "Dashboard", "ActivityCentre", "GroupInfo", "GroupPosts", "GroupJoinRequests", "Members", "UserSearch", "Bans", "MemberBackup", "InviterHub", "BadgeScanner", "CalendarEvents", "InstanceCreator", "StaffActivity", "AuditLogs", "Discord", "Security", "AutoCloser", "KillSwitch", "AppSettings" })
+            foreach (var module in new[] { "Dashboard", "ActivityCentre", "GroupInfo", "GroupPosts", "GroupJoinRequests", "Members", "UserSearch", "Bans", "MemberBackup", "InviterHub", "BadgeScanner", "CalendarEvents", "InstanceHistory", "InstanceCreator", "StaffActivity", "AuditLogs", "Discord", "Security", "AutoCloser", "KillSwitch", "AppSettings" })
             {
                 errors.Messages.Clear(); main.SelectModuleCommand.Execute(module); Pump();
+                if (module == "InstanceHistory")
+                {
+                    WaitFor(() => !main.InstanceHistoryVM!.Busy);
+                    FixtureData.Populate(main.InstanceHistoryVM);
+                }
                 Render(panel, 1480, 920, Path.Combine(output, "Workspace-" + module + ".png"));
                 Render(panel, 1100, 740, Path.Combine(output, "Compact-" + module + ".png"));
                 if (main.CurrentModule != module || errors.Messages.Count > 0) throw new Exception("Navigation/binding failure: " + module + " " + string.Join("\n", errors.Messages));
@@ -291,7 +301,7 @@ internal static class Program
                 throw new Exception("Expanded SQLite start control is not reachable in the compact workspace");
             Console.WriteLine("PASS expanded SQLite start remains reachable in compact workspace");
             Dispatcher.CurrentDispatcher.Invoke(() => VerifyBulkNavigation(main, panel, services, output), DispatcherPriority.Normal);
-            Console.WriteLine("PASS 20 workspace navigation routes and compact 125% zoom render");
+            Console.WriteLine("PASS 21 workspace navigation routes and compact 125% zoom render");
             shell.Close(); Console.WriteLine("RENDER MainWindow");
         }
         catch (Exception ex) { failed++; Console.WriteLine("FAIL MainWindow: " + ex); }

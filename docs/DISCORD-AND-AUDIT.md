@@ -27,7 +27,7 @@ Use **Discord → Webhook setup** to send new audit events to a Discord channel.
 
 Each managed group has its own URLs and event choices. Multiple categories can share a channel. For an enabled event, VRCGT checks the category URL first, then a legacy group URL, then a global URL if one is configured. To stop a notification, clear its event checkbox and save.
 
-Treat webhook URLs as private. Focusing the field reveals the URL. Even when the field is masked, the category settings can appear in `%LOCALAPPDATA%\VRCGroupTools\settings.json`. Keep that file and webhook URLs out of screenshots and support requests.
+Treat webhook URLs as private. Focusing the field reveals the URL. Earlier versions store category settings in `settings.json`. In the 1.2.6 preview they also appear in the SQLite database and its backups. Keep all copies out of screenshots and support requests.
 
 ## Read the audit view
 

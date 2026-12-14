@@ -104,6 +104,10 @@
  <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="CalendarEvents"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
  <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><materialDesign:PackIcon Kind="CalendarMonthOutline" Width="17" Height="17" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Calendar events" FontSize="13" VerticalAlignment="Center"/></Grid>
 </Button>
+<Button Command="{Binding SelectModuleCommand}" CommandParameter="InstanceHistory" HorizontalContentAlignment="Stretch" Height="34" Margin="0,0,0,1" Padding="11,0" ToolTip="Instance history" AutomationProperties.Name="Instance history">
+ <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="InstanceHistory"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><materialDesign:PackIcon Kind="History" Width="17" Height="17" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Instance history" FontSize="13" VerticalAlignment="Center"/></Grid>
+</Button>
 <Button Command="{Binding SelectModuleCommand}" CommandParameter="InstanceCreator" HorizontalContentAlignment="Stretch" Height="34" Margin="0,0,0,1" Padding="11,0" ToolTip="Instance creator" AutomationProperties.Name="Instance creator">
  <Button.Style><Style TargetType="Button" BasedOn="{StaticResource VrcQuietButton}"><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentModule}" Value="InstanceCreator"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource VrcAccent}"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource VrcAccent}"/></DataTrigger></Style.Triggers></Style></Button.Style>
  <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><materialDesign:PackIcon Kind="CubeOutline" Width="17" Height="17" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Instance creator" FontSize="13" VerticalAlignment="Center"/></Grid>
@@ -162,6 +166,10 @@
                         <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
                         <Setter Property="VerticalScrollBarVisibility" Value="Disabled"/>
                     </DataTrigger>
+                    <DataTrigger Binding="{Binding CurrentModule}" Value="InstanceHistory">
+                        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+                        <Setter Property="VerticalScrollBarVisibility" Value="Disabled"/>
+                    </DataTrigger>
                     <DataTrigger Binding="{Binding CurrentModule}" Value="GroupInfo">
                         <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
                         <Setter Property="VerticalScrollBarVisibility" Value="Disabled"/>
@@ -177,6 +185,9 @@
                             </DataTemplate>
                             <DataTemplate x:Key="ActivityCentre">
                                 <views:ActivityCentreView DataContext="{Binding ActivityCentreVM}"/>
+                            </DataTemplate>
+                            <DataTemplate x:Key="InstanceHistory">
+                                <views:InstanceHistoryView DataContext="{Binding InstanceHistoryVM}"/>
                             </DataTemplate>
                             <DataTemplate x:Key="GroupInfo">
                                 <views:GroupInfoView DataContext="{Binding GroupInfoVM}"/>
@@ -249,6 +260,11 @@
                                         <Setter Property="Width" Value="Auto"/>
                                         <Setter Property="Height" Value="Auto"/>
                                         <Setter Property="ContentTemplate" Value="{StaticResource ActivityCentre}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding CurrentModule}" Value="InstanceHistory">
+                                        <Setter Property="Width" Value="Auto"/>
+                                        <Setter Property="Height" Value="Auto"/>
+                                        <Setter Property="ContentTemplate" Value="{StaticResource InstanceHistory}"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding CurrentModule}" Value="GroupInfo">
                                         <Setter Property="Width" Value="Auto"/>

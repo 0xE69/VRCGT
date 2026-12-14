@@ -21,7 +21,8 @@ public sealed class PreviewServices : IServiceProvider, IDisposable
     public object? GetService(Type type)
     {
         if (_instances.TryGetValue(type, out var instance)) return instance;
-        if (type == typeof(GroupInviteLedger)) instance = new GroupInviteLedger(Path.Combine(Root, "invites.db"));
+        if (type == typeof(VRCGroupTools.Data.WorkspaceDatabase)) instance = new VRCGroupTools.Data.WorkspaceDatabase(Root);
+        else if (type == typeof(GroupInviteLedger)) instance = new GroupInviteLedger(Path.Combine(Root, "invites.db"));
         else if (type == typeof(BulkInviterViewModel)) instance = new BulkInviterViewModel((IVRChatApiService)GetService(typeof(IVRChatApiService))!,
             () => Groups[0].GroupId, (GroupInviteLedger)GetService(typeof(GroupInviteLedger))!, cache: (ICacheService)GetService(typeof(ICacheService))!);
         else if (type == typeof(OpenInstanceAnnouncementService)) instance = new OpenInstanceAnnouncementService(Path.Combine(Root, "announcements.db"),
@@ -152,6 +153,23 @@ static class FixtureData
             dashboard.History = new(new[] { 9560, 9601, 9682, 9664, 9708, 9762, 9805 }
                 .Select((v, i) => new MemberHistoryPoint(1790000000 + 86400 * i, v)).ToList());
             dashboard.Source = "Membership  ·  Public history and local readings";
+            return;
+        }
+        if (model is InstanceHistoryViewModel timeline)
+        {
+            var at = new DateTime(2026, 12, 13, 19, 20, 0, DateTimeKind.Utc);
+            timeline.Status = "Checked 20:32   ·   12 local files   ·   Local time";
+            var names = new[] { "Aurora Station", "The Glasshouse", "Afterglow Arcade", "Coastal Hideaway", "Tokyo Night", "Summit Lodge", "Velvet Sky" };
+            var rooms = names.Select((name, i) => new HistoryRoom(new RoomAddress($"wrld_11111111-1111-1111-1111-11111111111{i}:20{48 + i}:hash", i % 2 == 0 ? "eu" : "use", i % 3 == 0 ? "members" : "public", i == 2))
+            {
+                World = new WorldInfo { Name = name, AuthorName = "Northlight", Capacity = 60 },
+                OpenedUtc = at.AddHours(-i * 3), Opener = new[] { "LunaEcho", "Alex", "SkyRiver" }[i % 3],
+                Live = i == 0, ClosedUtc = i == 0 || i == 4 ? null : at.AddHours(-i * 3 + 2),
+                Joins = Enumerable.Range(0, 9 + i).Select(j => new InstanceJoin(at.AddHours(-i * 3).AddMinutes(35 - j),
+                    new[] { "SkyRiver", "Alex", "LunaEcho", "Maple", "Nova" }[j % 5], $"usr_22222222-2222-2222-2222-22222222222{j % 5}")).ToList()
+            }).ToList();
+            timeline.SetRows(rooms);
+            timeline.Selected = rooms[1];
             return;
         }
         if (model is StaffActivityViewModel activity)

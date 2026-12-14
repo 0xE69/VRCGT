@@ -2,6 +2,13 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
+## 1.2.6 local preview - 2026-12-14
+
+- Added [Instance history](docs/INSTANCE-HISTORY-AND-STORAGE.md) with audit openers, open and close times, world details, observed joins and filters by room, host, player or status.
+- **Quick reopen** prepares a fresh draft for review in Instance creator. Changing groups clears previous plans.
+- Unified workspace settings, calendar drafts, announcement history and publication records in SQLite. Added automatic pre-migration snapshots, verified backups, export, integrity checks and database selection on restart.
+- Removed sample player names and targets from audit request diagnostics.
+
 ## [1.2.5] - 2026-12-13
 
 - VRCGT now opens on the [Dashboard](docs/DASHBOARD-AND-ACTIVITY.md). Check membership, online users, occupancy, pending requests, unresolved incidents and API availability. Explore membership, online, join and departure charts over seven or 30 days.

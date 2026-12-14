@@ -68,6 +68,7 @@ public interface IVRChatApiService
     // Failed HTTP requests and invalid response envelopes throw AuditLogFetchException.
     Task<JsonElement?> GetGroupAuditLogsAsync(string groupId, int count = 100, int offset = 0);
     Task<JsonElement?> GetInstanceCreationsAsync(string groupId) => GetGroupAuditLogsAsync(groupId);
+    Task<JsonElement?> GetInstanceClosuresAsync(string groupId) => GetGroupAuditLogsAsync(groupId);
     Task<List<GroupInfo>> GetMyManageableGroupsAsync();
     Task<string?> UploadImageAsync(string filePath);
     Task<GroupCalendarEvent?> CreateGroupEventAsync(string groupId, GroupEventCreateRequest request);
@@ -118,6 +119,7 @@ public class InstanceCreateResult
 
 public class GroupInstanceDetails
 {
+    public string? FullLocation { get; set; }
     public bool HasUserCount { get; set; } = true;
     public string InstanceId { get; set; } = string.Empty;
     public string WorldId { get; set; } = string.Empty;
@@ -1506,12 +1508,15 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
     private DateTimeOffset _auditRetryAfterUtc;
 
     public Task<JsonElement?> GetGroupAuditLogsAsync(string groupId, int count = 100, int offset = 0)
-        => ReadAuditPageAsync(groupId, count, offset, false);
+        => ReadAuditPageAsync(groupId, count, offset);
 
     public Task<JsonElement?> GetInstanceCreationsAsync(string groupId)
-        => ReadAuditPageAsync(groupId, 100, 0, true);
+        => ReadAuditPageAsync(groupId, 100, 0, "group.instance.create");
 
-    private async Task<JsonElement?> ReadAuditPageAsync(string groupId, int count, int offset, bool creationsOnly)
+    public Task<JsonElement?> GetInstanceClosuresAsync(string groupId)
+        => ReadAuditPageAsync(groupId, 100, 0, "group.instance.close");
+
+    private async Task<JsonElement?> ReadAuditPageAsync(string groupId, int count, int offset, string? eventFilter = null)
     {
         try
         {
@@ -1523,7 +1528,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             
             await RateLimitAsync();
             var url = $"groups/{groupId}/auditLogs?apiKey={ApiKey}&n={count}&offset={offset}";
-            if (creationsOnly) url += "&eventTypes=group.instance.create";
+            if (eventFilter != null) url += "&eventTypes=" + eventFilter;
             Console.WriteLine($"[AUDIT-API] Request: groups/{groupId}/auditLogs?n={count}&offset={offset}");
             
             using var response = await _httpClient.GetAsync(url);
@@ -1556,25 +1561,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                 || entries.ValueKind != JsonValueKind.Array)
                 throw new AuditLogFetchException("VRChat returned an invalid audit response (expected a results array).");
             
-            // Log summary of results
-            if (json.TryGetProperty("results", out var results))
-            {
-                var resultArray = results.EnumerateArray().ToList();
-                Console.WriteLine($"[AUDIT-API] Results count: {resultArray.Count}");
-                
-                // Show first few entries as samples
-                foreach (var entry in resultArray.Take(3))
-                {
-                    var eventType = entry.TryGetProperty("eventType", out var et) ? et.GetString() : "unknown";
-                    var actorName = entry.TryGetProperty("actorDisplayName", out var an) ? an.GetString() : "unknown";
-                    var targetName = entry.TryGetProperty("targetDisplayName", out var tn) ? tn.GetString() : "";
-                    Console.WriteLine($"[AUDIT-API]   - {eventType}: {actorName} → {targetName}");
-                }
-                if (resultArray.Count > 3)
-                {
-                    Console.WriteLine($"[AUDIT-API]   ... and {resultArray.Count - 3} more entries");
-                }
-            }
+            Console.WriteLine($"[AUDIT-API] Results count: {entries.GetArrayLength()}");
             Console.WriteLine($"[AUDIT-API] ========================================");
             
             return json;
@@ -2472,6 +2459,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                     var instanceId = item["instanceId"]?.ToString() ?? location?.LastOrDefault() ?? "";
                     var instance = new GroupInstanceDetails
                     {
+                        FullLocation = location?.Length == 2 ? string.Join(":", location) : null,
                         InstanceId = instanceId,
                         WorldId = item["worldId"]?.ToString() ?? (location?.Length == 2 ? location[0] : item["world"]?["id"]?.ToString() ?? ""),
                         Region = ExtractRegion(item),

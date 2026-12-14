@@ -58,6 +58,7 @@ Open **Group info** to see **Member history** directly below the group banner. T
 | Guide | What you can do |
 | --- | --- |
 | [Dashboard and Activity centre](docs/DASHBOARD-AND-ACTIVITY.md) | Explore trends, inspect service status and manage background jobs. |
+| [Instance history and database backups](docs/INSTANCE-HISTORY-AND-STORAGE.md) | Local 1.2.6 preview. Find the opener, review local joins, prepare a new room and move the SQLite workspace. |
 | [Feature review and roadmap](docs/ROADMAP.md) | Check what is available, current limits and proposed next steps. |
 | [Group info](MANAGED-GROUP-REFRESH.md) | Refresh the profile, membership graph or saved roster separately. |
 | [Staff & safety](docs/STAFF-AND-SAFETY.md) | Select roles and people, compare observed visits with hosting time, export staff summaries and review local avatar references. |
@@ -77,7 +78,7 @@ Open **Group info** to see **Member history** directly below the group banner. T
 
 - **Dashboard** · Local SQLite keeps hourly member and online totals per group. Refreshing removes readings older than 31 days. Activity centre history is kept in memory for the current group session.
 - **Staff & safety** · Saving a team enables local attendance reports using this PC's VRChat logs and cached group audits. Avatar checks run on demand and match IDs against a local watchlist. [See a sample report and data controls](docs/STAFF-AND-SAFETY.md)
-- **Local storage** · Settings, drafts, logs and databases live under `%LOCALAPPDATA%\VRCGroupTools\`. The main database, `vrcgrouptools.db`, holds cached rosters and shared invitation history.
+- **Local storage** · The default data folder is `%LOCALAPPDATA%\VRCGroupTools\`. The 1.2.6 preview brings settings, drafts and delivery history into the main SQLite database alongside rosters and shared invitation history. Keep exported copies private.
 - **VRChat** · Account sign-in, group data and moderation actions use the VRChat API.
 - **VRC Search** · Starting in 1.2.2, VRCGT requests public statistics using the active group ID. It normally reuses the saved figures for 12 hours. **Refresh statistics** requests a new copy. [How the graph works](MANAGED-GROUP-REFRESH.md#data-sources-and-storage)
 - **Discord** · Configured integrations can send audit notifications, approved instance announcements and presence details.

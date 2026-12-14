@@ -15,6 +15,33 @@
         <TextBlock DockPanel.Dock="Top" Text="{Binding Status}" TextWrapping="Wrap" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,10" Visibility="{Binding Status, Converter={StaticResource EmptyStringToVisibilityConverter}}" AutomationProperties.LiveSetting="Polite"/>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="0,0,4,0">
+                <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12">
+                    <StackPanel IsEnabled="{Binding StorageBusy, Converter={StaticResource InverseBooleanConverter}}">
+                        <DockPanel>
+                            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                                <Button Style="{StaticResource VrcSecondaryButton}" Command="{Binding BackupDatabaseCommand}" Content="Back up now"
+                                    ToolTip="Save a verified, timestamped snapshot in the Backups folder beside this database."/>
+                                <Button Style="{StaticResource VrcSecondaryButton}" Command="{Binding ExportDatabaseCommand}" Content="Export copy…" Margin="8,0,0,0"/>
+                            </WrapPanel>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="Database &amp; backups" Style="{StaticResource VrcSectionTitle}"/>
+                                <TextBlock Text="{Binding DatabaseName}" ToolTip="{Binding DatabasePath}" Style="{StaticResource VrcFieldLabel}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock Text="Keep copies private. They include member records, local join history, settings and webhooks." TextWrapping="Wrap" Margin="0,12,0,8"/>
+                        <WrapPanel>
+                            <Button Style="{StaticResource VrcQuietButton}" Command="{Binding VerifyDatabaseCommand}" Content="Check integrity"/>
+                            <Button Style="{StaticResource VrcQuietButton}" Command="{Binding SelectDatabaseCommand}" Content="Use another database…"
+                                ToolTip="Select a trusted VRCGT export to use after restarting. Windows-protected data may require signing in again."/>
+                            <Button Style="{StaticResource VrcQuietButton}" Content="Cancel switch" Command="{Binding CancelDatabaseSwitchCommand}"
+                                Visibility="{Binding RestartNotice, Converter={StaticResource EmptyStringToVisibilityConverter}}"/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding StorageStatus}" TextWrapping="Wrap" Foreground="{DynamicResource VrcMuted}" Margin="0,6,0,0"
+                            Visibility="{Binding StorageStatus, Converter={StaticResource EmptyStringToVisibilityConverter}}" AutomationProperties.LiveSetting="Polite"/>
+                        <TextBlock Text="{Binding RestartNotice}" TextWrapping="Wrap" Foreground="{DynamicResource VrcWarning}" Margin="0,6,0,0"
+                            Visibility="{Binding RestartNotice, Converter={StaticResource EmptyStringToVisibilityConverter}}"/>
+                    </StackPanel>
+                </Border>
                 <Border Style="{StaticResource VrcCompactCard}" Margin="0,0,0,12" VerticalAlignment="Top">
                     <StackPanel>
                         <TextBlock Text="Workspace" Style="{StaticResource VrcSectionTitle}" Margin="0,2,0,10"/>

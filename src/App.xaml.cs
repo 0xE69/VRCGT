@@ -25,7 +25,7 @@ public partial class App : Application
     private static extern bool FreeConsole();
 
     public static IServiceProvider Services { get; private set; } = null!;
-    public static string Version => "1.2.5";
+    public static string Version => "1.2.6";
     public static string GitHubRepo => "0xE69/VRCGT";
     public static Uri SupportUri { get; } = new("http://discord.gg/conclavevr");
     public static string BindingLogPath { get; private set; } = string.Empty;
@@ -52,6 +52,14 @@ public partial class App : Application
             
             LoggingService.Debug("APP", "Services configured");
 
+            // Open and upgrade the workspace before any settings or background services read it.
+            await Task.Run(async () =>
+            {
+                WorkspaceDatabase.Current.Prepare();
+                await Services.GetRequiredService<ICacheService>().InitializeAsync();
+                WorkspaceDatabase.Current.Migrate();
+            });
+
             // Apply saved theme early
             var settingsService = Services.GetRequiredService<ISettingsService>();
             WorkspaceTheme.Apply(settingsService.Settings.Theme, settingsService.Settings.PrimaryColor, settingsService.Settings.SecondaryColor);
@@ -63,12 +71,6 @@ public partial class App : Application
                 LoggingService.Info("APP", "Console window enabled via settings");
             }
             
-            // Initialize database
-            LoggingService.Debug("APP", "Initializing SQLite database...");
-            var cacheService = Services.GetRequiredService<ICacheService>();
-            await cacheService.InitializeAsync();
-            LoggingService.Debug("APP", "Database initialized");
-
             // Prevent app from shutting down when the update prompt (the only window) closes
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
@@ -281,6 +283,7 @@ public partial class App : Application
         services.AddTransient<GroupJoinRequestsViewModel>();
         services.AddTransient<AutoCloserViewModel>();
         services.AddTransient<StaffActivityViewModel>();
+        services.AddTransient<InstanceHistoryViewModel>();
         services.AddTransient<DashboardViewModel>();
         services.AddTransient<ActivityCentreViewModel>();
         

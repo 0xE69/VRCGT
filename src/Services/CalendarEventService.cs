@@ -124,13 +124,15 @@ public class CalendarEventService : ICalendarEventService, IDisposable
     private bool _loadFailed;
 
     private readonly Func<DateTime> _utcNow;
+    private readonly Data.WorkspaceDatabase? _workspace;
 
     public CalendarEventService(IVRChatApiService apiService, IDiscordWebhookService discordService)
-        : this(apiService, discordService, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VRCGroupTools"), () => DateTime.UtcNow) { }
+        : this(apiService, discordService, Path.GetDirectoryName(Data.WorkspaceDatabase.Current.DatabasePath)!, () => DateTime.UtcNow, Data.WorkspaceDatabase.Current) { }
 
     // Construction never starts background work or rewrites existing schedules.
-    public CalendarEventService(IVRChatApiService apiService, IDiscordWebhookService discordService, string appFolder, Func<DateTime> utcNow)
+    public CalendarEventService(IVRChatApiService apiService, IDiscordWebhookService discordService, string appFolder, Func<DateTime> utcNow, Data.WorkspaceDatabase? workspace = null)
     {
+        _workspace = workspace;
         _utcNow = utcNow;
         _apiService = apiService;
         _discordService = discordService;
@@ -188,24 +190,25 @@ public class CalendarEventService : ICalendarEventService, IDisposable
 
     public void Dispose() => StopAutomationService();
 
+    private string? ReadDocument(string path) => _workspace != null
+        ? _workspace.Read(Path.GetFileName(path))
+        : File.Exists(path) ? File.ReadAllText(path) : null;
+
     private void Load()
     {
         try
         {
-            if (File.Exists(_eventPath))
+            if (ReadDocument(_eventPath) is string eventJson)
             {
-                var json = File.ReadAllText(_eventPath);
-                _events = JsonSerializer.Deserialize<List<CalendarEvent>>(json, _jsonOptions) ?? new();
+                _events = JsonSerializer.Deserialize<List<CalendarEvent>>(eventJson, _jsonOptions) ?? new();
             }
-            if (File.Exists(_templatePath))
+            if (ReadDocument(_templatePath) is string templateJson)
             {
-                var json = File.ReadAllText(_templatePath);
-                _templates = JsonSerializer.Deserialize<List<EventTemplate>>(json, _jsonOptions) ?? new();
+                _templates = JsonSerializer.Deserialize<List<EventTemplate>>(templateJson, _jsonOptions) ?? new();
             }
-            if (File.Exists(_automationPath))
+            if (ReadDocument(_automationPath) is string automationJson)
             {
-                var json = File.ReadAllText(_automationPath);
-                _automationRules = JsonSerializer.Deserialize<List<EventAutomationRule>>(json, _jsonOptions) ?? new();
+                _automationRules = JsonSerializer.Deserialize<List<EventAutomationRule>>(automationJson, _jsonOptions) ?? new();
             }
         }
         catch (Exception ex)
@@ -221,6 +224,14 @@ public class CalendarEventService : ICalendarEventService, IDisposable
     private void Save()
     {
         if (_loadFailed) throw new InvalidDataException("Schedule data could not be loaded; refusing to overwrite existing files.");
+        if (_workspace != null)
+        {
+            _workspace.Write(
+                (Path.GetFileName(_eventPath), JsonSerializer.Serialize(_events, _jsonOptions)),
+                (Path.GetFileName(_templatePath), JsonSerializer.Serialize(_templates, _jsonOptions)),
+                (Path.GetFileName(_automationPath), JsonSerializer.Serialize(_automationRules, _jsonOptions)));
+            return;
+        }
         AtomicWrite(_eventPath, JsonSerializer.Serialize(_events, _jsonOptions));
         AtomicWrite(_templatePath, JsonSerializer.Serialize(_templates, _jsonOptions));
         AtomicWrite(_automationPath, JsonSerializer.Serialize(_automationRules, _jsonOptions));
@@ -387,7 +398,7 @@ public class CalendarEventService : ICalendarEventService, IDisposable
         try
         {
             cancellation.ThrowIfCancellationRequested();
-            using var fileLock = new FileStream(_pendingPath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            using var fileLock = new FileStream((_workspace?.DatabasePath ?? _pendingPath) + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             var now = _utcNow();
             var pending = ReadPendingPosts();
             foreach (var rule in _automationRules.Where(r => r.Enabled))
@@ -411,15 +422,17 @@ public class CalendarEventService : ICalendarEventService, IDisposable
                     rule.PostImageId, due));
             }
             cancellation.ThrowIfCancellationRequested();
-            AtomicWrite(_pendingPath, JsonSerializer.Serialize(pending, _jsonOptions));
+            var payload = JsonSerializer.Serialize(pending, _jsonOptions);
+            if (_workspace != null) _workspace.Write((Path.GetFileName(_pendingPath), payload));
+            else AtomicWrite(_pendingPath, payload);
         }
         finally { _scheduleGate.Release(); }
     }
 
     private static readonly System.Threading.SemaphoreSlim _scheduleGate = new(1, 1);
     private string _pendingPath => _eventPath + ".pending-posts.json";
-    private List<ScheduledPostDraft> ReadPendingPosts() => File.Exists(_pendingPath)
-        ? JsonSerializer.Deserialize<List<ScheduledPostDraft>>(File.ReadAllText(_pendingPath), _jsonOptions) ?? new()
+    private List<ScheduledPostDraft> ReadPendingPosts() => ReadDocument(_pendingPath) is string json
+        ? JsonSerializer.Deserialize<List<ScheduledPostDraft>>(json, _jsonOptions) ?? new()
         : new();
     public async Task<IReadOnlyList<ScheduledPostDraft>> GetPendingPostsAsync()
     {
@@ -433,11 +446,13 @@ public class CalendarEventService : ICalendarEventService, IDisposable
         await _scheduleGate.WaitAsync();
         try
         {
-            using var fileLock = new FileStream(_pendingPath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            using var fileLock = new FileStream((_workspace?.DatabasePath ?? _pendingPath) + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             var pending = ReadPendingPosts();
             pending.RemoveAll(p => p.Key == post.Key && p.GroupId == post.GroupId);
             pending.Add(post);
-            AtomicWrite(_pendingPath, JsonSerializer.Serialize(pending, _jsonOptions));
+            var payload = JsonSerializer.Serialize(pending, _jsonOptions);
+            if (_workspace != null) _workspace.Write((Path.GetFileName(_pendingPath), payload));
+            else AtomicWrite(_pendingPath, payload);
         }
         finally { _scheduleGate.Release(); }
     }

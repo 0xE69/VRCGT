@@ -46,18 +46,7 @@ public interface IDatabaseService
 
 public class DatabaseService : IDatabaseService
 {
-    private readonly string _appDataPath;
     private bool _initialized;
-
-    public DatabaseService()
-    {
-        _appDataPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "VRCGroupTools"
-        );
-        Directory.CreateDirectory(_appDataPath);
-        Console.WriteLine($"[DATABASE] Data folder: {_appDataPath}");
-    }
 
     public async Task InitializeAsync()
     {

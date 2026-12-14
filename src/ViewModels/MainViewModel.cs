@@ -110,6 +110,9 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private StaffActivityViewModel? _staffActivityVM;
 
+    [ObservableProperty]
+    private InstanceHistoryViewModel? _instanceHistoryVM;
+
     public string AppVersion => $"v{App.Version}";
 
     public event Action? LogoutRequested;
@@ -176,13 +179,16 @@ public partial class MainViewModel : ObservableObject
         GroupJoinRequestsVM = App.Services.GetRequiredService<GroupJoinRequestsViewModel>();
         AutoCloserVM = App.Services.GetRequiredService<AutoCloserViewModel>();
         StaffActivityVM?.ChangeGroup(null);
+        InstanceHistoryVM?.ChangeGroup(null);
         StaffActivityVM = App.Services.GetRequiredService<StaffActivityViewModel>();
+        InstanceHistoryVM = App.Services.GetRequiredService<InstanceHistoryViewModel>();
         
         // Sync group ID to badge scanner and API service
         _ = GroupInfoVM.LoadStatisticsAsync(GroupId);
         BadgeScannerVM!.GroupId = GroupId;
         _apiService.CurrentGroupId = GroupId;
         StaffActivityVM.ChangeGroup(GroupId);
+        InstanceHistoryVM.ChangeGroup(GroupId);
         DashboardVM.ChangeGroup(GroupId);
         ActivityCentreVM.ChangeGroup(GroupId);
         
@@ -200,10 +206,12 @@ public partial class MainViewModel : ObservableObject
     partial void OnSelectedGroupChanged(GroupConfiguration? value)
     {
         GroupJoinRequestsVM?.ResetGroup();
+        InstanceCreatorVM?.ResetGroup();
         InstanceInviterVM?.StopAutoInvite();
         ActivityCentreVM?.ChangeGroup(null);
         AutoCloserVM?.RefreshGroup(value?.GroupId);
         StaffActivityVM?.ChangeGroup(null);
+        InstanceHistoryVM?.ChangeGroup(null);
         DiscordSettingsVM?.OpenInstances.PauseCommand.Execute(null);
         DashboardVM?.ChangeGroup(null);
         CalendarEventVM?.PauseDraftChecksCommand.Execute(null);
@@ -224,6 +232,9 @@ public partial class MainViewModel : ObservableObject
             // Update API service
             _apiService.CurrentGroupId = GroupId;
             StaffActivityVM?.ChangeGroup(GroupId);
+            InstanceHistoryVM?.ChangeGroup(GroupId);
+            if (CurrentModule == "InstanceHistory" && InstanceHistoryVM != null)
+                _ = InstanceHistoryVM.OpenAsync();
             DashboardVM?.ChangeGroup(GroupId);
             if (CurrentModule == "StaffActivity" && StaffActivityVM != null)
                 _ = StaffActivityVM.OpenAsync();
@@ -423,6 +434,8 @@ public partial class MainViewModel : ObservableObject
         Console.WriteLine($"[DEBUG] AppSettingsVM null? {AppSettingsVM == null}");
         
         CurrentModule = module;
+        if (module == "InstanceHistory" && InstanceHistoryVM != null)
+            _ = InstanceHistoryVM.OpenAsync();
         if (module == "StaffActivity" && StaffActivityVM != null)
             _ = StaffActivityVM.OpenAsync();
         if (module == "Security" && SecuritySettingsVM != null)
@@ -486,9 +499,11 @@ public partial class MainViewModel : ObservableObject
     {
         ActivityCentreVM?.ChangeGroup(null);
         GroupJoinRequestsVM?.ResetGroup();
+        InstanceCreatorVM?.ResetGroup();
         DashboardVM?.ChangeGroup(null);
         AutoCloserVM?.RefreshGroup(null);
         StaffActivityVM?.ChangeGroup(null);
+        InstanceHistoryVM?.ChangeGroup(null);
         InviterHubVM?.BulkInviterVM?.StopCommand.Execute(null);
         DiscordSettingsVM?.OpenInstances.PauseCommand.Execute(null);
         CalendarEventVM?.PauseDraftChecksCommand.Execute(null);

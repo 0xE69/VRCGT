@@ -171,6 +171,7 @@ public class CacheService : ICacheService
         }
         catch (Exception ex)
         {
+            if (typeof(T) == typeof(InstanceArchive)) throw; // Never replace a damaged archive with an empty scan.
             Console.WriteLine($"[CACHE] Error loading {key}: {ex.Message}");
             return default;
         }

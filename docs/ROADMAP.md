@@ -1,6 +1,10 @@
 # Group tools roadmap
 
-## Review for v1.2.5
+## Local review for v1.2.6
+
+[Instance history and database backups](INSTANCE-HISTORY-AND-STORAGE.md) are available in the local preview. Next priorities are a per-group retention control for observed joins, optional scheduled snapshots with a storage limit and a restore preview that compares the dates of invitation and publication records before switching files.
+
+## Published baseline for v1.2.5
 
 The Dashboard and Activity centre are the first two items in this review. The remaining items describe work to plan and test separately. They are not release promises. [Setup and controls](DASHBOARD-AND-ACTIVITY.md) · [Regression suites](RELEASE-VERIFICATION.md)
 

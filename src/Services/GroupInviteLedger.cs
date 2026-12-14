@@ -20,7 +20,7 @@ public sealed partial class GroupInviteLedger
     private readonly string _connectionString;
     public GroupInviteLedger(string? databasePath = null)
     {
-        databasePath ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VRCGroupTools", "vrcgrouptools.db");
+        databasePath ??= VRCGroupTools.Data.WorkspaceDatabase.Current.DatabasePath;
         _connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath, DefaultTimeout = 30 }.ToString();
     }
     private async Task<SqliteConnection> OpenAsync()
