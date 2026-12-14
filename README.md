@@ -16,7 +16,7 @@
 
 ## Quick start
 
-1. **Install** on 64-bit Windows 10 or 11. Run the Setup installer. For a portable copy, extract the ZIP and open `VRCGroupTools.exe`. Both include the .NET runtime. Version 1.2.9 includes .NET 11.0.1.
+1. **Install** on 64-bit Windows 10 or 11. Run the Setup installer. For a portable copy, extract the ZIP and open `VRCGroupTools.exe`. Both include the .NET runtime. Version 1.2.10 includes .NET 11.0.1.
 2. **Sign in** with your VRChat account. If prompted, choose an available verification method and enter the code from your email, authenticator app or recovery list.
 3. **Choose a group** under **Active group**. To add one, select **Manage groups → Add group** and paste the full group ID. Your VRChat permissions determine which actions are available.
 
@@ -63,7 +63,7 @@ Open **Group info** to see **Member history** directly below the group banner. T
 | [Feature review and roadmap](docs/ROADMAP.md) | Check what is available, current limits and proposed next steps. |
 | [Group info](MANAGED-GROUP-REFRESH.md) | Refresh the profile, membership graph or saved roster separately. |
 | [Staff & safety](docs/STAFF-AND-SAFETY.md) | Select roles and people, compare observed visits with hosting time, export staff summaries and review local avatar references. |
-| [Moderation](USER-SEARCH-MODERATION.md) | Review join requests, manage roles, check badges and compare backups. |
+| [Membership and moderation](USER-SEARCH-MODERATION.md) | View profiles, filter members by role name, search saved backups and compare them with the live group. |
 | [Inviter hub](docs/AUTO-INVITE.md) | Choose an invitation source, monitor a SQLite list and check past results. |
 | [Posts and events](docs/PUBLICATION-SETUP.md) | Schedule an event, save a draft and review each publication. |
 | [Audit logs](docs/DISCORD-AND-AUDIT.md) | Choose a channel for each event type and investigate missing notifications. |

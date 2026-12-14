@@ -1,5 +1,11 @@
 # Release verification
 
+## Version 1.2.10
+
+The [member review tests](../tests/UiTests/MemberReviewTests.cs) open a 10,000-member SQLite backup without contacting VRChat. They check role names, filtering by role ID, duplicate names, offline access, profile details, search and group changes. All six member and backup renders matched the packaged application.
+
+The local run passed 422 checks across ten suites, including 57 updater checks. The interface review produced 176 renders with no binding errors. The [audit tests](../tests/SecurityAuditTests/AuditFetchTests.cs) use simulated responses. To check a live account, select the group, refresh **Dashboard** and **Audit logs**, then review **Activity centre**. If a check fails, [prepare a private report](PRIVATE-REPORTS.md) with diagnostics enabled.
+
 ## Version 1.2.9
 
 The [World Explorer tests](../tests/UiTests/DiscoveryTests.cs) use simulated VRChat responses. They cover the theme gallery, filters, saved worlds, recommendations and returning to the instance draft. The local run passed 417 checks across ten suites, including 56 updater checks. The interface review produced 170 renders with no binding errors. The nine World Explorer views matched the packaged build. A live search with a signed-in VRChat account remains unverified.
