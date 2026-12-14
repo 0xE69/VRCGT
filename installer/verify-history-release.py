@@ -32,12 +32,12 @@ elif mode in ('frozen-tests','release-tests'):
     zip_path=ROOT/'installer/Output'/f'VRCGroupTools-v{VERSION}-win-x64.zip'
     if not zip_path.is_file() or not zip_path.with_suffix('.zip.sha256').is_file():
         raise SystemExit(f'Package the portable ZIP and checksum for {VERSION} before running {mode}.')
-    assembly=ROOT/'src/bin/Release/net8.0-windows/win-x64/VRCGroupTools.dll'
+    assembly=ROOT/'src/bin/Release/net11.0-windows/win-x64/VRCGroupTools.dll'
     for suite in SUITES:
         if mode=='release-tests':
             run('build-'+suite,[SDK,'build','tests/'+suite,'-c','Release','-p:BuildProjectReferences=false'])
         if suite!='GroupMetadataRegression':
-            test_assembly=ROOT/'tests'/suite/'bin/Release/net8.0-windows/win-x64/VRCGroupTools.dll'
+            test_assembly=ROOT/'tests'/suite/'bin/Release/net11.0-windows/win-x64/VRCGroupTools.dll'
             if not filecmp.cmp(test_assembly,assembly,shallow=False):
                 raise SystemExit(f'{suite} uses a different application assembly from the release build.')
         args=[SDK,'run','--no-build','--project','tests/'+suite,'-c','Release']

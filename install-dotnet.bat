@@ -3,10 +3,10 @@ echo ============================================
 echo   VRC Group Tools - Setup Instructions
 echo ============================================
 echo.
-echo You need to install the .NET 8 SDK to build this project.
+echo You need to install the .NET 11 SDK to build this project.
 echo.
-echo Opening the .NET 8 SDK download page...
-start https://dotnet.microsoft.com/download/dotnet/8.0
+echo Opening the .NET 11 SDK download page...
+start https://dotnet.microsoft.com/download/dotnet/11.0
 echo.
 echo After installing:
 echo   1. Close and reopen your terminal/command prompt

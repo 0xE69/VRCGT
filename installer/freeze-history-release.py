@@ -39,8 +39,8 @@ run('inno',[find_inno(),'installer/setup.iss'])
 run('portable-package',[sys.executable,'installer/package-update.py'])
 run('verify-package',[sys.executable,'installer/verify-package.py'])
 shutil.copyfile(ROOT/'installer/Output/package-manifest.json',OUT/'package-manifest.json')
-assembly=ROOT/'src/bin/Release/net8.0-windows/win-x64/VRCGroupTools.dll'
-copies=[ROOT/'tests'/suite/'bin/Release/net8.0-windows/win-x64/VRCGroupTools.dll' for suite in SUITES if suite!='GroupMetadataRegression']
+assembly=ROOT/'src/bin/Release/net11.0-windows/win-x64/VRCGroupTools.dll'
+copies=[ROOT/'tests'/suite/'bin/Release/net11.0-windows/win-x64/VRCGroupTools.dll' for suite in SUITES if suite!='GroupMetadataRegression']
 assert all(p.is_file() and sha(p)==sha(assembly) for p in copies), 'A release test project differs from the packaged application.'
 (OUT/'tested-assembly-copies.json').write_text(json.dumps({'release_assembly_sha256':sha(assembly),'copies':[{'path':str(p.relative_to(ROOT)),'sha256':sha(p)} for p in copies],'note':'GroupMetadataRegression links source and has no application DLL copy.'},indent=2),encoding='utf-8')
 paths=subprocess.check_output(['git','ls-files','--cached','--others','--exclude-standard','-z']).decode('utf-8').split('\0')

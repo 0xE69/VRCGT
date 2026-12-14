@@ -1,6 +1,6 @@
 # Current-instance invitation tests
 
-Run the harness from the repository root on Windows with the .NET 8 SDK.
+Run the harness from the repository root on Windows with the .NET 11 SDK.
 
 ```powershell
 dotnet run --project tests/InstanceInviteTests -c Release
@@ -21,7 +21,7 @@ The suite exercises **Friends → Invite to Current Instance** using synthetic l
 After [building the Windows package](../../docs/UPDATE-RELEASE.md#build-and-verify-locally) and the test project, the following Git Bash command loads the published app host with a test-only startup hook. Run it from the repository root.
 
 ```bash
-DOTNET_STARTUP_HOOKS="$(cygpath -m "$PWD")/tests/InstanceInviteTests/bin/Release/net8.0-windows/win-x64/InstanceInviteTests.dll" VRCGT_ARTIFACT_SMOKE=1 ./src/bin/Publish/VRCGroupTools.exe
+DOTNET_STARTUP_HOOKS="$(cygpath -m "$PWD")/tests/InstanceInviteTests/bin/Release/net11.0-windows/win-x64/InstanceInviteTests.dll" VRCGT_ARTIFACT_SMOKE=1 ./src/bin/Publish/VRCGroupTools.exe
 ```
 
 The expected marker is `ARTIFACT_SMOKE_PASS`. The hook exits before normal application startup. This check covers runtime loading. The offline suite uses synthetic session data and simulated delivery.

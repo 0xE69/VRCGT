@@ -50,14 +50,16 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '11.0.x'
         env:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
 
       - name: Build and publish the Windows executable
         shell: pwsh
         run: |
-          dotnet build src/VRCGroupTools.csproj -c Release -r win-x64 --self-contained true
+          dotnet restore src/VRCGroupTools.csproj -r win-x64 -p:NuGetAudit=true -p:NuGetAuditMode=all '-warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build src/VRCGroupTools.csproj -c Release -r win-x64 --self-contained true --no-restore
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet publish src/VRCGroupTools.csproj -c Release -r win-x64 --self-contained true --no-build --no-restore -o src/bin/Publish
 
@@ -72,7 +74,10 @@ jobs:
         run: |
           python installer/package-update.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python installer/verify-package.py
+          $release = Invoke-RestMethod -Uri 'https://builds.dotnet.microsoft.com/dotnet/release-metadata/11.0/releases.json'
+          $runtime = $release.'latest-runtime'
+          if ($runtime -notmatch '^11\.0\.\d+$' -or $release.'support-phase' -eq 'eol') { throw 'No supported stable .NET 11 runtime found.' }
+          python installer/verify-package.py --require-runtime $runtime
 
       - name: Run offline regression suites against the packaged build
         run: python installer/verify-history-release.py release-tests

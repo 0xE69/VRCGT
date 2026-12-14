@@ -276,27 +276,31 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="Version" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,8"/>
                             <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding AppVersion}" Foreground="{DynamicResource VrcText}" Margin="0,0,0,8"/>
 
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Latest Version" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,8"/>
-                            <TextBlock Grid.Row="1" Grid.Column="1" Foreground="{DynamicResource VrcAccent}" Margin="0,0,0,8">
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text=".NET runtime" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,8"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding RuntimeVersion}" Foreground="{DynamicResource VrcText}" Margin="0,0,0,8"/>
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Latest Version" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,8"/>
+                            <TextBlock Grid.Row="2" Grid.Column="1" Foreground="{DynamicResource VrcAccent}" Margin="0,0,0,8">
                                 <Hyperlink RequestNavigate="Hyperlink_RequestNavigate" NavigateUri="{Binding RepositoryUrl}" Foreground="{DynamicResource VrcAccent}">
                                     Check for updates
                                 </Hyperlink>
                             </TextBlock>
 
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Repository" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,8"/>
-                            <TextBlock Grid.Row="2" Grid.Column="1" Foreground="{DynamicResource VrcAccent}" Margin="0,0,0,8">
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Repository" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,8"/>
+                            <TextBlock Grid.Row="3" Grid.Column="1" Foreground="{DynamicResource VrcAccent}" Margin="0,0,0,8">
                                 <Hyperlink RequestNavigate="Hyperlink_RequestNavigate" NavigateUri="{Binding RepositoryUrl}" Foreground="{DynamicResource VrcAccent}">
                                     GitHub Repository
                                 </Hyperlink>
                             </TextBlock>
 
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Support" Foreground="{DynamicResource VrcMuted}"/>
-                            <TextBlock Grid.Row="3" Grid.Column="1" Foreground="{DynamicResource VrcAccent}">
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="Support" Foreground="{DynamicResource VrcMuted}"/>
+                            <TextBlock Grid.Row="4" Grid.Column="1" Foreground="{DynamicResource VrcAccent}">
                                 <Hyperlink RequestNavigate="Hyperlink_RequestNavigate" NavigateUri="{Binding SupportUrl}" Foreground="{DynamicResource VrcAccent}">
                                     Get help on Discord
                                 </Hyperlink>

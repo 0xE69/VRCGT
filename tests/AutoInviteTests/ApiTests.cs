@@ -88,8 +88,22 @@ static class ApiTests
         });
         yield return ("Automatic guard rechecks off/context after central API pacing before HTTP",async()=>{
             using var f=new Temp();var ledger=new GroupInviteLedger(f.Db);var handler=new Transport((_,_)=>Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));var api=Api(handler,ledger);
-            typeof(VRChatApiService).GetField("_lastRequestTime",BindingFlags.NonPublic|BindingFlags.Instance)!.SetValue(api,DateTime.Now.AddMilliseconds(400));
-            var valid=true;var task=api.SendAutomaticGroupInviteAsync("g","u",()=>valid,CancellationToken.None);valid=false;await Suppressed(task,GroupInviteState.NotSent);Check(handler.Calls==0&&await ledger.GetStateAsync("g","u")==GroupInviteState.NotSent,"Off during pacing still sent");});
+            // Block dispatch explicitly. A future wall-clock timestamp can expire during SQLite initialization.
+            var gate = (SemaphoreSlim)typeof(VRChatApiService).GetField("_groupInviteDispatchGate", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(api)!;
+            await gate.WaitAsync();
+            bool valid = true;
+            Task<bool> task;
+            try
+            {
+                task = api.SendAutomaticGroupInviteAsync("g", "u", () => valid, CancellationToken.None);
+                Check(!task.IsCompleted && handler.Calls == 0, "Request bypassed the dispatch gate");
+                valid = false;
+                typeof(VRChatApiService).GetField("_lastRequestTime", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(api, DateTime.Now);
+            }
+            finally { gate.Release(); }
+            await Suppressed(task, GroupInviteState.NotSent);
+            Check(handler.Calls == 0 && await ledger.GetStateAsync("g","u") == GroupInviteState.NotSent, "Off during pacing still sent");
+        });
         yield return ("Automatic and manual overlapping claims share exact durable ledger",async()=>{
             using var f=new Temp();var ledger=new GroupInviteLedger(f.Db);var pending=new TaskCompletionSource<HttpResponseMessage>();var handler=new Transport((_,_)=>pending.Task);var api=Api(handler,ledger);
             var first=api.SendAutomaticGroupInviteAsync("g","u",()=>true,CancellationToken.None);await Suppressed(api.SendGroupInviteAsync("g","u"),GroupInviteState.InFlight);pending.SetResult(new(HttpStatusCode.OK));await first;

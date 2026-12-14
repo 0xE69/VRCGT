@@ -16,7 +16,7 @@
 
 ## Quick start
 
-1. **Install** on 64-bit Windows 10 or 11. Run the Setup installer. For a portable copy, extract the ZIP and open `VRCGroupTools.exe`. Both include .NET 8.
+1. **Install** on 64-bit Windows 10 or 11. Run the Setup installer. For a portable copy, extract the ZIP and open `VRCGroupTools.exe`. Both include the .NET runtime. The local 1.2.7 preview bundles .NET 11.
 2. **Sign in** with your VRChat account. If prompted, choose an available verification method and enter the code from your email, authenticator app or recovery list.
 3. **Choose a group** under **Active group**. To add one, select **Manage groups → Add group** and paste the full group ID. Your VRChat permissions determine which actions are available.
 
@@ -88,7 +88,7 @@ Open **Group info** to see **Member history** directly below the group banner. T
 
 ## Development
 
-Build from the repository root on Windows with the .NET 8 SDK. The UI suite renders the app with sample data and writes a gallery to `installer/Output/ui-review/index.html`.
+Build from the repository root on Windows with the latest stable [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) (11.0.101 or newer). The UI suite renders the app with sample data and writes a gallery to `installer/Output/ui-review/index.html`.
 
 ```powershell
 dotnet build src/VRCGroupTools.csproj -c Release

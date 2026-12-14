@@ -4,7 +4,7 @@ VRCGT uses a shared WPF theme for the sign-in window, group workspace and dialog
 
 ## Render the gallery
 
-From the repository root on Windows, run the following command with the .NET 8 SDK.
+From the repository root on Windows, run the following command with the .NET 11 SDK.
 
 ```powershell
 dotnet run --project tests/UiTests -c Release

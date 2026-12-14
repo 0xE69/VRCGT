@@ -10,6 +10,14 @@ When you accept an update, the progress window reports download and verification
 
 If startup keeps showing the old version, check the release assets, relaunch VRCGT and compare the version again. Download and verification messages are in `%LOCALAPPDATA%\VRCGroupTools\Logs\`. Replacement logs are in `%LOCALAPPDATA%\VRCGroupTools\update-logs\`. The installer on the release page is also available for manual updates.
 
+## Check the bundled .NET version
+
+In the 1.2.7 preview, **Settings → About VRCGT → .NET runtime** shows the runtime actually running the app. The portable EXE contains its own Windows Desktop and .NET Core runtime files. A system-wide runtime update does not replace those files. Rebuild and distribute the application after a [Microsoft servicing release](https://dotnet.microsoft.com/en-us/download/dotnet/11.0).
+
+Use a stable .NET 11 SDK at least as recent as 11.0.101. The build workflow requests the latest 11.0 SDK, audits direct and transitive NuGet dependencies and compares both bundled frameworks with Microsoft's current 11.0 release metadata. A local review without an installer can check the ZIP and EXE with `python installer/verify-package.py --portable-only --require-runtime 11.0.1`. Substitute the current stable patch on future builds. The full release verifier still requires an installer.
+
+The [December 2026 CISA alert](https://www.cisa.gov/news-events/alerts/2026/12/10/critical-vulnerabilities-impacting-aspnet-and-net-framework-require-immediate-patching) covers Windows IIS and .NET Framework updates. Follow [Microsoft's separate patch guidance](https://www.microsoft.com/en-us/msrc/blog/2026/12/customer-guidance-for-the-out-of-band-iis-security-update-cve-2026-105519) for those Windows components.
+
 ## Prepare a release
 
 Keep these values aligned. The packaging scripts read the project version.
@@ -25,7 +33,7 @@ Keep these values aligned. The packaging scripts read the project version.
 
 ### Build and verify locally
 
-Use Windows x64 with the .NET 8 SDK, Python 3 and Inno Setup 6. Run these commands from the checkout root in PowerShell, stopping on any failure. Adjust the compiler path if Inno Setup is installed elsewhere.
+Use Windows x64 with the .NET 11 SDK, Python 3 and Inno Setup 6. Run these commands from the checkout root in PowerShell, stopping on any failure. Adjust the compiler path if Inno Setup is installed elsewhere.
 
 ```powershell
 dotnet build src/VRCGroupTools.csproj -c Release -r win-x64 --self-contained true

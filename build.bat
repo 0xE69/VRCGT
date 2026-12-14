@@ -37,7 +37,7 @@ echo ============================================
 echo   Build Complete!
 echo ============================================
 echo.
-echo Output location: %~dp0VRCGroupTools\bin\Publish\
+echo Output location: %~dp0src\bin\Publish\
 echo.
 echo You can now:
 echo   1. Run VRCGroupTools.exe directly from the Publish folder

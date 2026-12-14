@@ -1,6 +1,6 @@
 # Group invitation and moderation tests
 
-Run the harness from the repository root on Windows with the .NET 8 SDK.
+Run the harness from the repository root on Windows with the .NET 11 SDK.
 
 ```powershell
 dotnet run --project tests/GroupInviteTests -c Release

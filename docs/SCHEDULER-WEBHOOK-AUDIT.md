@@ -29,7 +29,7 @@ The service suppresses mentions and sends no closure messages. It retains delive
 
 ## Offline checks
 
-Run the test projects from the repository root on Windows with the .NET 8 SDK. Both use simulated transports and temporary storage.
+Run the test projects from the repository root on Windows with the .NET 11 SDK. Both use simulated transports and temporary storage.
 
 ```powershell
 dotnet run --project tests/SchedulerWebhookTests -c Release

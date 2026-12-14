@@ -50,6 +50,7 @@ public partial class AppSettingsViewModel : ObservableObject
     
     // App Info (Read-only)
     public string AppVersion { get; }
+    public string RuntimeVersion => System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription;
     public string RepositoryUrl { get; } = "https://github.com/0xE69/VRCGT";
     public string SupportUrl => App.SupportUri.AbsoluteUri;
     public string LegalNotice { get; } = 

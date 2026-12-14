@@ -1,5 +1,9 @@
 # Release verification
 
+## Local review of 1.2.7
+
+The desktop application and all ten test projects now target .NET 11. For a security update, use the [runtime and package checks](UPDATE-RELEASE.md#check-the-bundled-net-version) and run the upgrade fixture from the previous local version as well as the published releases. The fixture uses offline packages and a disposable destination.
+
 ## Local review of 1.2.6
 
 The [workspace tests](../tests/UiTests/WorkspaceTests.cs) exercise first start, migration rollback, repeat startup, saved drafts, preserved delivery records, a live SQLite write-ahead log, backup and export, invalid restores, restart selection and a missing drive. History fixtures cover group isolation, incomplete lines, room reuse, repeat visits, opener attribution, filters and the handoff to a new draft. The UI gallery contains 159 renders across 21 workspace routes and related dialogs.
@@ -26,7 +30,7 @@ These checks exercise offline transports, temporary data and disposable updater 
 
 ## Run the suites
 
-From the repository root on Windows with the .NET 8 SDK and Python 3, run the full source checks or a single project.
+From the repository root on Windows with the .NET 11 SDK and Python 3, run the full source checks or a single project.
 
 ```powershell
 python installer/verify-history-release.py build-tests

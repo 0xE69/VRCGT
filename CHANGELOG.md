@@ -2,6 +2,12 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
+## [1.2.7] - 2026-12-14 (local preview)
+
+- Updated the self-contained Windows build and all ten test projects to .NET 11. The preview bundles .NET 11.0.1, including the December security update.
+- Upgraded Entity Framework Core SQLite and Microsoft dependency injection to 11.0.1. Settings now shows the running .NET version under **About VRCGT**.
+- Added release checks for the embedded runtime and transitive NuGet advisories. See [Microsoft's December servicing announcement](https://devblogs.microsoft.com/dotnet/dotnet-and-dotnet-framework-december-2026-servicing-updates/).
+
 ## 1.2.6 local preview - 2026-12-14
 
 - Added [Instance history](docs/INSTANCE-HISTORY-AND-STORAGE.md) with audit openers, open and close times, world details, observed joins and filters by room, host, player or status.

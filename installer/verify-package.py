@@ -1,9 +1,10 @@
 """Inspect packaged bits without starting app/installer or reading user data.
-Bundle layout: dotnet/runtime v8.0.11 Microsoft.NET.HostModel Bundle/Manifest.cs,
+Bundle layout: dotnet/runtime Microsoft.NET.HostModel Bundle/Manifest.cs,
 Bundle/FileEntry.cs and AppHost/HostWriter.cs (Microsoft primary source).
 Run from repo root: python installer/verify-package.py
 """
 from pathlib import Path
+import argparse
 import hashlib
 import io
 import json
@@ -37,7 +38,19 @@ def read_string(stream):
     raise ValueError("Invalid bundle string")
 
 
-def verify():
+def verify_runtime(config, expected=None):
+    options = config["runtimeOptions"]
+    assert options["tfm"] == "net11.0", "Unexpected framework target"
+    frameworks = {item["name"]: item["version"] for item in options["includedFrameworks"]}
+    runtime = frameworks["Microsoft.NETCore.App"]
+    assert re.fullmatch(r"11\.0\.[0-9]+", runtime) and int(runtime.split(".")[-1]) >= 1, runtime
+    assert frameworks["Microsoft.WindowsDesktop.App"] == runtime, frameworks
+    if expected:
+        assert runtime == expected, f"Bundled runtime {runtime} differs from Microsoft's stable 11.0 release {expected}"
+    return runtime
+
+
+def verify(portable_only=False, expected_runtime=None):
     checks = {
         "App": (ROOT / "src/App.xaml.cs", r'Version => "([^"]+)"'),
         "Project": (ROOT / "src/VRCGroupTools.csproj", r"<Version>(.*?)</Version>"),
@@ -98,16 +111,26 @@ def verify():
     entry = entries["VRCGroupTools.dll"]
     raw = data[entry["offset"]:entry["offset"] + (entry["compressed_size"] or entry["size"])]
     assembly = zlib.decompress(raw, -15) if entry["compressed_size"] else raw
-    built = ROOT / "src/bin/Release/net8.0-windows/win-x64/VRCGroupTools.dll"
+    built = ROOT / "src/bin/Release/net11.0-windows/win-x64/VRCGroupTools.dll"
     assert sha(assembly) == sha(built.read_bytes()), "Published assembly differs from tested Release assembly"
     config = json.loads(data[config_offset:config_offset + config_size])
-    assert config["runtimeOptions"].get("includedFrameworks"), "Self-contained framework metadata missing"
-    assert INSTALLER.is_file() and INSTALLER.stat().st_size > 1_000_000
-    metadata_command = "$ErrorActionPreference='Stop'; @('" + str(EXE).replace("'", "''") + "','" + str(INSTALLER).replace("'", "''") + "') | ForEach-Object { $v=(Get-Item $_).VersionInfo; [PSCustomObject]@{Path=$_;FileVersion=$v.FileVersion;ProductVersion=$v.ProductVersion} } | ConvertTo-Json -Compress"
+    runtime = verify_runtime(config, expected_runtime)
+    deps = json.loads(data[deps_offset:deps_offset + deps_size])
+    for framework in ("Microsoft.NETCore.App", "Microsoft.WindowsDesktop.App"):
+        assert f"runtimepack.{framework}.Runtime.win-x64/{runtime}" in deps["libraries"], framework
+    artifacts = [EXE, ZIP, ZIP_CHECKSUM]
+    binaries = [EXE]
+    if not portable_only:
+        assert INSTALLER.is_file() and INSTALLER.stat().st_size > 1_000_000
+        binaries.append(INSTALLER)
+        artifacts.append(INSTALLER)
+    paths = ",".join("'" + str(path).replace("'", "''") + "'" for path in binaries)
+    metadata_command = "$ErrorActionPreference='Stop'; $files = @(" + paths + ") | ForEach-Object { $v=(Get-Item -LiteralPath $_).VersionInfo; [PSCustomObject]@{Path=$_;FileVersion=$v.FileVersion;ProductVersion=$v.ProductVersion} }; ConvertTo-Json -InputObject @($files) -Compress"
     metadata = json.loads(subprocess.check_output(["powershell.exe", "-NoProfile", "-Command", metadata_command], text=True))
     assert metadata[0]["FileVersion"] == VERSION + ".0"
     assert metadata[0]["ProductVersion"].startswith(VERSION)
-    assert metadata[1]["ProductVersion"].strip() == VERSION
+    if not portable_only:
+        assert metadata[1]["ProductVersion"].strip() == VERSION
     with zipfile.ZipFile(ZIP) as package:
         assert package.namelist() == ["VRCGroupTools.exe", "SHA256SUMS.txt"], "Legacy updater requires one exact root application EXE, never installer/extra executables"
         assert sha(package.read("VRCGroupTools.exe")) == sha(data), "Portable ZIP differs from tested published executable"
@@ -115,12 +138,16 @@ def verify():
     assert ZIP_CHECKSUM.read_text(encoding="ascii") == f"{sha(ZIP.read_bytes())}  {ZIP.name}\n"
     report = {"version": VERSION, "versions": versions, "metadata": metadata, "bundle_format": f"{major}.{minor}", "bundle_id": bundle_id,
               "bundle_entry_count": count, "native_runtime_exports": native_exports, "required_runtime_contents": required, "release_assembly_sha256": sha(assembly), "self_contained_frameworks": config["runtimeOptions"]["includedFrameworks"],
-              "artifacts": [{"path": str(path), "bytes": path.stat().st_size, "sha256": sha(path.read_bytes())} for path in (EXE, INSTALLER, ZIP, ZIP_CHECKSUM)],
+              "artifacts": [{"path": str(path), "bytes": path.stat().st_size, "sha256": sha(path.read_bytes())} for path in artifacts],
               "acceptance": "Static package inspection only; no application or installer execution, no live service acceptance."}
-    output = ROOT / "installer/Output/package-manifest.json"
+    output = ROOT / "installer/Output" / ("portable-manifest.json" if portable_only else "package-manifest.json")
     output.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":
-    verify()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--portable-only", action="store_true", help="Check a local EXE and ZIP without an installer")
+    parser.add_argument("--require-runtime", help="Expected current stable runtime patch")
+    args = parser.parse_args()
+    verify(args.portable_only, args.require_runtime)
