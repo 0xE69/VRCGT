@@ -19,7 +19,7 @@ public partial class MembersListViewModel : ObservableObject
     [ObservableProperty] private string _status = string.Empty;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private string _filter = string.Empty;
-    [ObservableProperty] private ObservableCollection<string> _roleFilters = new();
+    [ObservableProperty] private List<GroupRoleDisplay> _roleFilters = [new() { RoleId = "(All)", Name = "All roles" }];
     [ObservableProperty] private string _selectedRole = "(All)";
     
     // Member editing panel
@@ -30,11 +30,11 @@ public partial class MembersListViewModel : ObservableObject
     [ObservableProperty] private ObservableCollection<GroupRoleDisplay> _memberRoles = new();
     [ObservableProperty] private GroupRoleDisplay? _selectedRoleToAssign;
 
-    public MembersListViewModel()
+    public MembersListViewModel(IVRChatApiService api, MainViewModel main, ICacheService cache)
     {
-        _apiService = App.Services.GetRequiredService<IVRChatApiService>();
-        _mainViewModel = App.Services.GetRequiredService<MainViewModel>();
-        _cacheService = App.Services.GetRequiredService<ICacheService>();
+        _apiService = api;
+        _mainViewModel = main;
+        _cacheService = cache;
     }
 
     public IEnumerable<GroupMember> FilteredMembers => Members.Where(m =>
@@ -43,7 +43,10 @@ public partial class MembersListViewModel : ObservableObject
             (m.UserId ?? string.Empty).Contains(Filter, StringComparison.OrdinalIgnoreCase)) &&
         (SelectedRole == "(All)" || m.RoleIds?.Contains(SelectedRole) == true));
 
-    private List<GroupRole>? _rolesForCurrentGroup;
+    private MemberRoleDirectory _directory = new([]);
+    private bool _liveRoles;
+    private static GroupRoleDisplay Role(MemberRoleDirectory directory, string id) =>
+        new() { RoleId = id, Name = directory.Name(id), CanEdit = directory.IsKnown(id) };
     private string? _loadedGroup;
     private int _loadVersion;
 
@@ -51,7 +54,8 @@ public partial class MembersListViewModel : ObservableObject
     {
         _loadVersion++;
         _loadedGroup = null;
-        _rolesForCurrentGroup = null;
+        _directory = new([]);
+        _liveRoles = false;
         CloseMemberPanel();
         Filter = "";
         SelectedRole = "(All)";
@@ -90,13 +94,24 @@ public partial class MembersListViewModel : ObservableObject
                 if (version != _loadVersion) return;
                 await _cacheService.SaveAsync(key, rows);
                 if (version != _loadVersion) return;
-                _rolesForCurrentGroup = null;
                 Status = $"Refreshed {rows.Count:N0} members and saved them locally.";
             }
             else Status = rows == null ? "No saved roster. Choose Refresh." : $"Loaded {rows.Count:N0} members from SQLite.";
             if (rows == null) return;
+            var cached = await MemberRoleDirectory.ReadCacheAsync(_cacheService, group);
+            if (version != _loadVersion) return;
+            var names = new MemberRoleDirectory(cached);
+            var needRoles = refresh || (fetchIfMissing &&
+                rows.Any(m => MemberRoleDirectory.Assigned(m.RoleIds).Any(id => !names.IsKnown(id))));
+            var fresh = needRoles ? await MemberRoleDirectory.FetchAsync(_apiService, _cacheService, group) : [];
+            if (version != _loadVersion || group != _mainViewModel.GroupId) return;
+            _liveRoles = fresh.Count > 0;
+            _directory = _liveRoles ? new MemberRoleDirectory(fresh) : names;
+            if (needRoles && !_liveRoles && cached.Count > 0) Status += " Showing saved role names.";
             CloseMemberPanel();
             ReplaceMembers(rows);
+            if (RoleFilters.Any(role => !role.CanEdit))
+                Status += " Some role names are unavailable. Choose Refresh to retry.";
             _loadedGroup = group;
         }
         catch (Exception ex) { if (version == _loadVersion) Status = ex.Message; }
@@ -119,10 +134,18 @@ public partial class MembersListViewModel : ObservableObject
 
     private void ReplaceMembers(List<GroupMember> rows)
     {
+        var selected = SelectedRole;
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var member in rows)
+        {
+            member.RoleSummary = _directory.Summary(member.RoleIds);
+            ids.UnionWith(MemberRoleDirectory.Assigned(member.RoleIds));
+        }
         Members = new(rows);
-        RoleFilters = new(new[] { "(All)" }.Concat(rows.SelectMany(m => m.RoleIds ?? new())
-            .Where(role => !string.IsNullOrWhiteSpace(role)).Distinct().OrderBy(role => role)));
-        if (!RoleFilters.Contains(SelectedRole)) SelectedRole = "(All)";
+        RoleFilters = [new() { RoleId = "(All)", Name = "All roles" },
+            .. ids.Select(id => Role(_directory, id)).OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)];
+        SelectedRole = ids.Contains(selected) ? selected : "(All)";
+        OnPropertyChanged(nameof(SelectedRole));
         OnPropertyChanged(nameof(FilteredMembers));
     }
 
@@ -141,7 +164,7 @@ public partial class MembersListViewModel : ObservableObject
             if (_mainViewModel.GroupId != groupId) { Status = "Group changed; lookup cancelled."; return; }
             if (user == null) { Status = $"User not found: {Filter}"; return; }
             var knownMember = Members.FirstOrDefault(member => member.UserId == userId);
-            await SelectMemberAsync(knownMember ?? new GroupMember { UserId = userId, DisplayName = user.DisplayName });
+            await ShowMemberAsync(knownMember ?? new GroupMember { UserId = userId, DisplayName = user.DisplayName });
             Status = $"Resolved {user.DisplayName} ({userId}) for {groupId}. Membership not established; ban does not require membership.";
         }
         catch (ArgumentException ex) { Status = ex.Message; }
@@ -150,44 +173,42 @@ public partial class MembersListViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task SelectMemberAsync(GroupMember? member)
+    private Task SelectMemberAsync(GroupMember? member) =>
+        member == null || IsBusy ? Task.CompletedTask : ShowMemberAsync(member);
+
+    private async Task ShowMemberAsync(GroupMember member)
     {
-        if (member == null) return;
-        
+        var groupId = _mainViewModel.GroupId;
+        if (string.IsNullOrWhiteSpace(groupId)) return;
+        var version = _loadVersion;
         SelectedMember = member;
         ShowMemberPanel = true;
-        IsLoadingMember = true;
-        MemberRoles.Clear();
+        SelectedRoleToAssign = null;
         GroupRoles.Clear();
-        
+        MemberRoles.Clear();
+        IsLoadingMember = true;
         try
         {
-            var groupId = _mainViewModel.GroupId;
-            if (string.IsNullOrWhiteSpace(groupId)) return;
-            
-            // Load group roles
-            var roles = _rolesForCurrentGroup ?? await _apiService.GetGroupRolesAsync(groupId);
-            if (groupId != _mainViewModel.GroupId || SelectedMember != member) return;
-            if (roles.Count > 0) _rolesForCurrentGroup = roles;
-            foreach (var role in roles)
+            if (!_liveRoles)
             {
-                var display = new GroupRoleDisplay { RoleId = role.RoleId, Name = role.Name };
-                GroupRoles.Add(display);
-                
-                // Check if member has this role
-                if (member.RoleIds?.Contains(role.RoleId) == true)
+                var roles = await MemberRoleDirectory.FetchAsync(_apiService, _cacheService, groupId);
+                if (version != _loadVersion || groupId != _mainViewModel.GroupId || SelectedMember != member) return;
+                if (roles.Count > 0)
                 {
-                    MemberRoles.Add(display);
+                    _liveRoles = true;
+                    _directory = new(roles);
+                    ReplaceMembers(Members.ToList());
                 }
+                else Status = "Live roles unavailable. Showing saved information. Role changes are disabled.";
             }
-        }
-        catch (Exception ex)
-        {
-            Status = $"Error loading member: {ex.Message}";
+            if (_liveRoles)
+                GroupRoles = new(_directory.Ids.Select(id => Role(_directory, id)).OrderBy(r => r.Name));
+            MemberRoles = new(MemberRoleDirectory.Assigned(member.RoleIds)
+                .Select(id => new GroupRoleDisplay { RoleId = id, Name = _directory.Name(id), CanEdit = _liveRoles && _directory.IsKnown(id) }));
         }
         finally
         {
-            IsLoadingMember = false;
+            if (SelectedMember == member) IsLoadingMember = false;
         }
     }
 
@@ -195,6 +216,8 @@ public partial class MembersListViewModel : ObservableObject
     private void CloseMemberPanel()
     {
         ShowMemberPanel = false;
+        IsLoadingMember = false;
+        GroupRoles.Clear();
         SelectedMember = null;
         SelectedRoleToAssign = null;
         MemberRoles.Clear();
@@ -203,7 +226,7 @@ public partial class MembersListViewModel : ObservableObject
     [RelayCommand]
     private async Task AssignRoleAsync()
     {
-        if (IsBusy || SelectedMember == null || SelectedRoleToAssign == null) return;
+        if (IsBusy || !_liveRoles || SelectedMember == null || SelectedRoleToAssign == null || !GroupRoles.Contains(SelectedRoleToAssign)) return;
         
         var groupId = _mainViewModel.GroupId;
         if (string.IsNullOrWhiteSpace(groupId)) return;
@@ -243,7 +266,7 @@ public partial class MembersListViewModel : ObservableObject
     [RelayCommand]
     private async Task RemoveRoleAsync(GroupRoleDisplay? role)
     {
-        if (IsBusy || SelectedMember == null || role == null) return;
+        if (IsBusy || SelectedMember == null || role is not { CanEdit: true } || !MemberRoles.Contains(role)) return;
         
         var groupId = _mainViewModel.GroupId;
         if (string.IsNullOrWhiteSpace(groupId)) return;
@@ -522,7 +545,9 @@ public partial class MembersListViewModel : ObservableObject
         
         try
         {
-            var vm = new UserProfileViewModel(SelectedMember.UserId, _apiService);
+            var vm = new UserProfileViewModel(SelectedMember.UserId, _apiService,
+                Members.Contains(SelectedMember) ? new ProfileMembership(_mainViewModel.SelectedGroup?.GroupName ?? "Group", SelectedMember.JoinedAt,
+                    MemberRoles.Select(role => role.Name).ToList(), SelectedMember.DisplayName) : null);
             var window = new VRCGroupTools.Views.UserProfileWindow(vm);
             window.Show();
         }

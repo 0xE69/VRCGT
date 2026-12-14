@@ -18,6 +18,29 @@ static class AuditFetchTests
     }
     public static IEnumerable<(string, Func<Task>)> All(string root)
     {
+        yield return ("Group validation and dashboard reads preserve HTTP failures without leaking response text", async () =>
+        {
+            var status = HttpStatusCode.Forbidden;
+            using var handler = new Handler(() => Response(status, "{\"error\":\"PRIVATE\"}"));
+            using var http = new HttpClient(handler) { BaseAddress = new("https://offline.invalid/") };
+            using var api = new VRChatApiService(http);
+            var id = "grp_11111111-1111-1111-1111-111111111111";
+            foreach (Func<Task> read in new Func<Task>[] {
+                () => api.GetGroupAsync(id, requireSuccess: true),
+                () => api.GetGroupInstancesAsync(id),
+                () => api.GetGroupJoinRequestsAsync(id) })
+            {
+                try { await read(); throw new Exception("Forbidden response swallowed"); }
+                catch (HttpRequestException ex)
+                {
+                    var reason = GroupAccess.Explain(ex);
+                    Check(reason.Contains("HTTP 403") && !reason.Contains("PRIVATE"), "Wrong group failure detail");
+                }
+            }
+            Check(await api.GetGroupAsync(id) == null, "Optional lookup behavior changed");
+            status = HttpStatusCode.OK;
+            Check(await api.GetGroupAsync(id, requireSuccess: true) == null, "Missing response ID accepted");
+        });
         yield return ("Stopped join decisions do not dispatch after the network wait", async () =>
         {
             var handler = new Handler(() => throw new Exception("Unexpected dispatch"));
@@ -52,7 +75,7 @@ static class AuditFetchTests
         yield return ("HTTP failures report session, permissions, rate limit or server error without clearing logs", async () =>
         {
             foreach (var (code, text) in new[] { (HttpStatusCode.Unauthorized, "Sign in again"), (HttpStatusCode.Forbidden, "permissions"),
-                (HttpStatusCode.TooManyRequests, "rate limited"), (HttpStatusCode.InternalServerError, "HTTP 500"), (HttpStatusCode.ServiceUnavailable, "HTTP 503") })
+                (HttpStatusCode.NotFound, "group ID"), (HttpStatusCode.TooManyRequests, "rate limited"), (HttpStatusCode.InternalServerError, "HTTP 500"), (HttpStatusCode.ServiceUnavailable, "HTTP 503") })
             {
                 var fixture = await CachedFixture(root);
                 using var handler = new Handler(() => Response(code));
@@ -61,6 +84,7 @@ static class AuditFetchTests
                 var status = ""; audit.StatusChanged += (_, value) => status = value;
                 await audit.StartPollingAsync("group");
                 Check(status.Contains("Audit check failed") && status.Contains(text) && audit.TotalLogCount == 1, "HTTP error reported as empty or lost cause: " + code);
+                Check(audit.LastFailure?.Contains($"HTTP {(int)code}") == true, "Background audit error lost status");
                 if (code == HttpStatusCode.TooManyRequests)
                 {
                     await audit.RefreshLogsAsync();

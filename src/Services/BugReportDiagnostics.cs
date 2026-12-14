@@ -16,7 +16,7 @@ public static class BugReportDiagnostics
         RegexOptions.NonBacktracking);
     private static readonly HashSet<string> Sources = new(StringComparer.OrdinalIgnoreCase)
     {
-        "ACTIVITY", "API", "APP", "AUTO-CLOSER", "AUTO-CLOSER-VM", "BACKUP", "BACKUP-VM", "BACKUP-UI",
+        "ACTIVITY", "API", "APP", "AUDIT-API", "AUDIT-SVC", "GROUP", "AUTO-CLOSER", "AUTO-CLOSER-VM", "BACKUP", "BACKUP-VM", "BACKUP-UI",
         "BINDING", "DASHBOARD", "DISCORD-RPC", "GROUP-INSTANCES", "GROUP-REQUESTS", "GroupInfo",
         "MainVM", "Members", "MODERATION", "MODERATION-DIALOG", "MODERATION-HELPER", "SECURITY",
         "SECURITY-UI", "STAFF", "UPDATE", "LoggingService"
@@ -24,7 +24,7 @@ public static class BugReportDiagnostics
     private static readonly Regex Failure = new(
         @"\b(?:SqliteException|DbUpdateException|JsonException|JsonReaderException|InvalidOperationException|ArgumentException|IOException|FileNotFoundException|UnauthorizedAccessException|NullReferenceException|TimeoutException|HttpRequestException|TaskCanceledException|OperationCanceledException|CryptographicException|XamlParseException|InvalidDataException|ObjectDisposedException|NotSupportedException|FormatException|OutOfMemoryException)\b",
         RegexOptions.NonBacktracking);
-    private static readonly Regex Status = new(@"\b(?:HTTP|status(?: code)?)[ :]+([1-5]\d\d)\b",
+    private static readonly Regex Status = new(@"\b(?:HTTP(?: (?:GET|POST|PUT|DELETE) \S+)?|status(?: code)?)[ :]+([1-5]\d\d)\b",
         RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
     private static readonly Regex Frame = new(@"^\s*at VRCGroupTools\.(?<method>[a-zA-Z0-9._+<>]{1,170})\(", RegexOptions.NonBacktracking);
     private static readonly Regex SensitiveText = new(
@@ -61,7 +61,7 @@ public static class BugReportDiagnostics
     private static readonly string[] KnownMessages = ["Logging initialized", "Services configured", "Checking for updates",
         "Creating LoginWindow", "Showing LoginWindow", "Application exiting", "Updated and relaunched",
         "Update failed", "rate limit", "connection", "timeout", "unavailable", "denied", "cancelled",
-        "started", "stopped", "failed", "completed", "skipped", "exception", "error"];
+        "invalid group ID", "invalid audit response", "requested a pause", "timed out", "started", "stopped", "failed", "completed", "skipped", "exception", "error"];
 
     private static string? Classify(string text)
     {
@@ -77,10 +77,10 @@ public static class BugReportDiagnostics
                 return "at VRCGroupTools." + method;
             return "Application stack frame";
         }
-        var failure = Failure.Match(text);
-        if (failure.Success) return failure.Value;
         var status = Status.Match(text);
         if (status.Success) return "HTTP " + status.Groups[1].Value;
+        var failure = Failure.Match(text);
+        if (failure.Success) return failure.Value;
         foreach (var item in KnownMessages)
             if (text.Contains(item, StringComparison.OrdinalIgnoreCase)) return item;
         return null;

@@ -58,8 +58,11 @@ public class MemberBackupService : IMemberBackupService
     private readonly IVRChatApiService _apiService;
     private readonly ICacheService _cacheService;
 
-    public MemberBackupService(IVRChatApiService apiService, ICacheService cacheService)
+    private readonly Func<AppDbContext> _openDatabase;
+
+    public MemberBackupService(IVRChatApiService apiService, ICacheService cacheService, Func<AppDbContext>? openDatabase = null)
     {
+        _openDatabase = openDatabase ?? (() => new AppDbContext());
         _apiService = apiService;
         _cacheService = cacheService;
     }
@@ -71,7 +74,7 @@ public class MemberBackupService : IMemberBackupService
             LoggingService.Info("BACKUP", $"Starting member backup for group: {groupId}");
 
             var backupId = Guid.NewGuid().ToString();
-            var members = await _apiService.GetGroupMembersAsync(groupId, progressCallback);
+            var members = await _apiService.GetGroupMembersAsync(groupId, progressCallback, requireComplete: true);
 
             if (members == null || members.Count == 0)
             {
@@ -86,16 +89,17 @@ public class MemberBackupService : IMemberBackupService
             LoggingService.Info("BACKUP", $"Retrieved {members.Count} members from API");
 
             // Get role information
-            var roles = await _apiService.GetGroupRolesAsync(groupId);
-            var roleDict = roles?.ToDictionary(r => r.RoleId, r => r.Name) ?? new Dictionary<string, string>();
+            var roles = await MemberRoleDirectory.FetchAsync(_apiService, _cacheService, groupId);
+            if (roles.Count == 0) roles = await MemberRoleDirectory.ReadCacheAsync(_cacheService, groupId);
+            var directory = new MemberRoleDirectory(roles);
 
-            using var context = new AppDbContext();
+            using var context = _openDatabase();
             var backupEntities = new List<MemberBackupEntity>();
 
             foreach (var member in members)
             {
-                var roleNames = member.RoleIds
-                    .Select(roleId => roleDict.TryGetValue(roleId, out var name) ? name : roleId)
+                var roleNames = MemberRoleDirectory.Assigned(member.RoleIds)
+                    .Select(id => directory.IsKnown(id) ? directory.Name(id) : id)
                     .ToList();
 
                 DateTime? joinedAt = null;
@@ -111,7 +115,7 @@ public class MemberBackupService : IMemberBackupService
                     UserId = member.UserId,
                     DisplayName = member.DisplayName,
                     ProfilePicUrl = null,
-                    RoleIds = string.Join(",", member.RoleIds),
+                    RoleIds = string.Join(",", member.RoleIds ?? []),
                     RoleNames = string.Join(", ", roleNames),
                     JoinedAt = joinedAt,
                     BackupCreatedAt = DateTime.UtcNow,
@@ -150,7 +154,7 @@ public class MemberBackupService : IMemberBackupService
     {
         try
         {
-            using var context = new AppDbContext();
+            using var context = _openDatabase();
 
             var backups = await context.MemberBackups
                 .Where(b => b.GroupId == groupId)
@@ -170,7 +174,7 @@ public class MemberBackupService : IMemberBackupService
         catch (Exception ex)
         {
             LoggingService.Error("BACKUP", ex, "Failed to get backups");
-            return new List<BackupInfo>();
+            throw;
         }
     }
 
@@ -178,9 +182,9 @@ public class MemberBackupService : IMemberBackupService
     {
         try
         {
-            using var context = new AppDbContext();
+            using var context = _openDatabase();
 
-            var members = await context.MemberBackups
+            var members = await context.MemberBackups.AsNoTracking()
                 .Where(b => b.BackupId == backupId)
                 .OrderBy(b => b.DisplayName)
                 .ToListAsync();
@@ -190,7 +194,7 @@ public class MemberBackupService : IMemberBackupService
         catch (Exception ex)
         {
             LoggingService.Error("BACKUP", ex, "Failed to get backup members");
-            return new List<MemberBackupEntity>();
+            throw;
         }
     }
 
@@ -202,7 +206,7 @@ public class MemberBackupService : IMemberBackupService
         {
             LoggingService.Info("BACKUP", $"Starting restore from backup: {backupId}");
 
-            using var context = new AppDbContext();
+            using var context = _openDatabase();
             var backupMembers = await GetBackupMembersAsync(backupId);
 
             if (backupMembers.Count == 0)
@@ -220,7 +224,7 @@ public class MemberBackupService : IMemberBackupService
             if (onlyMissing)
             {
                 LoggingService.Info("BACKUP", "Fetching current members to compare...");
-                var currentMembers = await _apiService.GetGroupMembersAsync(groupId);
+                var currentMembers = await _apiService.GetGroupMembersAsync(groupId, requireComplete: true);
                 currentMemberIds = currentMembers?.Select(m => m.UserId).ToHashSet() ?? new HashSet<string>();
                 LoggingService.Info("BACKUP", $"Current group has {currentMemberIds.Count} members");
             }
@@ -302,7 +306,7 @@ public class MemberBackupService : IMemberBackupService
     {
         try
         {
-            using var context = new AppDbContext();
+            using var context = _openDatabase();
 
             var backupMembers = await context.MemberBackups
                 .Where(b => b.BackupId == backupId)
@@ -341,7 +345,7 @@ public class MemberBackupService : IMemberBackupService
             result.BackupMemberCount = backupMembers.Count;
             var groupId = backupMembers.First().GroupId;
 
-            var currentMembers = await _apiService.GetGroupMembersAsync(groupId);
+            var currentMembers = await _apiService.GetGroupMembersAsync(groupId, requireComplete: true);
             if (currentMembers != null)
             {
                 result.CurrentMemberCount = currentMembers.Count;
@@ -364,6 +368,7 @@ public class MemberBackupService : IMemberBackupService
         catch (Exception ex)
         {
             LoggingService.Error("BACKUP", ex, "Failed to compare backup with current");
+            throw;
         }
 
         return result;

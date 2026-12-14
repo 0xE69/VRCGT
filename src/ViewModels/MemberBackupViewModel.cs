@@ -13,11 +13,72 @@ public partial class MemberBackupViewModel : ObservableObject
 {
     private readonly IMemberBackupService _backupService;
     private readonly ISettingsService _settingsService;
+    private readonly ICacheService _cache;
+    private int _revision;
+    private string? _loadedGroup;
+    private string? CurrentGroup => _settingsService.CurrentGroupId ?? _settingsService.Settings.GroupId;
+
+    [ObservableProperty] private string _memberSearch = "";
+    [ObservableProperty] private bool _showMissingOnly;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanUseSnapshot))] private bool _isComparing;
+    [ObservableProperty] private List<MemberBackupItemViewModel> _visibleMembers = [];
+    public bool IsBrowsing => SelectedBackup != null;
+    public bool CanUseSnapshot => SelectedBackup != null && BackupMembers.Count == SelectedBackup.MemberCount && BackupMembers.Count != 0 && !IsComparing && !IsLoadingMembers && !IsRestoringBackup;
+    public string ResultCount => $"{VisibleMembers.Count:N0} of {BackupMembers.Count:N0} members";
+    public string EmptyMessage => BackupMembers.Count == 0 ? "No saved members to display." : "No members match these filters.";
+
+    partial void OnMemberSearchChanged(string value) => FilterRows();
+    partial void OnShowMissingOnlyChanged(bool value) => FilterRows();
+
+    private void FilterRows()
+    {
+        var query = MemberSearch.Trim();
+        VisibleMembers = BackupMembers.Where(row => (!ShowMissingOnly || row.IsMissing) &&
+            (query.Length == 0 || row.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || row.UserId.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || row.RoleNames?.Contains(query, StringComparison.OrdinalIgnoreCase) == true)).ToList();
+        OnPropertyChanged(nameof(ResultCount));
+        OnPropertyChanged(nameof(EmptyMessage));
+        OnPropertyChanged(nameof(CanUseSnapshot));
+    }
+
+    [RelayCommand]
+    private void BackToList()
+    {
+        if (IsRestoringBackup) return;
+        ClearSnapshot();
+        StatusMessage = "";
+    }
+
+    private void ClearSnapshot()
+    {
+        _revision++;
+        SelectedBackup = null;
+        ComparisonResult = null;
+        IsLoadingMembers = false;
+        IsComparing = false;
+        BackupMembers = [];
+        MemberSearch = "";
+        ShowMissingOnly = false;
+        FilterRows();
+    }
+
+    public void ResetGroup()
+    {
+        ClearSnapshot();
+        Backups.Clear();
+        _loadedGroup = null;
+        BackupDescription = "";
+        ShowProgress = false;
+        StatusMessage = "";
+        IsLoadingBackups = false;
+    }
 
     [ObservableProperty]
     private ObservableCollection<BackupViewModel> _backups = new();
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(CanUseSnapshot))]
     private BackupViewModel? _selectedBackup;
 
     [ObservableProperty]
@@ -30,13 +91,13 @@ public partial class MemberBackupViewModel : ObservableObject
     private bool _isCreatingBackup;
 
     [ObservableProperty]
-    private bool _isRestoringBackup;
+    [NotifyPropertyChangedFor(nameof(CanUseSnapshot))] private bool _isRestoringBackup;
 
     [ObservableProperty]
     private bool _isLoadingBackups;
 
     [ObservableProperty]
-    private bool _isLoadingMembers;
+    [NotifyPropertyChangedFor(nameof(CanUseSnapshot))] private bool _isLoadingMembers;
 
     [ObservableProperty]
     private string _backupDescription = "";
@@ -56,27 +117,29 @@ public partial class MemberBackupViewModel : ObservableObject
     [ObservableProperty]
     private ComparisonResultViewModel? _comparisonResult;
 
-    public MemberBackupViewModel(IMemberBackupService backupService, ISettingsService settingsService)
+    public MemberBackupViewModel(IMemberBackupService backupService, ISettingsService settingsService, ICacheService cache)
     {
+        _cache = cache;
         _backupService = backupService;
         _settingsService = settingsService;
     }
 
-    public async Task InitializeAsync()
-    {
-        await LoadBackupsAsync();
-    }
+    public Task InitializeAsync() =>
+        _loadedGroup == CurrentGroup && SelectedBackup != null ? Task.CompletedTask : LoadBackupsAsync();
 
     [RelayCommand]
     private async Task LoadBackupsAsync()
     {
+        ClearSnapshot();
+        var revision = _revision;
+        var groupId = CurrentGroup;
+        _loadedGroup = null;
         try
         {
             IsLoadingBackups = true;
             Backups.Clear();
             StatusMessage = "Loading backups...";
 
-            var groupId = _settingsService.CurrentGroupId ?? _settingsService.Settings.GroupId;
             if (string.IsNullOrEmpty(groupId))
             {
                 StatusMessage = "⚠ Please set a Group ID first";
@@ -84,30 +147,33 @@ public partial class MemberBackupViewModel : ObservableObject
             }
 
             var backups = await _backupService.GetBackupsAsync(groupId);
+            if (revision != _revision || CurrentGroup != groupId) return;
+            _loadedGroup = groupId;
 
             foreach (var backup in backups)
             {
                 Backups.Add(new BackupViewModel(backup));
             }
 
-            StatusMessage = backups.Count > 0 
-                ? $"Loaded {backups.Count} backup(s)" 
-                : "No backups found. Create your first backup!";
+            StatusMessage = "";
         }
         catch (Exception ex)
         {
+            if (revision != _revision) return;
             StatusMessage = $"✗ Failed to load backups: {ex.Message}";
             LoggingService.Error("BACKUP-UI", ex, "Failed to load backups");
         }
         finally
         {
-            IsLoadingBackups = false;
+            if (revision == _revision) IsLoadingBackups = false;
         }
     }
 
     [RelayCommand]
     private async Task CreateBackupAsync()
     {
+        if (IsCreatingBackup || IsRestoringBackup || IsBrowsing) return;
+        var revision = _revision;
         LoggingService.Info("BACKUP-VM", "CreateBackupAsync called");
         try
         {
@@ -132,10 +198,12 @@ public partial class MemberBackupViewModel : ObservableObject
 
             var result = await _backupService.CreateBackupAsync(groupId, description, (current, total) =>
             {
+                if (revision != _revision) return;
                 ProgressCurrent = current;
                 ProgressTotal = total;
             });
 
+            if (revision != _revision || CurrentGroup != groupId) return;
             LoggingService.Info("BACKUP-VM", $"Backup result: Success={result.Success}, MemberCount={result.MemberCount}");
             
             if (result.Success)
@@ -151,6 +219,7 @@ public partial class MemberBackupViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            if (revision != _revision) return;
             StatusMessage = $"✗ Failed to create backup: {ex.Message}";
             LoggingService.Error("BACKUP-UI", ex, "Failed to create backup");
         }
@@ -161,52 +230,60 @@ public partial class MemberBackupViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task LoadBackupMembersAsync(BackupViewModel? backup)
     {
-        if (backup == null) return;
-
+        if (backup == null || !Backups.Contains(backup) || IsCreatingBackup || IsRestoringBackup) return;
+        var group = _loadedGroup;
+        if (string.IsNullOrEmpty(group) || CurrentGroup != group) return;
+        ClearSnapshot();
+        var revision = _revision;
+        SelectedBackup = backup;
+        IsLoadingMembers = true;
+        StatusMessage = "Reading saved members…";
         try
         {
-            IsLoadingMembers = true;
-            BackupMembers.Clear();
-            SelectedBackup = backup;
-            ComparisonResult = null;
-
-            var members = await _backupService.GetBackupMembersAsync(backup.BackupId);
-
-            foreach (var member in members)
-            {
-                BackupMembers.Add(new MemberBackupItemViewModel(member));
-            }
-
-            StatusMessage = $"Loaded {members.Count} members from backup";
-
-            // Automatically compare with current
-            await CompareWithCurrentAsync();
+            // SQLite reads can complete synchronously. Keep large snapshots off the dispatcher.
+            var members = await Task.Run(() => _backupService.GetBackupMembersAsync(backup.BackupId));
+            if (revision != _revision || CurrentGroup != group) return;
+            if (members.Any(m => m.GroupId != group || m.BackupId != backup.BackupId))
+                throw new InvalidOperationException("This backup does not match the selected group.");
+            var directory = new MemberRoleDirectory(await MemberRoleDirectory.ReadCacheAsync(_cache, group));
+            if (revision != _revision || CurrentGroup != group) return;
+            BackupMembers = new(members.Select(m => new MemberBackupItemViewModel(m) {
+                RoleNames = directory.BackupSummary(m.RoleNames, m.RoleIds)
+            }));
+            FilterRows();
+            StatusMessage = members.Count == backup.MemberCount ? "" : "The saved count has changed. Reload the backup list.";
         }
         catch (Exception ex)
         {
-            StatusMessage = $"✗ Failed to load backup members: {ex.Message}";
+            if (revision != _revision) return;
+            StatusMessage = $"Could not read the saved members. {ex.Message}";
             LoggingService.Error("BACKUP-UI", ex, "Failed to load backup members");
         }
         finally
         {
-            IsLoadingMembers = false;
+            if (revision == _revision) IsLoadingMembers = false;
         }
     }
 
     [RelayCommand]
     private async Task CompareWithCurrentAsync()
     {
-        if (SelectedBackup == null) return;
-
+        if (SelectedBackup == null || IsLoadingMembers || IsComparing || _loadedGroup != CurrentGroup) return;
+        var revision = _revision;
         try
         {
-            StatusMessage = "Comparing with current members...";
-
+            IsComparing = true;
+            ShowMissingOnly = false;
+            ComparisonResult = null;
+            foreach (var member in BackupMembers) member.IsMissing = false;
+            StatusMessage = "Checking the current roster with VRChat…";
             var comparison = await _backupService.CompareBackupWithCurrentAsync(SelectedBackup.BackupId);
-
+            if (revision != _revision || _loadedGroup != CurrentGroup) return;
+            if (comparison.BackupMemberCount != BackupMembers.Count)
+                throw new InvalidOperationException("The saved roster changed. Reopen the backup.");
             ComparisonResult = new ComparisonResultViewModel
             {
                 BackupMemberCount = comparison.BackupMemberCount,
@@ -214,29 +291,33 @@ public partial class MemberBackupViewModel : ObservableObject
                 MissingMemberCount = comparison.MissingMembers.Count,
                 NewMemberCount = comparison.NewMembers.Count
             };
-
-            // Update member statuses
             var missingIds = comparison.MissingMembers.Select(m => m.UserId).ToHashSet();
-            foreach (var member in BackupMembers)
-            {
-                member.IsMissing = missingIds.Contains(member.UserId);
-            }
-
-            StatusMessage = $"Comparison complete: {comparison.MissingMembers.Count} missing, {comparison.NewMembers.Count} new";
+            foreach (var member in BackupMembers) member.IsMissing = missingIds.Contains(member.UserId);
+            FilterRows();
+            StatusMessage = "";
         }
         catch (Exception ex)
         {
-            StatusMessage = $"✗ Failed to compare: {ex.Message}";
+            if (revision != _revision) return;
+            StatusMessage = $"Could not compare members. {ex.Message}";
             LoggingService.Error("BACKUP-UI", ex, "Failed to compare backup");
+        }
+        finally
+        {
+            if (revision == _revision) IsComparing = false;
         }
     }
 
     [RelayCommand]
     private async Task RestoreBackupAsync()
     {
-        if (SelectedBackup == null || IsRestoringBackup) return;
+        if (SelectedBackup == null || !CanUseSnapshot || _loadedGroup != CurrentGroup) return;
+        var revision = _revision;
         var backupId = SelectedBackup.BackupId;
-        var recipients = await _backupService.GetBackupMembersAsync(backupId);
+        List<MemberBackupEntity> recipients;
+        try { recipients = await _backupService.GetBackupMembersAsync(backupId); }
+        catch (Exception ex) { StatusMessage = $"Could not read the saved members. {ex.Message}"; return; }
+        if (revision != _revision || !CanUseSnapshot || recipients.Count != BackupMembers.Count) return;
         var groupId = recipients.FirstOrDefault()?.GroupId;
         if (string.IsNullOrWhiteSpace(groupId) || recipients.Any(m => m.GroupId != groupId) || (_settingsService.CurrentGroupId ?? _settingsService.Settings.GroupId) != groupId) { StatusMessage = "Backup does not match the selected group."; return; }
         if (!GroupInvitePresentation.Confirm(groupId, recipients.Select(m => $"{m.DisplayName} ({m.UserId})"))) { StatusMessage = "Restore invitations cancelled."; return; }
@@ -256,10 +337,12 @@ public partial class MemberBackupViewModel : ObservableObject
                 OnlyRestoreMissing,
                 (current, total) =>
                 {
+                    if (revision != _revision) return;
                     ProgressCurrent = current;
                     ProgressTotal = total;
                 });
 
+            if (revision != _revision) return;
             if (result.Success)
             {
                 var summary = $"✓ Restore complete!\n" +
@@ -281,7 +364,7 @@ public partial class MemberBackupViewModel : ObservableObject
 
                 // Refresh comparison without discarding the invitation outcome report.
                 await CompareWithCurrentAsync();
-                StatusMessage = summary;
+                if (revision == _revision) StatusMessage = summary;
             }
             else
             {
@@ -290,6 +373,7 @@ public partial class MemberBackupViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            if (revision != _revision) return;
             StatusMessage = $"✗ Failed to restore: {ex.Message}";
             LoggingService.Error("BACKUP-UI", ex, "Failed to restore backup");
         }
@@ -303,13 +387,19 @@ public partial class MemberBackupViewModel : ObservableObject
     [RelayCommand]
     private async Task DeleteBackupAsync(BackupViewModel? backup)
     {
-        if (backup == null) return;
+        if (backup == null || !Backups.Contains(backup) || _loadedGroup != CurrentGroup || IsCreatingBackup || IsRestoringBackup) return;
+        if (System.Windows.MessageBox.Show($"Delete the saved backup from {backup.CreatedAt:dd MMM yyyy HH:mm} ({backup.MemberCount:N0} members)? This cannot be undone.",
+            "Delete member backup", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning,
+            System.Windows.MessageBoxResult.No) != System.Windows.MessageBoxResult.Yes) return;
 
+        if (!Backups.Contains(backup) || _loadedGroup != CurrentGroup) return;
+        var revision = _revision;
         try
         {
             StatusMessage = "Deleting backup...";
 
             var success = await _backupService.DeleteBackupAsync(backup.BackupId);
+            if (revision != _revision) return;
 
             if (success)
             {
@@ -318,9 +408,7 @@ public partial class MemberBackupViewModel : ObservableObject
 
                 if (SelectedBackup?.BackupId == backup.BackupId)
                 {
-                    SelectedBackup = null;
-                    BackupMembers.Clear();
-                    ComparisonResult = null;
+                    ClearSnapshot();
                 }
             }
             else
@@ -330,6 +418,7 @@ public partial class MemberBackupViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            if (revision != _revision) return;
             StatusMessage = $"✗ Failed to delete backup: {ex.Message}";
             LoggingService.Error("BACKUP-UI", ex, "Failed to delete backup");
         }
@@ -350,6 +439,7 @@ public partial class BackupViewModel : ObservableObject
     [ObservableProperty]
     private string? _description;
 
+    public string Title => string.IsNullOrWhiteSpace(Description) ? "Member snapshot" : Description;
     public string DisplayText => string.IsNullOrEmpty(Description)
         ? $"{CreatedAt:yyyy-MM-dd HH:mm:ss} ({MemberCount} members)"
         : $"{Description} - {CreatedAt:yyyy-MM-dd HH:mm:ss} ({MemberCount} members)";
@@ -357,7 +447,7 @@ public partial class BackupViewModel : ObservableObject
     public BackupViewModel(BackupInfo backup)
     {
         BackupId = backup.BackupId;
-        CreatedAt = backup.CreatedAt;
+        CreatedAt = DateTime.SpecifyKind(backup.CreatedAt, DateTimeKind.Utc).ToLocalTime();
         MemberCount = backup.MemberCount;
         Description = backup.Description;
     }
@@ -385,6 +475,9 @@ public partial class MemberBackupItemViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isMissing;
+
+    public string Roles => string.IsNullOrWhiteSpace(RoleNames) ? "—" : RoleNames;
+    public string Joined => JoinedAt?.ToString("dd MMM yyyy") ?? "—";
 
     public MemberBackupItemViewModel(MemberBackupEntity member)
     {

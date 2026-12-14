@@ -38,6 +38,9 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private string _newGroupName = "";
 
+    [ObservableProperty] private string _addGroupError = "";
+    partial void OnNewGroupIdChanged(string value) => AddGroupError = "";
+
     [ObservableProperty]
     private bool _isDiscoveringGroups;
 
@@ -206,6 +209,7 @@ public partial class MainViewModel : ObservableObject
     partial void OnSelectedGroupChanged(GroupConfiguration? value)
     {
         GroupJoinRequestsVM?.ResetGroup();
+        MemberBackupVM?.ResetGroup();
         InstanceCreatorVM?.ResetGroup();
         InstanceInviterVM?.StopAutoInvite();
         ActivityCentreVM?.ChangeGroup(null);
@@ -226,6 +230,7 @@ public partial class MainViewModel : ObservableObject
             GroupId = value.GroupId;
             _settingsService.CurrentGroupId = value.GroupId;
             _settingsService.Settings.GroupId = value.GroupId; // Sync legacy setting
+            if (CurrentModule == "MemberBackup" && MemberBackupVM != null) _ = MemberBackupVM.InitializeAsync();
             DiscordSettingsVM?.RefreshGroup();
             _settingsService.Save();
             
@@ -285,6 +290,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void ShowAddGroupDialog()
     {
+        AddGroupError = "";
         IsAddingNewGroup = true;
         NewGroupId = "";
         NewGroupName = "";
@@ -301,26 +307,39 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task AddNewGroupAsync()
     {
-        if (string.IsNullOrWhiteSpace(NewGroupId))
+        var input = NewGroupId;
+        var id = GroupAccess.ParseId(input);
+        if (id == null)
         {
+            AddGroupError = "Enter the full grp_ ID or paste the group's vrchat.com/home/group link.";
+            return;
+        }
+        if (ManagedGroups.Any(g => g.GroupId == id))
+        {
+            AddGroupError = "This group is already in your list. Select it under Active group.";
             return;
         }
 
-        // Check if group already exists
-        if (ManagedGroups.Any(g => g.GroupId == NewGroupId))
+        AddGroupError = "";
+        GroupInfo? groupInfo;
+        try { groupInfo = await _apiService.GetGroupAsync(id, requireSuccess: true); }
+        catch (Exception ex)
         {
-            Console.WriteLine($"[DEBUG] Group {NewGroupId} already exists");
+            if (IsAddingNewGroup && NewGroupId == input) AddGroupError = GroupAccess.Explain(ex);
+            return;
+        }
+        if (!IsAddingNewGroup || NewGroupId != input || ManagedGroups.Any(g => g.GroupId == id)) return;
+        if (groupInfo?.Id != id)
+        {
+            AddGroupError = "VRChat did not return the requested group. Check its ID before adding it.";
             return;
         }
 
-        // Try to fetch group info from VRChat to validate and get name
-        var groupInfo = await _apiService.GetGroupAsync(NewGroupId);
-        
         var config = new GroupConfiguration
         {
-            GroupId = NewGroupId,
-            GroupName = groupInfo != null ? groupInfo.Name : (string.IsNullOrWhiteSpace(NewGroupName) ? "Unknown Group" : NewGroupName),
-            GroupIconUrl = groupInfo?.IconUrl,
+            GroupId = id,
+            GroupName = string.IsNullOrWhiteSpace(NewGroupName) ? groupInfo.Name : NewGroupName.Trim(),
+            GroupIconUrl = groupInfo.IconUrl,
             AddedAt = DateTime.UtcNow,
             LastAccessed = DateTime.UtcNow
         };
@@ -499,6 +518,7 @@ public partial class MainViewModel : ObservableObject
     {
         ActivityCentreVM?.ChangeGroup(null);
         GroupJoinRequestsVM?.ResetGroup();
+        MemberBackupVM?.ResetGroup();
         InstanceCreatorVM?.ResetGroup();
         DashboardVM?.ChangeGroup(null);
         AutoCloserVM?.RefreshGroup(null);

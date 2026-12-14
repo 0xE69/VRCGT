@@ -33,6 +33,9 @@
                         <TextBlock Text="{Binding Main.SelectedGroup.GroupName, FallbackValue='', TargetNullValue=''}" Style="{StaticResource Hint}" MaxWidth="190" Margin="0,0,10,0"/>
                         <TextBlock Text="{Binding Status}" Style="{StaticResource Hint}" AutomationProperties.LiveSetting="Polite"/>
                     </DockPanel>
+                    <TextBlock Text="{Binding RefreshProblem}" TextWrapping="Wrap" Margin="0,5,10,0" FontSize="12"
+                               Foreground="{DynamicResource VrcWarning}" AutomationProperties.LiveSetting="Polite"
+                               Visibility="{Binding RefreshProblem, Converter={StaticResource EmptyStringToVisibilityConverter}}"/>
                 </StackPanel>
             </DockPanel>
             <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,-10,12">

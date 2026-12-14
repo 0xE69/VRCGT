@@ -54,7 +54,30 @@ internal static class Program
         WaitFor(() => refresh.IsCompleted);
         if (vm.Requests != "—" || vm.Connection != "2/3 checks passed" || services.ModerationCalls != 0)
             throw new Exception("Request failure shown as zero or triggered moderation.");
+        if (!vm.RefreshProblem.Contains("Join requests") || !vm.RefreshProblem.Contains("HTTP 403"))
+            throw new Exception("Missing scoped dashboard advice");
         services.DenyRequests = false;
+        foreach (var (code, advice) in new[] { (401, "Sign in"), (403, "permissions"), (404, "group ID"), (429, "limiting"), (503, "later") })
+        {
+            services.GroupFailure = (System.Net.HttpStatusCode)code;
+            refresh = vm.RefreshCommand.ExecuteAsync(null);
+            WaitFor(() => refresh.IsCompleted);
+            if (vm.Connection != "Unavailable" || vm.RefreshProblem.Contains("PRIVATE") ||
+                !vm.RefreshProblem.Contains($"HTTP {code}") || !vm.RefreshProblem.Contains(advice) ||
+                !vm.RefreshProblem.Contains("Group info, Instances, Join requests") || vm.Rooms != "—" || vm.Requests != "—")
+                throw new Exception("Missing dashboard error detail " + vm.RefreshProblem);
+        }
+        services.GroupFailure = null;
+        refresh = vm.RefreshCommand.ExecuteAsync(null);
+        WaitFor(() => refresh.IsCompleted);
+        if (vm.RefreshProblem.Length != 0 || vm.Connection != "Connected")
+            throw new Exception("Stale dashboard failure after recovery");
+        var id = main.GroupId;
+        if (GroupAccess.ParseId($" https://vrchat.com/home/group/{id}/?tab=about ") != id ||
+            GroupAccess.ParseId($" {id} ") != id || GroupAccess.ParseId("gmem_invalid") != null ||
+            GroupAccess.ParseId($"https://unrelated.invalid/home/group/{id}") != null)
+            throw new Exception("Group ID normalization or validation failed");
+        Console.WriteLine("PASS dashboard failure details, recovery, group links and invalid group input");
         services.PendingInstances = new();
         refresh = vm.RefreshCommand.ExecuteAsync(null);
         WaitFor(() => vm.Busy && !main.GroupInfoVM!.IsBusy);
@@ -80,6 +103,13 @@ internal static class Program
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/VRCGroupTools;component/Themes/ApplicationResources.xaml") });
         using var services = new PreviewServices(); typeof(App).GetProperty("Services")!.SetValue(null, services);
+        if (args.Contains("--members-only"))
+        {
+            var model = (MainViewModel)services.GetService(typeof(MainViewModel))!;
+            model.Initialize();
+            MemberReviewTests.Run(model, services, output);
+            return 0;
+        }
         if (args.Contains("--discovery-only"))
         {
             var model = (MainViewModel)services.GetService(typeof(MainViewModel))!;
@@ -106,6 +136,8 @@ internal static class Program
         catch (Exception ex) { failed++; Console.WriteLine("FAIL storage " + ex); }
         try { WorkspaceTests.History(main, services.Root); Console.WriteLine("PASS instance history, log isolation, reopen draft, room reuse and status"); }
         catch (Exception ex) { failed++; Console.WriteLine("FAIL history " + ex); }
+        try { MemberReviewTests.Run(main, services, output); }
+        catch (Exception ex) { failed++; Console.WriteLine("FAIL member review " + ex); }
         if (args.Contains("--workspace-only")) return failed;
         try { DiscoveryTests.Run(main.InstanceCreatorVM!, services, output); }
         catch (Exception ex) { failed++; Console.WriteLine("FAIL discovery " + ex); }

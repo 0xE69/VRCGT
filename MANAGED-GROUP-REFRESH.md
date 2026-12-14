@@ -30,7 +30,13 @@ On the first visit to **Members**, VRCGT loads the group's SQLite copy or fetche
 
 After VRChat confirms a role addition or removal in **Members**, VRCGT updates the matching saved record. A successful kick or ban there removes the row. If a local write fails, the status tells you to refresh. A refresh interrupted during pagination keeps the previous complete roster available.
 
-A roster can become stale after another user or another screen changes membership. Choose **Members → Refresh** before relying on recent changes. For a point-in-time record, open **Member backup → Create backup**. **Compare** identifies differences and **Restore via invites** lets you review re-invitations.
+A roster can become stale after another user or another screen changes membership. Choose **Members → Refresh** before relying on recent changes. For a point-in-time record, open **Member backup → Create backup**. **View members** opens a searchable saved list. **Compare with live group** checks the current roster and **Restore via invites** lets you review re-invitations.
+
+### Refresh errors in version 1.2.10
+
+In **Manage groups → Add group**, paste a full `grp_` ID or a VRChat group URL. VRCGT checks the group with VRChat before saving it. If an older entry has an invalid ID, add the correct group and select it. Keep the original entry while you review its settings.
+
+Open **Activity centre** and select **Audit monitor** or **Dashboard refresh** to see which request failed. For HTTP 401, sign in again. For HTTP 403, check the selected group's permissions for the affected feature. For HTTP 404, verify the group and account access. Wait before retrying a rate limit (429) or service error (5xx).
 
 ## If the graph is missing or looks old
 

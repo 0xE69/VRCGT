@@ -14,6 +14,7 @@ public sealed class PreviewServices : IServiceProvider, IDisposable
     public List<GroupConfiguration> Groups = new() { new GroupConfiguration { GroupId = "grp_11111111-1111-1111-1111-111111111111", GroupName = "Aurora Collective" } };
     public PreviewServices() { Directory.CreateDirectory(Root); }
     public bool DenyRequests;
+    public System.Net.HttpStatusCode? GroupFailure;
     public bool FailSettingsSave;
     public Func<WorldCategory, CancellationToken, Task<IReadOnlyList<WorldSuggestion>>>? Discover;
     public int ModerationCalls;
@@ -70,12 +71,14 @@ public class PreviewProxy : DispatchProxy
         if (name == "StartPollingAsync") Owner.Polling = true;
         if (name == "StopPolling") Owner.Polling = false;
         if (name == "GetGroupJoinRequestsAsync" && Owner.PendingRequests != null) return Owner.PendingRequests.Task;
+        if (Owner.GroupFailure is { } code && name is "GetGroupAsync" or "GetGroupInstancesAsync" or "GetGroupJoinRequestsAsync")
+            throw new HttpRequestException("PRIVATE", null, code);
         if (name == "GetGroupAsync")
             return Task.FromResult(new GroupInfo { Id = (string)args![0]!, Name = "Aurora Collective", MemberCount = 9805, OnlineCount = 248 });
         if (name == "GetGroupInstancesAsync")
             return Owner.PendingInstances?.Task ?? Task.FromResult(new List<GroupInstanceDetails> { new() { UserCount = 41 }, new() { UserCount = 19 } });
         if (name == "GetGroupJoinRequestsAsync" && Owner.DenyRequests)
-            return Task.FromException<List<GroupJoinRequest>>(new HttpRequestException("Access unavailable"));
+            return Task.FromException<List<GroupJoinRequest>>(new HttpRequestException("Access unavailable", null, System.Net.HttpStatusCode.Forbidden));
         if (name == "RespondToGroupJoinRequestAsync") Owner.ModerationCalls++;
         if (name == "GetGroupRolesAsync")
             return Task.FromResult(new List<GroupRole> { new() { RoleId = "grol_11111111-1111-1111-1111-111111111111", Name = "Event host" } });

@@ -10,6 +10,7 @@ public sealed partial class DashboardViewModel(MainViewModel main, IVRChatApiSer
     public MainViewModel Main { get; } = main;
     [ObservableProperty] private string _background = "Checking…";
     [ObservableProperty] private string _backgroundNote = "View activity";
+    [ObservableProperty] private string _refreshProblem = "";
     private int _generation;
     private string? _group;
     private DateTimeOffset? _lastSuccess;
@@ -77,6 +78,7 @@ public sealed partial class DashboardViewModel(MainViewModel main, IVRChatApiSer
         Members = Online = Rooms = Requests = Incidents = "—";
         Occupancy = "Waiting for data";
         Connection = "Not checked";
+        RefreshProblem = "";
         LastContact = "No successful check";
         Status = string.IsNullOrEmpty(id) ? "Select a managed group to get started."
             : Automatic ? "Ready to refresh." : "Automatic refresh paused. Choose Refresh for a snapshot.";
@@ -89,10 +91,21 @@ public sealed partial class DashboardViewModel(MainViewModel main, IVRChatApiSer
     {
         var group = _group;
         if (Busy || string.IsNullOrWhiteSpace(group) || api.CurrentGroupId != group || Main.GroupInfoVM == null) return;
+        if (GroupAccess.ParseId(group) != group)
+        {
+            Connection = "Invalid group ID";
+            RefreshProblem = GroupAccess.InvalidGroup;
+            Status = "Check the active group";
+            _checked = DateTimeOffset.Now;
+            LoggingService.Warn("DASHBOARD", "Invalid group ID");
+            return;
+        }
         var generation = _generation;
         bool Current() => generation == _generation && api.CurrentGroupId == group;
         Busy = true;
         Status = "Checking group activity…";
+        RefreshProblem = "";
+        var problems = new List<(string Area, string Reason)>();
         var checks = 0;
         bool saved = true;
         void Success()
@@ -121,6 +134,8 @@ public sealed partial class DashboardViewModel(MainViewModel main, IVRChatApiSer
                 Members = _count?.ToString("N0") ?? "—";
                 Online = fresh.Online?.ToString("N0") ?? "—";
             }
+            else problems.Add(("Group info", string.IsNullOrEmpty(Main.GroupInfoVM.ErrorMessage)
+                ? "Check the group ID." : Main.GroupInfoVM.ErrorMessage));
             _samples = DashboardHistory.Merge(samples ?? _samples, fresh, DateTimeOffset.Now);
             if (fresh != null && saved)
             {
@@ -129,13 +144,13 @@ public sealed partial class DashboardViewModel(MainViewModel main, IVRChatApiSer
                 if (!Current()) return;
             }
             Plot();
-            var rooms = await Read(() => api.GetGroupInstancesAsync(group));
+            var rooms = await Read(() => api.GetGroupInstancesAsync(group), reason => problems.Add(("Instances", reason)));
             if (!Current()) return;
             if (rooms != null) Success();
             Rooms = rooms?.Count.ToString("N0") ?? "—";
             Occupancy = rooms == null || rooms.Any(r => !r.HasUserCount) ? "Occupancy unavailable"
                 : $"{rooms.Sum(r => (long)r.UserCount):N0} in instances";
-            var requests = await Read(() => api.GetGroupJoinRequestsAsync(group));
+            var requests = await Read(() => api.GetGroupJoinRequestsAsync(group), reason => problems.Add(("Join requests", reason)));
             if (!Current()) return;
             if (requests != null) Success();
             Requests = requests?.Count.ToString("N0") ?? "—";
@@ -147,6 +162,8 @@ public sealed partial class DashboardViewModel(MainViewModel main, IVRChatApiSer
             if (!Current()) return;
             _audit = logs;
             _checked = DateTimeOffset.Now;
+            RefreshProblem = string.Join("  ·  ", problems.GroupBy(p => p.Reason)
+                .Select(issue => $"{string.Join(", ", issue.Select(p => p.Area))} — {issue.Key}"));
             Connection = checks switch { 3 => "Connected", 0 => "Unavailable", _ => $"{checks}/3 checks passed" };
             LastContact = _lastSuccess is { } last ? $"Last success {last:dd MMM HH:mm:ss}" : "No successful check";
             Status = $"Checked {_checked:HH:mm:ss}" + (checks < 3 || incidents == null || logs == null ? "  ·  Some data unavailable" : "")
@@ -155,16 +172,28 @@ public sealed partial class DashboardViewModel(MainViewModel main, IVRChatApiSer
         }
         catch (Exception e)
         {
-            if (Current()) { Status = "Refresh failed. Check your connection and try again."; Connection = "Check failed"; }
+            if (Current())
+            {
+                _checked = DateTimeOffset.Now;
+                Status = "Refresh failed";
+                RefreshProblem = GroupAccess.Explain(e);
+                Connection = "Check failed";
+            }
             LoggingService.Warn("DASHBOARD", e.GetType().Name);
         }
         finally { if (generation == _generation) Busy = false; }
     }
 
-    private static async Task<T?> Read<T>(Func<Task<T>> query) where T : class?
+    private static async Task<T?> Read<T>(Func<Task<T>> query, Action<string>? report = null) where T : class?
     {
         try { return await query(); }
-        catch (Exception ex) { LoggingService.Warn("DASHBOARD", ex.GetType().Name); return null; }
+        catch (Exception ex)
+        {
+            var reason = GroupAccess.Explain(ex);
+            report?.Invoke(reason);
+            LoggingService.Warn("DASHBOARD", $"{reason} {ex.GetType().Name}");
+            return null;
+        }
     }
 
     public void Plot()

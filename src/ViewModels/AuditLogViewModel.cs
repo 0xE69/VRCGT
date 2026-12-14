@@ -116,6 +116,14 @@ public partial class AuditLogViewModel : ObservableObject
             
             if (!string.IsNullOrEmpty(groupId))
             {
+                if (GroupAccess.ParseId(groupId) != groupId)
+                {
+                    ClearGroup();
+                    StartFailed = true;
+                    StatusMessage = GroupAccess.InvalidGroup;
+                    LoggingService.Warn("AUDIT-SVC", "Invalid group ID");
+                    return;
+                }
                 if (_activeGroup != groupId)
                 {
                     _activeGroup = groupId;
@@ -139,8 +147,8 @@ public partial class AuditLogViewModel : ObservableObject
         catch (Exception ex)
         {
             StartFailed = true;
-            StatusMessage = $"✗ Error: {ex.Message}";
-            Console.WriteLine($"[AUDIT-VM] ERROR: {ex}");
+            StatusMessage = "Could not start the audit monitor. Check the local database and try again.";
+            LoggingService.Warn("AUDIT-SVC", $"Audit start failed {ex.GetType().Name}");
         }
         finally
         {
@@ -331,11 +339,19 @@ public partial class AuditLogViewModel : ObservableObject
         };
     }
 
+    private bool CanReadActiveGroup()
+    {
+        var group = _apiService.CurrentGroupId;
+        if (string.IsNullOrEmpty(group)) return false;
+        if (group == _activeGroup && GroupAccess.ParseId(group) == group) return true;
+        StatusMessage = GroupAccess.InvalidGroup;
+        return false;
+    }
+
     [RelayCommand]
     private async Task FetchHistoryAsync()
     {
-        if (string.IsNullOrEmpty(_apiService.CurrentGroupId)) return;
-        if (IsFetchingHistory) return;
+        if (!CanReadActiveGroup() || IsFetchingHistory) return;
 
         Console.WriteLine("[AUDIT-VM] FetchHistoryAsync() called - fetching historical logs");
         IsFetchingHistory = true;
@@ -370,8 +386,7 @@ public partial class AuditLogViewModel : ObservableObject
     [RelayCommand]
     private async Task RefreshAsync()
     {
-        if (string.IsNullOrEmpty(_apiService.CurrentGroupId)) return;
-        if (IsLoading) return;
+        if (!CanReadActiveGroup() || IsLoading) return;
 
         Console.WriteLine("[AUDIT-VM] RefreshAsync() called");
         IsLoading = true;

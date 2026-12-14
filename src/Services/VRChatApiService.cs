@@ -24,7 +24,7 @@ public interface IVRChatApiService
     DateTimeOffset GroupInviteRetryAfterUtc => DateTimeOffset.MinValue;
     Task<List<GroupMember>> GetGroupMembersAsync(string groupId, Action<int, int>? progressCallback = null, bool requireComplete = false);
     Task<List<GroupBanEntry>> GetGroupBansAsync(string groupId, Action<int, int>? progressCallback = null);
-    Task<GroupInfo?> GetGroupAsync(string groupId);
+    Task<GroupInfo?> GetGroupAsync(string groupId, bool requireSuccess = false);
     Task<bool> SendGroupInviteAsync(string groupId, string userId);
     Task<bool> SendGroupInviteGuardedAsync(string groupId, string userId, Func<bool> canSend) => SendGroupInviteAsync(groupId, userId);
     long InvitationSession => 0;
@@ -286,6 +286,11 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
 
     private void LogHttp(string tag, string url, HttpResponseMessage response, string content, string? extra = null)
     {
+        if (tag is "GROUP" or "GROUP-INSTANCES" or "GROUP-REQUESTS")
+        {
+            LoggingService.Debug(tag, $"HTTP {(int)response.StatusCode}");
+            return;
+        }
         var safeUrl = SanitizeUrl(url);
         var status = $"{(int)response.StatusCode} {response.StatusCode}";
         var prefix = extra == null
@@ -656,15 +661,16 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         return bans;
     }
 
-    public async Task<GroupInfo?> GetGroupAsync(string groupId)
+    public async Task<GroupInfo?> GetGroupAsync(string groupId, bool requireSuccess = false)
     {
         try
         {
             await RateLimitAsync();
             var url = $"groups/{groupId}?apiKey={ApiKey}";
-            var response = await _httpClient.GetAsync(url);
+            using var response = await _httpClient.GetAsync(url);
             var content = await response.Content.ReadAsStringAsync();
             LogHttp("GROUP", url, response, content);
+            if (requireSuccess) response.EnsureSuccessStatusCode();
             if (!response.IsSuccessStatusCode)
             {
                 return null;
@@ -676,6 +682,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                 return null;
             }
 
+            if (requireSuccess && json["id"]?.ToString() != groupId) return null;
             var links = new List<string>();
             if (json["links"] is JArray linkArr)
             {
@@ -743,6 +750,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         }
         catch (Exception ex)
         {
+            if (requireSuccess) throw;
             Console.WriteLine($"[GROUP] Exception: {ex.Message}");
             return null;
         }
@@ -1533,7 +1541,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             Console.WriteLine($"[AUDIT-API] Request: groups/{groupId}/auditLogs?n={count}&offset={offset}");
             
             using var response = await _httpClient.GetAsync(url);
-            Console.WriteLine($"[AUDIT-API] Response Status: {response.StatusCode}");
+            LoggingService.Debug("AUDIT-API", $"HTTP {(int)response.StatusCode}");
             
             if (!response.IsSuccessStatusCode)
             {
@@ -1546,9 +1554,10 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                 }
                 var reason = response.StatusCode switch
                 {
-                    HttpStatusCode.Unauthorized => "VRChat session expired or is not authorized. Sign in again.",
-                    HttpStatusCode.Forbidden => "VRChat denied access to this group's audit logs. Check audit permissions.",
-                    HttpStatusCode.TooManyRequests => $"VRChat rate limited audit requests. Retry after {_auditRetryAfterUtc:u}.",
+                    HttpStatusCode.Unauthorized => "HTTP 401. VRChat could not verify the session. Sign in again.",
+                    HttpStatusCode.Forbidden => "HTTP 403. Check this account's audit log permissions for the selected group.",
+                    HttpStatusCode.BadRequest or HttpStatusCode.NotFound => $"HTTP {(int)response.StatusCode}. Check the group ID and this account's access.",
+                    HttpStatusCode.TooManyRequests => $"HTTP 429. VRChat rate limited audit requests. Retry after {_auditRetryAfterUtc:u}.",
                     _ => $"VRChat audit request failed (HTTP {(int)response.StatusCode} {response.StatusCode})."
                 };
                 throw new AuditLogFetchException(reason);
@@ -1569,8 +1578,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         }
         catch (Exception ex)
         {
-            // Include inner transport exceptions in diagnostics instead of losing the cause.
-            Console.WriteLine($"[AUDIT-API] Audit request failed: {ex}");
+            LoggingService.Warn("AUDIT-API", ex is AuditLogFetchException ? ex.Message : ex.GetType().Name);
             if (ex is AuditLogFetchException) throw;
             var message = ex switch
             {
@@ -2655,9 +2663,8 @@ public class GroupMember
     public List<string> RoleIds { get; set; } = new();
     public bool? IsAgeVerified { get; set; }
 
-    public string RoleSummary => RoleIds == null || RoleIds.Count == 0
-        ? string.Empty
-        : string.Join(", ", RoleIds);
+    [System.Text.Json.Serialization.JsonIgnore, Newtonsoft.Json.JsonIgnore]
+    public string RoleSummary { get; internal set; } = "";
 }
 
 public class GroupBanEntry

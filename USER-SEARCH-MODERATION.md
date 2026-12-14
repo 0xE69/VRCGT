@@ -9,6 +9,14 @@ First check **Active group** in the sidebar. The profile belongs to a VRChat acc
 - **User search** accepts a name or user ID. Press **Enter** or choose **Search** and select the matching profile. Compare the ID when several accounts have the same display name.
 - **Bans** separates group and instance bans. Use **Refresh** to check current entries or **Load cached** for the saved list.
 
+## Inspect membership and saved backups
+
+From version 1.2.10, **Members → Role** shows role names from the selected group. Choose a member and open **View profile** for their join date, roles and **Copy ID**. **Load cached** uses locally saved names. **Refresh** retrieves the latest roster and roles. If a role is unavailable, VRCGT keeps its membership ID for filtering and disables changes to that role.
+
+In **Member backup**, choose **View members** beside a saved date. Search by display name, user ID or role. The list opens locally and keeps role names recorded in the backup. Older entries that contain only IDs use the group's saved role names where possible. **Back to backups** returns to the list.
+
+Choose **Compare with live group** to fetch the current roster. **Missing only** shows people in the backup who are absent from the current group. Search and display filters do not change restore recipients. **Restore via invites** is a separate action with its own confirmation.
+
 ## Review a change
 
 In **Members**, select the name to open **Member details**. Check **Current roles**, then use **Assign role → Add** or the remove control next to an existing role. After VRChat accepts a change here, VRCGT updates the saved roster. Use **Members → Refresh** to pick up changes made in **User search** or elsewhere.
@@ -32,7 +40,7 @@ In **Security → Activity limits**, each action has its own **Watch** switch, *
 
 | Goal | Where to go |
 | --- | --- |
-| Find people missing from a group | In **Member backup**, select a saved roster and choose **Compare**. Review **Missing members only** and the recipient list before confirming **Restore via invites**. A recipient must accept to rejoin. |
+| Find people missing from a group | In **Member backup**, select **View members → Compare with live group**. Review **Only restore missing members** and the recipient list before confirming **Restore via invites**. A recipient must accept to rejoin. |
 | Review bulk role changes | In **Kill switch**, choose **Load members with roles**, select the roles and people, then **Review role removal**. The review shows the scope before you confirm. |
 | Recover saved role assignments | In **Kill switch → Restore roles**, choose **Load snapshots**. Check the snapshot and individual assignments before restoring selected roles. |
 

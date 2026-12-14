@@ -9,6 +9,31 @@
             <Setter Property="FontFamily" Value="Consolas" />
             <Setter Property="Foreground" Value="{DynamicResource VrcMuted}" />
         </Style>
+        <DataTemplate x:Key="RoleItem">
+            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" VerticalAlignment="Center"/>
+        </DataTemplate>
+        <Style x:Key="RoleOption" TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource VrcText}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="Row" Background="{DynamicResource VrcSurface}" Padding="12,9">
+                            <DockPanel>
+                                <materialDesign:PackIcon DockPanel.Dock="Right" x:Name="Tick" Kind="Check" Width="16" Height="16" Margin="8,0,0,0" Foreground="{DynamicResource VrcAccent}" Visibility="Hidden"/>
+                                <ContentPresenter MaxWidth="330" HorizontalAlignment="Left"/>
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource VrcSurfaceRaised}"/></Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource VrcAccentSurface}"/>
+                                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
@@ -35,7 +60,7 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button Content="Look up ID" Command="{Binding LookupUuidCommand}" Margin="10,0" ToolTip="Direct user lookup, independent of loaded/cached member rows. Does not ban on lookup." AutomationProperties.Name="Direct user lookup, independent of loaded/cached member rows. Does not ban on lookup." />
                     <TextBlock Text="Role" Foreground="{DynamicResource VrcMuted}" VerticalAlignment="Center" Margin="4,0,8,0" />
-                    <ComboBox ItemsSource="{Binding RoleFilters}" SelectedItem="{Binding SelectedRole}" Width="160" AutomationProperties.Name="Filter by role" MinHeight="34" Height="34" Padding="10,5" />
+                    <ComboBox ItemsSource="{Binding RoleFilters}" SelectedValuePath="RoleId" SelectedValue="{Binding SelectedRole, Mode=TwoWay}" TextSearch.TextPath="Name" Width="186" MaxDropDownHeight="340" ItemTemplate="{StaticResource RoleItem}" ItemContainerStyle="{StaticResource RoleOption}" AutomationProperties.Name="Filter by role" MinHeight="34" Height="34" Padding="10,5" />
                 </StackPanel>
                 <TextBox Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Name or user ID" Style="{StaticResource VrcTextBox}" MinHeight="34" Height="34" Padding="10,5" VerticalContentAlignment="Center" />
             </DockPanel>
@@ -59,6 +84,16 @@
                         <TextBlock Text="Group members" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </DockPanel>
                     <DataGrid Grid.Row="1" ItemsSource="{Binding FilteredMembers}" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeRows="False" RowHeight="38" ColumnHeaderHeight="34" AlternatingRowBackground="{DynamicResource VrcSurface}">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow" BasedOn="{StaticResource MaterialDesignDataGridRow}">
+                                <Style.Triggers>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource VrcText}"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="Display name" Width="1.3*" MinWidth="90" SortMemberPath="DisplayName">
                                 <DataGridTemplateColumn.CellTemplate>
@@ -73,7 +108,7 @@
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="User ID" Binding="{Binding UserId}" Width="2.5*" ElementStyle="{StaticResource IdCell}" />
                             <DataGridTextColumn Header="Joined" Binding="{Binding JoinedAt}" Width="1.1*" ElementStyle="{StaticResource CellText}" />
-                            <DataGridTextColumn Header="Roles" Binding="{Binding RoleSummary}" Width="*" ElementStyle="{StaticResource CellText}" />
+                            <DataGridTextColumn Header="Roles" Binding="{Binding RoleSummary}" Width="1.25*" ElementStyle="{StaticResource CellText}" />
                         </DataGrid.Columns>
                     </DataGrid>
                     <Border Grid.Row="2" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="0,1,0,0" Padding="16,6" MinHeight="40">
@@ -125,8 +160,8 @@
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="Auto" />
                                                             </Grid.ColumnDefinitions>
-                                                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource VrcMuted}" VerticalAlignment="Center" />
-                                                            <Button Grid.Column="1" Content="✕" AutomationProperties.Name="Remove role" Command="{Binding DataContext.RemoveRoleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource VrcQuietButton}" Foreground="{DynamicResource VrcDanger}" Width="24" Height="34" Padding="0" />
+                                                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" Foreground="{DynamicResource VrcText}" VerticalAlignment="Center" />
+                                                            <Button Grid.Column="1" Content="✕" AutomationProperties.Name="Remove role" Visibility="{Binding CanEdit, Converter={StaticResource BooleanToVisibilityConverter}}" Command="{Binding DataContext.RemoveRoleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource VrcQuietButton}" Foreground="{DynamicResource VrcDanger}" Width="24" Height="34" Padding="0" />
                                                         </Grid>
                                                     </Border>
                                                 </DataTemplate>
@@ -144,7 +179,7 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <ComboBox ItemsSource="{Binding GroupRoles}" SelectedItem="{Binding SelectedRoleToAssign}" DisplayMemberPath="Name" Style="{StaticResource VrcComboBox}" Foreground="{DynamicResource VrcText}" />
+                                            <ComboBox ItemsSource="{Binding GroupRoles}" SelectedItem="{Binding SelectedRoleToAssign}" TextSearch.TextPath="Name" ItemTemplate="{StaticResource RoleItem}" ItemContainerStyle="{StaticResource RoleOption}" AutomationProperties.Name="Role to assign" Style="{StaticResource VrcComboBox}" Foreground="{DynamicResource VrcText}" />
                                             <Button Grid.Column="1" Content="Add" Padding="10,5" AutomationProperties.Name="Add role" Command="{Binding AssignRoleCommand}" MinWidth="55" Height="36" Margin="8,0,0,0" Style="{StaticResource VrcPrimaryButton}" Background="{DynamicResource VrcSuccessFill}" Foreground="{DynamicResource VrcOnAccent}" />
                                         </Grid>
                                     </StackPanel>

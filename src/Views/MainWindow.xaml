@@ -339,12 +339,13 @@
                     <StackPanel>
                         <TextBlock Text="Add a group" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" Margin="0,0,0,20"/>
 
-                        <TextBlock Text="Group ID" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,0,0,5"/>
-                        <TextBox Text="{Binding NewGroupId, UpdateSourceTrigger=PropertyChanged}" ToolTip="grp_xxxxxxxx-xxxx-xxxx-xxxx" FontSize="13" Foreground="{DynamicResource VrcText}" CaretBrush="{DynamicResource VrcText}" Margin="0,0,0,15" Style="{StaticResource VrcTextBox}"/>
+                        <TextBlock Text="Group ID or VRChat group link" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,0,0,5"/>
+                        <TextBox Text="{Binding NewGroupId, UpdateSourceTrigger=PropertyChanged}" ToolTip="grp_xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" FontSize="13" Foreground="{DynamicResource VrcText}" CaretBrush="{DynamicResource VrcText}" Margin="0,0,0,15" Style="{StaticResource VrcTextBox}"/>
 
                         <TextBlock Text="Group name (optional)" Foreground="{DynamicResource VrcMuted}" FontSize="12" Margin="0,0,0,5"/>
                         <TextBox Text="{Binding NewGroupName, UpdateSourceTrigger=PropertyChanged}" ToolTip="My Group" FontSize="13" Foreground="{DynamicResource VrcText}" CaretBrush="{DynamicResource VrcText}" Margin="0,0,0,30" Style="{StaticResource VrcTextBox}"/>
 
+                        <TextBlock Text="{Binding AddGroupError}" TextWrapping="Wrap" Foreground="{DynamicResource VrcWarning}" Margin="0,0,0,14" AutomationProperties.LiveSetting="Polite" Visibility="{Binding AddGroupError, Converter={StaticResource EmptyStringToVisibilityConverter}}"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Content="Cancel" Command="{Binding CancelAddGroupCommand}" Width="100" Height="36" Margin="0,0,10,0" Style="{StaticResource VrcSecondaryButton}"/>
                             <Button Content="Add group" Command="{Binding AddNewGroupCommand}" Width="120" Height="36" Style="{StaticResource VrcPrimaryButton}"/>

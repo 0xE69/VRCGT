@@ -10,6 +10,12 @@ using VRCGroupTools.Services;
 
 namespace VRCGroupTools.ViewModels;
 
+public sealed record ProfileMembership(string GroupName, string? JoinedAt, IReadOnlyList<string> Roles, string DisplayName)
+{
+    public string Joined => DateTime.TryParse(JoinedAt, out var date) ? $"Joined {date:dd MMM yyyy}" : "";
+    public string[] RoleLabels => Roles.Count == 0 ? ["No assigned roles"] : Roles.ToArray();
+}
+
 public partial class UserProfileViewModel : ObservableObject
 {
     private readonly IVRChatApiService? _apiService;
@@ -29,20 +35,35 @@ public partial class UserProfileViewModel : ObservableObject
     [ObservableProperty]
     private Brush _trustRankBrush = new SolidColorBrush(Colors.Gray);
 
-    public UserProfileViewModel(UserDetails user)
+    public ProfileMembership? Membership { get; }
+    public string DisplayName => User?.DisplayName ?? Membership?.DisplayName ?? "VRChat user";
+    public string Bio => string.IsNullOrWhiteSpace(User?.Bio) ? "No public bio." : User.Bio.Trim();
+    [ObservableProperty] private bool _loadFailed;
+    [ObservableProperty] private string _copyLabel = "Copy ID";
+
+    partial void OnUserChanged(UserDetails? value)
     {
+        OnPropertyChanged(nameof(DisplayName));
+        OnPropertyChanged(nameof(Bio));
+    }
+
+    public UserProfileViewModel(UserDetails user, ProfileMembership? membership = null)
+    {
+        Membership = membership;
         User = user;
         UserId = user.UserId;
         UpdateDisplays();
     }
 
-    public UserProfileViewModel(string userId, IVRChatApiService apiService)
+    public UserProfileViewModel(string userId, IVRChatApiService apiService, ProfileMembership? membership = null)
     {
+        Membership = membership;
         UserId = userId;
         _apiService = apiService;
         _ = LoadUserAsync();
     }
 
+    [RelayCommand]
     private async Task LoadUserAsync()
     {
         if (_apiService == null || IsLoading) return;
@@ -50,6 +71,7 @@ public partial class UserProfileViewModel : ObservableObject
         try 
         {
             IsLoading = true;
+            LoadFailed = false;
             TrustRank = "Loading...";
             
             var user = await _apiService.GetUserAsync(UserId);
@@ -60,12 +82,14 @@ public partial class UserProfileViewModel : ObservableObject
             }
             else
             {
-                TrustRank = "Failed to load";
+                TrustRank = "Profile unavailable";
+                LoadFailed = true;
             }
         }
         catch (Exception)
         {
-            TrustRank = "Error";
+            TrustRank = "Profile unavailable";
+            LoadFailed = true;
         }
         finally
         {
@@ -106,6 +130,15 @@ public partial class UserProfileViewModel : ObservableObject
 
         TrustRank = "Visitor";
         TrustRankBrush = new SolidColorBrush(Color.FromRgb(149, 165, 166));
+    }
+
+    [RelayCommand]
+    private async Task CopyIdAsync()
+    {
+        try { Clipboard.SetText(UserId); CopyLabel = "Copied"; }
+        catch (System.Runtime.InteropServices.ExternalException) { CopyLabel = "Try again"; }
+        await Task.Delay(1600);
+        CopyLabel = "Copy ID";
     }
 
     [RelayCommand]

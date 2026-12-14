@@ -558,6 +558,7 @@ public class UserProfileDisplay
 
 public class GroupRoleDisplay
 {
+    public bool CanEdit { get; set; } = true;
     public string RoleId { get; set; } = "";
     public string Name { get; set; } = "";
     public string? Description { get; set; }

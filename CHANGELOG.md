@@ -2,6 +2,13 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
+## [1.2.10] - 2026-12-14 (local preview)
+
+- Members shows role names in the filter, roster and profile. The new profile window includes a readable user ID, a copy button and group details.
+- Open **Member backup → View members** to search a saved roster locally. Use **Compare with live group** to check for missing members.
+- Dashboard, Audit logs and Activity centre explain failed group requests. Private reports retain HTTP status codes and the affected feature without including request URLs.
+- Add group accepts VRChat group links and checks the returned group before saving it.
+
 ## [1.2.9] - 2026-12-14
 
 - Open [World Explorer](docs/WORLD-EXPLORER.md) in Instance creator to browse 24 illustrated themes, popular worlds or a random theme.

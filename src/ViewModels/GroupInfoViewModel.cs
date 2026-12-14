@@ -138,6 +138,11 @@ public partial class GroupInfoViewModel : ObservableObject
             ErrorMessage = "Set a Group ID first.";
             return;
         }
+        if (GroupAccess.ParseId(groupId) != groupId)
+        {
+            ErrorMessage = GroupAccess.InvalidGroup;
+            return;
+        }
 
         IsBusy = true;
         ErrorMessage = string.Empty;
@@ -146,11 +151,11 @@ public partial class GroupInfoViewModel : ObservableObject
         {
             LoggingService.Debug("GroupInfo", $"Fetching group info for {groupId}");
 
-            var info = await _apiService.GetGroupAsync(groupId);
+            var info = await _apiService.GetGroupAsync(groupId, requireSuccess: true);
             if (request != _profileRequest || groupId != _mainViewModel.GroupId) return;
             if (info == null || info.Id != groupId)
             {
-                ErrorMessage = "Failed to load group info (null response).";
+                ErrorMessage = "VRChat did not return the selected group. Check the group ID.";
                 return;
             }
 
@@ -212,9 +217,9 @@ public partial class GroupInfoViewModel : ObservableObject
         catch (Exception ex)
         {
             if (request != _profileRequest || groupId != _mainViewModel.GroupId) return;
-            ErrorMessage = $"Error: {ex.Message}";
+            ErrorMessage = GroupAccess.Explain(ex);
             _discordPresence.ClearPresence();
-            LoggingService.Error("GroupInfo", ex, "RefreshAsync failed");
+            LoggingService.Warn("GroupInfo", $"{ErrorMessage} {ex.GetType().Name}");
         }
         finally
         {

@@ -114,7 +114,8 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
         var webhook = main.DiscordSettingsVM!.ActiveAuditCategories > 0;
         var missing = main.DiscordSettingsVM.MissingAuditWebhooks;
         Row("audit").Update(auditFailed ? "Error" : polling ? "Running" : loading ? "Starting" : "Paused",
-            auditFailed ? "Audit check failed. Check sign-in and group permissions." :
+            auditFailed ? (main.AuditLogVM.StartFailed ? main.AuditLogVM.StatusMessage :
+                auditInfo?.LastFailure ?? "Audit check failed. Review Audit logs.") :
             polling ? $"{audit.TotalLogCount:N0} saved entries. Pausing also stops security checks and audit webhooks." :
             loading ? "Loading saved audit records." : "Resume polling in Audit logs.",
             polling ? Due(auditInfo?.NextCheckUtc, "Scheduled") : "—", polling || loading,
@@ -188,7 +189,7 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
         active = dashboard.Automatic && main.CurrentModule == "Dashboard";
         fault = dashboard.LastCheckUtc != null && dashboard.Connection != "Connected";
         Row("dashboard").Update(!dashboard.Automatic ? "Paused" : fault ? "Error" : active ? "Running" : "Standby",
-            fault ? "Some group data was unavailable at the last check." : "Automatic checks run every five minutes while the Dashboard is open.",
+            fault ? (string.IsNullOrEmpty(dashboard.RefreshProblem) ? "Some group data was unavailable at the last check." : dashboard.RefreshProblem) : "Automatic checks run every five minutes while the Dashboard is open.",
             active ? Due(dashboard.NextCheckUtc, "Checking") : dashboard.Automatic ? "On return" : "—",
             active, dashboard.Automatic ? "Pause" : "Resume", dashboard.LastCheckUtc);
         var backup = main.MemberBackupVM!;

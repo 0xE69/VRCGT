@@ -45,6 +45,7 @@ public class AuditLogService : IAuditLogService, IDisposable
     public DateTime? LastCheckUtc { get; private set; }
     public DateTime? NextCheckUtc { get; private set; }
     public bool CheckFailed { get; private set; }
+    public string? LastFailure { get; private set; }
     public DateTime? LastDeliveryUtc { get; private set; }
     public int DeliveryFailures { get; private set; }
     private int _totalLogCount;
@@ -81,6 +82,7 @@ public class AuditLogService : IAuditLogService, IDisposable
                 LastCheckUtc = LastDeliveryUtc = null;
                 DeliveryFailures = 0;
                 CheckFailed = false;
+                LastFailure = null;
             }
             _currentGroupId = groupId;
         }
@@ -203,6 +205,7 @@ public class AuditLogService : IAuditLogService, IDisposable
             if (generation != _generation || groupId != _currentGroupId) return;
             LastCheckUtc = DateTime.UtcNow;
             CheckFailed = false;
+            LastFailure = null;
             Console.WriteLine($"[AUDIT-SVC] API returned {newLogs.Count} log entries");
             
             if (newLogs.Count > 0)
@@ -259,6 +262,8 @@ public class AuditLogService : IAuditLogService, IDisposable
             if (generation != _generation || groupId != _currentGroupId) return;
             LastCheckUtc = DateTime.UtcNow;
             CheckFailed = true;
+            LastFailure = ex is AuditLogFetchException ? ex.Message : "Audit check failed. Review Audit logs.";
+            LoggingService.Warn("AUDIT-SVC", ex is AuditLogFetchException ? LastFailure : ex.GetType().Name);
             StatusChanged?.Invoke(this, $"✗ Audit check failed: {ex.Message} Cached logs retained ({_totalLogCount})."
                 + (_isPolling ? " Will check again on a scheduled poll." : ""));
         }
