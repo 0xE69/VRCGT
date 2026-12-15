@@ -42,6 +42,10 @@ In **Security → Activity limits**, each action has its own **Watch** switch, *
 | --- | --- |
 | Find people missing from a group | In **Member backup**, select **View members → Compare with live group**. Review **Only restore missing members** and the recipient list before confirming **Restore via invites**. A recipient must accept to rejoin. |
 | Review bulk role changes | In **Kill switch**, choose **Load members with roles**, select the roles and people, then **Review role removal**. The review shows the scope before you confirm. |
-| Recover saved role assignments | In **Kill switch → Restore roles**, choose **Load snapshots**. Check the snapshot and individual assignments before restoring selected roles. |
+| Recover saved role assignments | In **Kill switch → Restore roles**, select **Choose users** beside the snapshot you need. Check the users, adjust individual roles, then choose **Review selection**. Verify the group and user IDs before choosing **Restore selected roles**. |
+
+Each snapshot starts with nobody selected. Search by name or user ID. **Select shown** adds everyone matching the search. Clearing the search keeps your choices. **Clear all** resets every selection, including hidden rows. The review lists everyone selected across searches.
+
+A snapshot records the roles held before removal. It may include roles the user still has. Roles already marked as restored in this snapshot are read-only. Failed assignments remain selected so you can review them again.
 
 [Group data and refresh controls](MANAGED-GROUP-REFRESH.md) · [Audit logs and Discord](docs/DISCORD-AND-AUDIT.md) · [README](README.md)

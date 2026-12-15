@@ -2,6 +2,11 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
+## [1.2.11] - 2026-12-15 (local preview)
+
+- **Kill switch → Restore roles** lists users for each saved snapshot. Search by name or ID, select users and adjust individual roles. All checkboxes start clear.
+- Review the exact users and roles before restoring. VRCGT saves each successful assignment and leaves failed roles selected for review.
+
 ## [1.2.10] - 2026-12-14
 
 - Members shows role names in the filter, roster and profile. The new profile window includes a readable user ID, a copy button and group details.

@@ -506,6 +506,7 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnGroupIdChanged(string value)
     {
+        KillSwitchVM?.ResetRestore(reload: true);
         InviterHubVM?.BulkInviterVM?.StopCommand.Execute(null);
         GroupInfoVM?.ResetProfile();
         if (GroupInfoVM != null) _ = GroupInfoVM.LoadStatisticsAsync(value);
@@ -516,6 +517,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task LogoutAsync()
     {
+        KillSwitchVM?.ResetRestore();
         ActivityCentreVM?.ChangeGroup(null);
         GroupJoinRequestsVM?.ResetGroup();
         MemberBackupVM?.ResetGroup();

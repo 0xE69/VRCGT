@@ -16,7 +16,7 @@
         <TabControl Grid.Row="1" Background="Transparent" BorderThickness="0">
 
             <!-- Tab 1: Kill Switch -->
-            <TabItem Header="Remove roles" Foreground="{DynamicResource VrcText}">
+            <TabItem Header="Remove roles" IsEnabled="{Binding IsRestoring, Converter={StaticResource InverseBooleanConverter}}" Foreground="{DynamicResource VrcText}">
                 <Grid Margin="0,15,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -111,60 +111,197 @@
                 </Grid>
             </TabItem>
 
-            <!-- Tab 2: Restore Roles -->
-            <TabItem Header="Restore roles" Foreground="{DynamicResource VrcText}">
-                <Grid Margin="0,15,0,0">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
+            <TabItem Header="Restore roles" Foreground="{DynamicResource VrcText}" IsEnabled="{Binding IsRemoving, Converter={StaticResource InverseBooleanConverter}}" IsSelected="{Binding RestoreTabActive, Mode=TwoWay}">
+                <Grid Margin="0,12,0,0">
+                    <Grid.Resources>
+                        <Style TargetType="ListBox" x:Key="RestoreList">
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="BorderThickness" Value="0"/>
+                            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+                            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+                            <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+                            <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+                            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+                            <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/>
+                            <Setter Property="ItemContainerStyle">
+                                <Setter.Value>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Focusable" Value="False"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Border BorderBrush="{DynamicResource VrcBorder}" BorderThickness="0,0,0,1">
+                                                        <ContentPresenter/>
+                                                    </Border>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                        <DataTemplate x:Key="SnapshotIdentity">
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource VrcText}"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayName}"/>
+                                <TextBlock Text="{Binding UserId}" ToolTip="{Binding UserId}" FontFamily="Consolas" FontSize="11"
+                                           Foreground="{DynamicResource VrcSubtle}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </Grid.Resources>
 
-                    <!-- Load Snapshots -->
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,15">
-                        <Button Content="Load snapshots" Command="{Binding LoadSnapshotsCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}" Style="{StaticResource VrcPrimaryButton}" Background="{DynamicResource VrcAccentFill}" Height="34" Padding="20,0" Foreground="{DynamicResource VrcOnAccent}"/>
-                        <TextBlock Text="{Binding Status}" Foreground="{DynamicResource VrcAccent}" VerticalAlignment="Center" Margin="15,0,0,0"/>
-                    </StackPanel>
-
-                    <!-- Snapshots List -->
-                    <Border Grid.Row="1" Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="10" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <ItemsControl ItemsSource="{Binding Snapshots}">
-                                <ItemsControl.ItemTemplate>
+                    <DockPanel Visibility="{Binding ShowRestorePanel, Converter={StaticResource InverseBoolToVisConverter}}"
+                               IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                            <Button Content="Reload snapshots" DockPanel.Dock="Right" Command="{Binding LoadSnapshotsCommand}"/>
+                            <TextBlock Text="{Binding RestoreStatus}" VerticalAlignment="Center" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap"/>
+                        </DockPanel>
+                        <Border Background="{DynamicResource VrcSurface}" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1" CornerRadius="10" Padding="0,3">
+                            <ListBox ItemsSource="{Binding Snapshots}" Style="{StaticResource RestoreList}">
+                                <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Background="{DynamicResource VrcSurface}" CornerRadius="12" Margin="0,0,0,10" Padding="15" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-
-                                                <StackPanel Grid.Column="0">
-                                                    <TextBlock Text="{Binding CreatedAt, StringFormat='📅 {0:yyyy-MM-dd HH:mm:ss}'}" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold" FontSize="14"/>
-                                                    <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                                                        <materialDesign:PackIcon Kind="AccountMultipleOutline" Foreground="{DynamicResource VrcSubtle}" Width="18" Height="18"/>
-                                                        <TextBlock Text="{Binding TotalUsers}" Foreground="{DynamicResource VrcAccent}" FontWeight="Bold"/>
-                                                        <TextBlock Text="users  •" Foreground="{DynamicResource VrcSubtle}"/>
-                                                        <TextBlock Text="" Foreground="{DynamicResource VrcSubtle}"/>
-                                                        <TextBlock Text="{Binding TotalRoles}" Foreground="{DynamicResource VrcDanger}" FontWeight="Bold"/>
-                                                        <TextBlock Text="roles  •" Foreground="{DynamicResource VrcSubtle}"/>
-                                                        <materialDesign:PackIcon Kind="CheckCircleOutline" Foreground="{DynamicResource VrcSubtle}" Width="18" Height="18"/>
-                                                        <TextBlock Text="{Binding RestoredCount}" Foreground="{DynamicResource VrcSuccess}" FontWeight="Bold"/>
-                                                        <TextBlock Text="restored" Foreground="{DynamicResource VrcSubtle}"/>
-                                                    </StackPanel>
-                                                    <TextBlock Text="{Binding SnapshotId}" Foreground="{DynamicResource VrcSubtle}" FontSize="12" Margin="0,5,0,0"/>
-                                                </StackPanel>
-
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Button Content="Restore" Command="{Binding DataContext.OpenRestorePanelCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource VrcPrimaryButton}" Background="{DynamicResource VrcSuccessFill}" Height="36" Margin="0,0,10,0" Foreground="{DynamicResource VrcOnAccent}"/>
-                                                    <Button Command="{Binding DataContext.DeleteSnapshotCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource VrcQuietButton}" Foreground="{DynamicResource VrcDanger}" Height="36" Width="36" Padding="0" ToolTip="Delete"><materialDesign:PackIcon Kind="DeleteOutline" Foreground="{DynamicResource VrcSubtle}" Width="18" Height="18"/></Button>
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
+                                        <DockPanel Margin="16,13">
+                                            <Button DockPanel.Dock="Right" Command="{Binding DataContext.DeleteSnapshotCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}" Style="{StaticResource VrcIconButton}" ToolTip="Delete snapshot" AutomationProperties.Name="Delete snapshot">
+                                                <materialDesign:PackIcon Kind="DeleteOutline" Foreground="{DynamicResource VrcSubtle}" Width="18" Height="18"/>
+                                            </Button>
+                                            <Button DockPanel.Dock="Right" Content="Choose users" Margin="12,0" Style="{StaticResource VrcPrimaryButton}"
+                                                    Command="{Binding DataContext.OpenRestorePanelCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                            <StackPanel VerticalAlignment="Center" ToolTip="{Binding SnapshotId}">
+                                                <TextBlock Text="{Binding CreatedAt, StringFormat='{}{0:dd MMM yyyy  ·  HH:mm:ss}'}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}"/>
+                                                <TextBlock Margin="0,4,0,0" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" Text="{Binding Summary}"/>
+                                            </StackPanel>
+                                        </DockPanel>
                                     </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                    </Border>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+                    </DockPanel>
+
+                    <DockPanel Visibility="{Binding ShowRestorePanel, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                            <Button DockPanel.Dock="Left" Style="{StaticResource VrcSecondaryButton}" Margin="0,0,14,0"
+                                    Command="{Binding CloseRestorePanelCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <materialDesign:PackIcon Kind="ArrowLeft" Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Snapshots"/>
+                                </StackPanel>
+                            </Button>
+                            <StackPanel VerticalAlignment="Center" DockPanel.Dock="Right">
+                                <TextBlock Text="{Binding SelectedSnapshot.CreatedAt, StringFormat='{}{0:dd MMM yyyy  ·  HH:mm:ss}'}"
+                                           Foreground="{DynamicResource VrcText}" FontWeight="SemiBold" HorizontalAlignment="Right" ToolTip="{Binding SelectedSnapshot.SnapshotId}"/>
+                                <TextBlock Text="{Binding RestoreGroupName}" HorizontalAlignment="Right" MaxWidth="215" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
+                            </StackPanel>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <StackPanel Visibility="{Binding ReviewingRestore, Converter={StaticResource InverseBoolToVisConverter}}">
+                                    <TextBlock Text="Choose users" FontWeight="SemiBold" FontSize="17" Foreground="{DynamicResource VrcText}"/>
+                                    <TextBlock Text="{Binding RestoreStatus}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" FontSize="12"/>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding ReviewingRestore, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <TextBlock Text="Review role changes" FontWeight="SemiBold" FontSize="17" Foreground="{DynamicResource VrcText}"/>
+                                    <TextBlock Text="Only these users and roles will be submitted. Some roles may still be assigned." TextWrapping="Wrap" Foreground="{DynamicResource VrcMuted}" FontSize="12"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10" Visibility="{Binding ReviewingRestore, Converter={StaticResource InverseBoolToVisConverter}}">
+                            <Button Content="Clear all" Command="{Binding ClearRestoreSelectionCommand}" DockPanel.Dock="Right" Style="{StaticResource VrcQuietButton}" Margin="4,0,0,0" ToolTip="Clear the selection across all users"/>
+                            <Button Content="Select shown" Command="{Binding SelectShownUsersCommand}" DockPanel.Dock="Right" Margin="10,0,0,0" ToolTip="Select all remaining roles for users matching this search"/>
+                            <TextBox Text="{Binding RestoreSearch, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource VrcTextBox}"
+                                     materialDesign:HintAssist.Hint="Search by name or user ID" materialDesign:TextFieldAssist.HasClearButton="True"/>
+                        </DockPanel>
+
+                        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                            <Button DockPanel.Dock="Right" Content="Review selection" Style="{StaticResource VrcPrimaryButton}"
+                                    Command="{Binding ReviewRestoreCommand}" Visibility="{Binding ReviewingRestore, Converter={StaticResource InverseBoolToVisConverter}}"/>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding ReviewingRestore, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}">
+                                <Button Content="Edit selection" Command="{Binding EditRestoreCommand}" Margin="0,0,10,0"/>
+                                <Button Content="Restore selected roles" Command="{Binding RestoreRolesCommand}" Style="{StaticResource VrcPrimaryButton}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding RestoreSelectionSummary}" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" TextWrapping="Wrap" Visibility="{Binding IsRestoring, Converter={StaticResource InverseBoolToVisConverter}}"/>
+                            <StackPanel Visibility="{Binding IsRestoring, Converter={StaticResource BooleanToVisibilityConverter}}" VerticalAlignment="Center" Margin="0,0,15,0">
+                                <TextBlock Text="{Binding ProgressText}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource VrcText}"/>
+                                <ProgressBar Value="{Binding ProgressCurrent}" Maximum="{Binding ProgressTotal}" Height="4" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <Border Background="{DynamicResource VrcSurface}" CornerRadius="10" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <Border Background="{DynamicResource VrcSurfaceRaised}" CornerRadius="9,9,0,0" Padding="16,9">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="43*"/><ColumnDefinition Width="57*"/></Grid.ColumnDefinitions>
+                                        <TextBlock Foreground="{DynamicResource VrcMuted}" FontWeight="SemiBold" Text="{Binding VisibleUsers.Length, StringFormat='Users ({0})'}"
+                                                   Visibility="{Binding ReviewingRestore, Converter={StaticResource InverseBoolToVisConverter}}"/>
+                                        <TextBlock Foreground="{DynamicResource VrcMuted}" FontWeight="SemiBold" Text="Selected users"
+                                                   Visibility="{Binding ReviewingRestore, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                                        <TextBlock Grid.Column="1" Text="Saved roles" Foreground="{DynamicResource VrcMuted}" FontWeight="SemiBold" Visibility="{Binding ReviewingRestore, Converter={StaticResource InverseBoolToVisConverter}}"/>
+                                        <TextBlock Grid.Column="1" Text="Roles to restore" Foreground="{DynamicResource VrcMuted}" FontWeight="SemiBold" Visibility="{Binding ReviewingRestore, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                                    </Grid>
+                                </Border>
+                                <Grid Grid.Row="1" Visibility="{Binding ReviewingRestore, Converter={StaticResource InverseBoolToVisConverter}}">
+                                    <ListBox ItemsSource="{Binding VisibleUsers}" Style="{StaticResource RestoreList}">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid>
+                                                    <Grid.Style>
+                                                        <Style TargetType="Grid">
+                                                            <Style.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource VrcSurfaceRaised}"/></Trigger>
+                                                                <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/></DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsSelected}" Value="{x:Null}"><Setter Property="Background" Value="{DynamicResource VrcAccentSurface}"/></DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Grid.Style>
+                                                    <Grid Margin="16,9">
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="43*"/><ColumnDefinition Width="57*"/></Grid.ColumnDefinitions>
+                                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding HasPending}"
+                                                                  Content="{Binding}" ContentTemplate="{StaticResource SnapshotIdentity}" HorizontalContentAlignment="Stretch"
+                                                                  HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding DisplayName}"/>
+                                                        <ItemsControl Grid.Column="1" ItemsSource="{Binding Roles}" VerticalAlignment="Center">
+                                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <StackPanel Margin="0,1,14,1" VerticalAlignment="Center">
+                                                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Visibility="{Binding IsRestored, Converter={StaticResource InverseBoolToVisConverter}}"
+                                                                                  AutomationProperties.Name="{Binding RoleName}">
+                                                                            <TextBlock Text="{Binding RoleName}" TextWrapping="Wrap" Foreground="{DynamicResource VrcText}"/>
+                                                                        </CheckBox>
+                                                                        <TextBlock Visibility="{Binding IsRestored, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                                                   Foreground="{DynamicResource VrcSuccess}" TextWrapping="Wrap" Margin="0,5" FontSize="12">
+                                                                            <Run Text="{Binding RoleName, Mode=OneWay}"/> · Restored
+                                                                        </TextBlock>
+                                                                    </StackPanel>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </Grid>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <TextBlock Text="No users match your search." Foreground="{DynamicResource VrcMuted}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                               Visibility="{Binding VisibleUsers.Length, Converter={StaticResource ZeroToVisibilityConverter}}"/>
+                                </Grid>
+                                <ListBox Grid.Row="1" ItemsSource="{Binding RestorePlan}" Style="{StaticResource RestoreList}" Visibility="{Binding ReviewingRestore, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="16,10">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="43*"/><ColumnDefinition Width="57*"/></Grid.ColumnDefinitions>
+                                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource SnapshotIdentity}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding RoleSummary}" Foreground="{DynamicResource VrcText}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Grid>
+                        </Border>
+                    </DockPanel>
                 </Grid>
             </TabItem>
         </TabControl>
@@ -206,83 +343,5 @@
             </Border>
         </Border>
 
-        <!-- Restore Panel Overlay -->
-        <Border Grid.RowSpan="2" Background="#80000000" Visibility="{Binding ShowRestorePanel, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <Border Background="{DynamicResource VrcCanvas}" CornerRadius="12" Padding="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="700" MaxHeight="600">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-
-                    <!-- Header -->
-                    <StackPanel Grid.Row="0" Margin="0,0,0,15">
-                        <Grid>
-                            <TextBlock Text="Restore Roles" Foreground="{DynamicResource VrcText}" FontSize="20" FontWeight="Bold"/>
-                            <Button Content="✕" HorizontalAlignment="Right" Command="{Binding CloseRestorePanelCommand}" Style="{StaticResource VrcQuietButton}" Foreground="{DynamicResource VrcSubtle}" Width="30" Padding="0" Height="34"/>
-                        </Grid>
-                        <TextBlock Text="{Binding SelectedSnapshot.DisplayText}" Foreground="{DynamicResource VrcSubtle}" FontSize="12" Margin="0,5,0,0"/>
-                    </StackPanel>
-
-                    <!-- Users and Roles List -->
-                    <Border Grid.Row="1" Background="{DynamicResource VrcSurface}" CornerRadius="12" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="10">
-                            <ItemsControl ItemsSource="{Binding SnapshotUsers}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Background="{DynamicResource VrcSurface}" CornerRadius="12" Margin="0,0,0,10" Padding="12" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
-                                            <StackPanel>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center"/>
-                                                    <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                                                    <TextBlock Text="{Binding UserId}" Foreground="{DynamicResource VrcSubtle}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                                                </StackPanel>
-
-                                                <ItemsControl ItemsSource="{Binding Roles}" Margin="30,8,0,0">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,2">
-                                                                <CheckBox IsChecked="{Binding IsSelected}" IsEnabled="{Binding IsRestored, Converter={StaticResource InverseBooleanConverter}}" VerticalAlignment="Center"/>
-                                                                <TextBlock Text="{Binding RoleName}" Margin="8,0,0,0" VerticalAlignment="Center">
-                                                                    <TextBlock.Style>
-                                                                        <Style TargetType="TextBlock">
-                                                                            <Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/>
-                                                                            <Style.Triggers>
-                                                                                <DataTrigger Binding="{Binding IsRestored}" Value="True">
-                                                                                    <Setter Property="Foreground" Value="{DynamicResource VrcSuccess}"/>
-                                                                                </DataTrigger>
-                                                                            </Style.Triggers>
-                                                                        </Style>
-                                                                    </TextBlock.Style>
-                                                                </TextBlock>
-                                                                <TextBlock Text="Restored" Foreground="{DynamicResource VrcSuccess}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsRestored, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-                                                            </StackPanel>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                            </StackPanel>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                    </Border>
-
-                    <!-- Restore Button -->
-                    <Grid Grid.Row="2" Margin="0,15,0,0">
-                        <Button Content="Restore Selected Roles" Command="{Binding RestoreRolesCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}" Background="{DynamicResource VrcSuccessFill}" Foreground="{DynamicResource VrcOnAccent}" Style="{StaticResource VrcPrimaryButton}" Height="45" FontWeight="Bold"/>
-
-                        <!-- Progress Overlay -->
-                        <Border Background="{DynamicResource VrcSuccess}" CornerRadius="4" Padding="12" Visibility="{Binding IsRestoring, Converter={StaticResource BooleanToVisibilityConverter}}">
-                            <StackPanel>
-                                <TextBlock Text="{Binding ProgressText}" Foreground="{DynamicResource VrcText}" FontWeight="Bold" HorizontalAlignment="Center"/>
-                                <ProgressBar Value="{Binding ProgressCurrent}" Maximum="{Binding ProgressTotal}" Margin="0,8,0,0" Height="6" Foreground="{DynamicResource VrcText}"/>
-                            </StackPanel>
-                        </Border>
-                    </Grid>
-                </Grid>
-            </Border>
-        </Border>
     </Grid>
 </UserControl>

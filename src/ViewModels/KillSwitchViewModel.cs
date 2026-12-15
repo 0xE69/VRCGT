@@ -4,8 +4,6 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using VRCGroupTools.Data;
 using VRCGroupTools.Data.Models;
 using VRCGroupTools.Services;
@@ -38,44 +36,6 @@ public partial class RoleSelectionItem : ObservableObject
     private bool _isSelected = true;
 }
 
-/// <summary>
-/// Display model for a role snapshot (for restoration)
-/// </summary>
-public partial class SnapshotDisplay : ObservableObject
-{
-    public string SnapshotId { get; set; } = string.Empty;
-    public DateTime CreatedAt { get; set; }
-    public int TotalUsers { get; set; }
-    public int TotalRoles { get; set; }
-    public int RestoredCount { get; set; }
-    
-    public string DisplayText => $"{CreatedAt:yyyy-MM-dd HH:mm:ss} - {TotalUsers} users, {TotalRoles} roles ({RestoredCount} restored)";
-}
-
-/// <summary>
-/// Display model for a user's roles in a snapshot
-/// </summary>
-public partial class SnapshotUserRoles : ObservableObject
-{
-    public string UserId { get; set; } = string.Empty;
-    public string DisplayName { get; set; } = string.Empty;
-    public ObservableCollection<SnapshotRoleItem> Roles { get; set; } = new();
-    
-    [ObservableProperty]
-    private bool _isSelected = true;
-}
-
-public partial class SnapshotRoleItem : ObservableObject
-{
-    public int EntityId { get; set; }
-    public string RoleId { get; set; } = string.Empty;
-    public string RoleName { get; set; } = string.Empty;
-    public bool IsRestored { get; set; }
-    
-    [ObservableProperty]
-    private bool _isSelected = true;
-}
-
 public partial class KillSwitchViewModel : ObservableObject
 {
     private readonly IVRChatApiService _apiService;
@@ -85,9 +45,6 @@ public partial class KillSwitchViewModel : ObservableObject
     [ObservableProperty] private ObservableCollection<MemberWithRoles> _membersWithRoles = new();
     [ObservableProperty] private ObservableCollection<GroupRoleDisplay> _allRoles = new();
     [ObservableProperty] private ObservableCollection<RoleSelectionItem> _roleSelections = new();
-    [ObservableProperty] private ObservableCollection<SnapshotDisplay> _snapshots = new();
-    [ObservableProperty] private ObservableCollection<SnapshotUserRoles> _snapshotUsers = new();
-    
     [ObservableProperty] private string _status = string.Empty;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private bool _isRemoving;
@@ -98,20 +55,21 @@ public partial class KillSwitchViewModel : ObservableObject
     [ObservableProperty] private string _progressText = string.Empty;
     
     [ObservableProperty] private bool _showConfirmPanel;
-    [ObservableProperty] private bool _showRestorePanel;
-    [ObservableProperty] private SnapshotDisplay? _selectedSnapshot;
-    
     [ObservableProperty] private int _totalMembersWithRoles;
     [ObservableProperty] private int _totalRoleAssignments;
     [ObservableProperty] private int _selectedMembersCount;
     [ObservableProperty] private int _selectedRoleAssignmentsToRemove;
     [ObservableProperty] private int _selectedRolesCount;
 
-    public KillSwitchViewModel()
+    private readonly Func<AppDbContext> _openDatabase;
+
+    public KillSwitchViewModel(IVRChatApiService api, MainViewModel main, ICacheService cache,
+        Func<AppDbContext>? openDatabase = null)
     {
-        _apiService = App.Services.GetRequiredService<IVRChatApiService>();
-        _mainViewModel = App.Services.GetRequiredService<MainViewModel>();
-        _cacheService = App.Services.GetRequiredService<ICacheService>();
+        _apiService = api;
+        _mainViewModel = main;
+        _cacheService = cache;
+        _openDatabase = openDatabase ?? (() => new AppDbContext());
     }
 
     public IEnumerable<MemberWithRoles> SelectedMembers => MembersWithRoles.Where(m => m.IsSelected);
@@ -310,59 +268,6 @@ public partial class KillSwitchViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task LoadSnapshotsAsync()
-    {
-        var groupId = _mainViewModel.GroupId;
-        if (string.IsNullOrWhiteSpace(groupId))
-        {
-            Status = "Set a Group ID first.";
-            return;
-        }
-
-        Snapshots.Clear();
-        
-        try
-        {
-            using var db = new AppDbContext();
-            
-            // Get distinct snapshots for this group
-            var snapshotGroups = await db.RoleSnapshots
-                .Where(s => s.GroupId == groupId)
-                .GroupBy(s => s.SnapshotId)
-                .Select(g => new
-                {
-                    SnapshotId = g.Key,
-                    CreatedAt = g.Min(s => s.CreatedAt),
-                    TotalUsers = g.Select(s => s.UserId).Distinct().Count(),
-                    TotalRoles = g.Count(),
-                    RestoredCount = g.Count(s => s.IsRestored)
-                })
-                .OrderByDescending(s => s.CreatedAt)
-                .ToListAsync();
-
-            foreach (var snapshot in snapshotGroups)
-            {
-                Snapshots.Add(new SnapshotDisplay
-                {
-                    SnapshotId = snapshot.SnapshotId,
-                    CreatedAt = snapshot.CreatedAt,
-                    TotalUsers = snapshot.TotalUsers,
-                    TotalRoles = snapshot.TotalRoles,
-                    RestoredCount = snapshot.RestoredCount
-                });
-            }
-
-            Status = Snapshots.Count == 0 
-                ? "No snapshots found. Use the Kill Switch to create one." 
-                : $"Found {Snapshots.Count} role snapshots.";
-        }
-        catch (Exception ex)
-        {
-            Status = $"Error loading snapshots: {ex.Message}";
-        }
-    }
-
-    [RelayCommand]
     private void ShowConfirm()
     {
         if (MembersWithRoles.Count == 0)
@@ -411,7 +316,7 @@ public partial class KillSwitchViewModel : ObservableObject
         {
             // First, save all current role assignments to the database
             Status = "Creating role snapshot...";
-            using (var db = new AppDbContext())
+            using (var db = _openDatabase())
             {
                 foreach (var member in selectedMembers)
                 {
@@ -490,6 +395,7 @@ public partial class KillSwitchViewModel : ObservableObject
             ProgressText = string.Empty;
             
             // Refresh snapshots list
+            ResetRestore();
             await LoadSnapshotsAsync();
         }
         catch (Exception ex)
@@ -538,177 +444,6 @@ public partial class KillSwitchViewModel : ObservableObject
             .Sum(m => hasRoleFilter
                 ? m.Roles.Count(r => selectedRoleIds.Contains(r.RoleId))
                 : m.Roles.Count);
-    }
-
-    [RelayCommand]
-    private async Task OpenRestorePanelAsync(SnapshotDisplay? snapshot)
-    {
-        if (snapshot == null) return;
-        
-        SelectedSnapshot = snapshot;
-        SnapshotUsers.Clear();
-        
-        try
-        {
-            using var db = new AppDbContext();
-            
-            var snapshotData = await db.RoleSnapshots
-                .Where(s => s.SnapshotId == snapshot.SnapshotId)
-                .ToListAsync();
-
-            // Group by user
-            var userGroups = snapshotData.GroupBy(s => s.UserId);
-            
-            foreach (var group in userGroups)
-            {
-                var firstEntry = group.First();
-                var userRoles = new SnapshotUserRoles
-                {
-                    UserId = group.Key,
-                    DisplayName = firstEntry.DisplayName,
-                    Roles = new ObservableCollection<SnapshotRoleItem>(
-                        group.Select(r => new SnapshotRoleItem
-                        {
-                            EntityId = r.Id,
-                            RoleId = r.RoleId,
-                            RoleName = r.RoleName,
-                            IsRestored = r.IsRestored,
-                            IsSelected = !r.IsRestored // Pre-select non-restored roles
-                        }))
-                };
-                SnapshotUsers.Add(userRoles);
-            }
-            
-            ShowRestorePanel = true;
-        }
-        catch (Exception ex)
-        {
-            Status = $"Error loading snapshot: {ex.Message}";
-        }
-    }
-
-    [RelayCommand]
-    private void CloseRestorePanel()
-    {
-        ShowRestorePanel = false;
-        SelectedSnapshot = null;
-        SnapshotUsers.Clear();
-    }
-
-    [RelayCommand]
-    private async Task RestoreRolesAsync()
-    {
-        var groupId = _mainViewModel.GroupId;
-        if (string.IsNullOrWhiteSpace(groupId) || SelectedSnapshot == null)
-        {
-            Status = "Invalid state for restoration.";
-            return;
-        }
-
-        // Get all selected roles to restore
-        var rolesToRestore = SnapshotUsers
-            .Where(u => u.IsSelected)
-            .SelectMany(u => u.Roles.Where(r => r.IsSelected && !r.IsRestored))
-            .ToList();
-
-        if (rolesToRestore.Count == 0)
-        {
-            Status = "No roles selected for restoration.";
-            return;
-        }
-
-        IsRestoring = true;
-        IsBusy = true;
-        
-        ProgressTotal = rolesToRestore.Count;
-        ProgressCurrent = 0;
-        
-        int successCount = 0;
-        int failCount = 0;
-
-        try
-        {
-            using var db = new AppDbContext();
-            
-            foreach (var roleItem in rolesToRestore)
-            {
-                // Find the user for this role
-                var user = SnapshotUsers.FirstOrDefault(u => u.Roles.Contains(roleItem));
-                if (user == null) continue;
-                
-                ProgressText = $"Restoring {roleItem.RoleName} to {user.DisplayName}...";
-                
-                var success = await _apiService.AssignGroupRoleAsync(groupId, user.UserId, roleItem.RoleId);
-                
-                if (success)
-                {
-                    successCount++;
-                    roleItem.IsRestored = true;
-                    
-                    // Update database
-                    var entity = await db.RoleSnapshots.FindAsync(roleItem.EntityId);
-                    if (entity != null)
-                    {
-                        entity.IsRestored = true;
-                        entity.RestoredAt = DateTime.UtcNow;
-                    }
-                }
-                else
-                {
-                    failCount++;
-                }
-                
-                ProgressCurrent++;
-                Status = $"Progress: {ProgressCurrent}/{ProgressTotal} ({successCount} success, {failCount} failed)";
-                
-                // Small delay to avoid rate limiting
-                await Task.Delay(100);
-            }
-            
-            await db.SaveChangesAsync();
-            
-            Status = $"Restoration complete! Restored {successCount} roles. {failCount} failed.";
-            ProgressText = string.Empty;
-            
-            // Refresh the snapshot list to show updated counts
-            await LoadSnapshotsAsync();
-        }
-        catch (Exception ex)
-        {
-            Status = $"Error during restoration: {ex.Message}";
-        }
-        finally
-        {
-            IsRestoring = false;
-            IsBusy = false;
-            ProgressCurrent = 0;
-            ProgressTotal = 0;
-        }
-    }
-
-    [RelayCommand]
-    private async Task DeleteSnapshotAsync(SnapshotDisplay? snapshot)
-    {
-        if (snapshot == null) return;
-        
-        try
-        {
-            using var db = new AppDbContext();
-            
-            var toDelete = await db.RoleSnapshots
-                .Where(s => s.SnapshotId == snapshot.SnapshotId)
-                .ToListAsync();
-                
-            db.RoleSnapshots.RemoveRange(toDelete);
-            await db.SaveChangesAsync();
-            
-            Snapshots.Remove(snapshot);
-            Status = $"Snapshot deleted.";
-        }
-        catch (Exception ex)
-        {
-            Status = $"Error deleting snapshot: {ex.Message}";
-        }
     }
 
     [RelayCommand]

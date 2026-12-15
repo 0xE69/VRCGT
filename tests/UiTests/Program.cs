@@ -103,6 +103,14 @@ internal static class Program
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/VRCGroupTools;component/Themes/ApplicationResources.xaml") });
         using var services = new PreviewServices(); typeof(App).GetProperty("Services")!.SetValue(null, services);
+        if (args.Contains("--restore-only"))
+        {
+            var model = (MainViewModel)services.GetService(typeof(MainViewModel))!;
+            model.Initialize();
+            try { SnapshotRestoreTests.Run(model, services, output); }
+            finally { app.Shutdown(); Dispatcher.CurrentDispatcher.InvokeShutdown(); }
+            return 0;
+        }
         if (args.Contains("--members-only"))
         {
             var model = (MainViewModel)services.GetService(typeof(MainViewModel))!;
@@ -136,6 +144,8 @@ internal static class Program
         catch (Exception ex) { failed++; Console.WriteLine("FAIL storage " + ex); }
         try { WorkspaceTests.History(main, services.Root); Console.WriteLine("PASS instance history, log isolation, reopen draft, room reuse and status"); }
         catch (Exception ex) { failed++; Console.WriteLine("FAIL history " + ex); }
+        try { SnapshotRestoreTests.Run(main, services, output); }
+        catch (Exception ex) { failed++; Console.WriteLine("FAIL snapshot restore " + ex); }
         try { MemberReviewTests.Run(main, services, output); }
         catch (Exception ex) { failed++; Console.WriteLine("FAIL member review " + ex); }
         if (args.Contains("--workspace-only")) return failed;
