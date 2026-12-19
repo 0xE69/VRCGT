@@ -4,6 +4,7 @@ The entries describe changes by version. Check [GitHub Releases](https://github.
 
 ## [1.2.11] - 2026-12-15 (local preview)
 
+- **Bulk inviter → Sending accounts** now has **Sign in again** for each additional account. Complete any requested verification without removing the account or losing its selection, timer or sent count.
 - **Kill switch → Restore roles** lists users for each saved snapshot. Search by name or ID, select users and adjust individual roles. All checkboxes start clear.
 - Review the exact users and roles before restoring. VRCGT saves each successful assignment and leaves failed roles selected for review.
 

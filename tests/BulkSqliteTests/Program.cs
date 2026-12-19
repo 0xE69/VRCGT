@@ -293,6 +293,7 @@ await Test("Compiled Bulk Inviter controls bind and render without network activ
     var database = await Database(User(1));
     var preview = Path.Combine(Directory.GetCurrentDirectory(), "installer", "Output", "bulk-preview.png");
     Directory.CreateDirectory(Path.GetDirectoryName(preview)!);
+    fake.DisplayName = "Aurora";
     BulkUiTests.Run(() =>
     {
         var vm = new BulkInviterViewModel(api, () => group, ledger, FastPacer()) { DatabasePath = database,
@@ -318,7 +319,7 @@ public class FakeApi : DispatchProxy
     public Func<string, UserDetails?>? Profile;
     public Func<string, GroupMembershipState>? Membership;
     public bool RateLimit;
-    public bool LoggedIn = true, PermissionAllowed = true;
+    public bool LoggedIn = true, PermissionAllowed = true, MissingAuth;
     public long Session = 1;
     public DateTimeOffset Cooldown = DateTimeOffset.MinValue;
     public int PermissionChecks;
@@ -338,7 +339,7 @@ public class FakeApi : DispatchProxy
         "LoginAsync" => Login!((string)args![0]!, (string)args[1]!),
         "Verify2FAAsync" => Verify!((string)args![0]!, (string)args[1]!),
         "RestoreSessionAsync" => Restore!((string)args![0]!, (string?)args[1]),
-        "GetAuthCookie" => "fixture-auth-" + Actor,
+        "GetAuthCookie" => MissingAuth ? null : "fixture-auth-" + Actor,
         "GetTwoFactorCookie" => "fixture-2fa-" + Actor,
         "Logout" => Logout(),
         "GetExactUserIdentityAsync" => Lookup((string)args![0]!),

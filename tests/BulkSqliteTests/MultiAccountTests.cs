@@ -165,6 +165,106 @@ static class MultiAccountTests
             await next.RemoveAccountCommand.ExecuteAsync(row);
             Check(next.Accounts.Count==1&&(await new BulkInviteAccountStore(cache).LoadAsync()).Count==0&&!restored.fake.LoggedIn,"Remove retained saved session");
         });
+        yield return ("Sign in again renews only the chosen expired account and survives restart", async () =>
+        {
+            var ledger = Ledger();
+            var main = Api(ledger, 900);
+            var cache = DispatchProxy.Create<ICacheService, AccountCache>();
+            var store = new BulkInviteAccountStore(cache);
+            var otherSaved = new SavedBulkInviteAccount(User(902), "Same name", "other", "other-factor");
+            await store.SaveAsync([new(User(901), "Same name", "expired", "expired-factor"), otherSaved]);
+            var stale = Api(ledger, 901);
+            var other = Api(ledger, 902);
+            var fresh = Api(ledger, 901);
+            stale.fake.Restore = (_, _) => Task.FromResult(new LoginResult { Requires2FA = true });
+            other.fake.Restore = (_, _) => Task.FromResult(new LoginResult { Success = true, UserId = User(902) });
+            fresh.fake.DisplayName = "Updated name";
+            fresh.fake.LoggedIn = false;
+            var clients = new Queue<IVRChatApiService>([stale.api, other.api, fresh.api]);
+            var vm = new BulkInviterViewModel(main.api, () => Group, ledger, cache: cache, accountFactory: clients.Dequeue);
+            await vm.LoadAccountsCommand.ExecuteAsync(null);
+            var row = vm.Accounts[1];
+            var pacer = row.Pacer;
+            row.Sent = 7;
+            vm.Accounts[2].IsSelected = true;
+            Check(!row.Api.IsLoggedIn && !row.IsSelected && row.Status == "Sign-in required" &&
+                vm.SignInAgainCommand.CanExecute(row) && !vm.SignInAgainCommand.CanExecute(vm.Accounts[0]), "Wrong renewal availability");
+            vm.RequestAccountLogin = (api, selected) =>
+            {
+                Check(api == fresh.api && selected == row && vm.IsManagingAccounts && !vm.CanEditSource &&
+                    !vm.SignInAgainCommand.CanExecute(vm.Accounts[2]), "Sign-in was not isolated");
+                fresh.fake.LoggedIn = true;
+                return (true, false);
+            };
+            await vm.SignInAgainCommand.ExecuteAsync(row);
+            var saved = await store.LoadAsync();
+            Check(saved.Count == 2 && saved[1] == otherSaved && saved[0].UserId == User(901) &&
+                saved[0].AuthCookie == "fixture-auth-" + User(901) && saved[0].TwoFactorCookie == "fixture-2fa-" + User(901),
+                "Wrong saved account or incomplete session update");
+            Check(vm.Accounts.Count == 3 && vm.Accounts[1] == row && row.Api == fresh.api && !row.IsSelected &&
+                row.Sent == 7 && row.Pacer == pacer && row.DisplayName == "Updated name" && row.Status.Contains("Ready") &&
+                vm.Accounts[2].Api == other.api && vm.Accounts[2].IsSelected && other.fake.LoggedIn && main.fake.LoggedIn &&
+                !vm.IsManagingAccounts && !vm.IsRunning && main.fake.Sends + other.fake.Sends + fresh.fake.Sends == 0, "Row or app state changed");
+            var reopened = Api(ledger, 901);
+            reopened.fake.Restore = (auth, factor) => Task.FromResult(new LoginResult
+                { Success = auth == saved[0].AuthCookie && factor == saved[0].TwoFactorCookie, UserId = User(901) });
+            var nextClients = new Queue<IVRChatApiService>([reopened.api, other.api]);
+            var next = new BulkInviterViewModel(main.api, () => Group, ledger, cache: cache, accountFactory: nextClients.Dequeue);
+            await next.LoadAccountsCommand.ExecuteAsync(null);
+            Check(next.Accounts[1].Api.IsLoggedIn && !next.Accounts[1].IsSelected, "Renewed account did not reopen correctly");
+        });
+        yield return ("Cancelled, mismatched and failed sign-ins preserve the original account and saved data", async () =>
+        {
+            foreach (var reason in new[] { "cancel", "different user", "main changed", "storage failure", "no session", "not signed in" })
+            {
+                var ledger = Ledger();
+                var main = Api(ledger, 900);
+                var old = Api(ledger, 901);
+                var candidate = Api(ledger, reason == "different user" ? 902 : 901);
+                var cache = DispatchProxy.Create<ICacheService, AccountCache>();
+                var memory = (AccountCache)(object)cache;
+                var vm = new BulkInviterViewModel(main.api, () => Group, ledger, cache: cache, accountFactory: () => candidate.api);
+                Check(await vm.AddAuthenticatedAccountAsync(old.api, true), "Fixture account not added");
+                var row = vm.Accounts[1];
+                var original = memory.Values.Single();
+                memory.FailWrite = reason == "storage failure";
+                candidate.fake.MissingAuth = reason == "no session";
+                candidate.fake.LoggedIn = reason != "not signed in";
+                vm.RequestAccountLogin = (_, _) =>
+                {
+                    if (reason == "main changed") main.fake.Session++;
+                    return (reason != "cancel", true);
+                };
+                await vm.SignInAgainCommand.ExecuteAsync(row);
+                Check(vm.Accounts.Count == 2 && row.Api == old.api && row.IsSelected && old.fake.LoggedIn && !candidate.fake.LoggedIn &&
+                    !vm.IsManagingAccounts && memory.Values.Single().Equals(original) && vm.SignInAgainCommand.CanExecute(row),
+                    "Invalid renewal changed working state: " + reason);
+            }
+        });
+        yield return ("Session-only sign-in stays unsaved and cannot replace a running or rate-limited account", async () =>
+        {
+            var ledger = Ledger();
+            var main = Api(ledger, 900);
+            var old = Api(ledger, 901);
+            var fresh = Api(ledger, 901);
+            var cache = DispatchProxy.Create<ICacheService, AccountCache>();
+            var vm = new BulkInviterViewModel(main.api, () => Group, ledger, cache: cache, accountFactory: () => fresh.api);
+            await vm.AddAuthenticatedAccountAsync(old.api, false);
+            var row = vm.Accounts[1];
+            var requests = 0;
+            vm.RequestAccountLogin = (_, _) => { requests++; return (true, true); };
+            vm.IsRunning = true;
+            Check(!vm.SignInAgainCommand.CanExecute(row), "Sign-in available during a run");
+            await vm.SignInAgainCommand.ExecuteAsync(row);
+            vm.IsRunning = false;
+            old.fake.Cooldown = DateTimeOffset.UtcNow.AddMinutes(1);
+            await vm.SignInAgainCommand.ExecuteAsync(row);
+            Check(requests == 0 && row.Api == old.api, "A blocked operation opened a login");
+            old.fake.Cooldown = DateTimeOffset.MinValue;
+            await vm.SignInAgainCommand.ExecuteAsync(row);
+            Check(requests == 1 && row.Api == fresh.api && row.IsSelected && !old.fake.LoggedIn &&
+                (await new BulkInviteAccountStore(cache).LoadAsync()).Count == 0, "Session-only sign-in changed the remember preference");
+        });
         yield return ("Stop cancels saved-account restoration without changing remembered sessions", async () =>
         {
             var ledger=Ledger();var main=Api(ledger,900);var other=Api(ledger,901);
@@ -208,10 +308,12 @@ static class MultiAccountTests
 public class AccountCache : DispatchProxy
 {
     public Dictionary<string,string> Values = new();
+    public bool FailWrite;
     protected override object? Invoke(MethodInfo? method, object?[]? args)
     {
         var key=(string)args![0]!;
-        if(method!.Name=="SaveSecureAsync") { Values[key]=(string)args[1]!;return Task.CompletedTask; }
+        if (method!.Name == "SaveSecureAsync" && FailWrite) throw new IOException("Fixture storage unavailable");
+        if(method.Name=="SaveSecureAsync") { Values[key]=(string)args[1]!;return Task.CompletedTask; }
         if(method.Name=="LoadSecureAsync") return Task.FromResult(Values.GetValueOrDefault(key));
         throw new Exception("Unexpected non-secure account storage: "+method.Name);
     }

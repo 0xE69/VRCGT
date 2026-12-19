@@ -11,6 +11,7 @@ public partial class BulkInviterViewModel
     private readonly Func<IVRChatApiService> _accountFactory;
     private readonly List<SavedBulkInviteAccount> _savedAccounts = new();
     private bool _accountsLoaded;
+    private bool _shuttingDown;
     private BulkInviteWorker[] _activeWorkers = Array.Empty<BulkInviteWorker>();
     private readonly Dictionary<string, BulkInvitePacer> _accountPacers = new(StringComparer.Ordinal);
     private bool _mainPacerAssigned;
@@ -42,6 +43,7 @@ public partial class BulkInviterViewModel
         OnPropertyChanged(nameof(CanEditSource));
         OnPropertyChanged(nameof(CanStop));
         AddAccountCommand.NotifyCanExecuteChanged(); LoadAccountsCommand.NotifyCanExecuteChanged(); RemoveAccountCommand.NotifyCanExecuteChanged();
+        SignInAgainCommand.NotifyCanExecuteChanged();
         SelectReadyAccountsCommand.NotifyCanExecuteChanged(); ClearAccountSelectionCommand.NotifyCanExecuteChanged();
         RunBulkCommand.NotifyCanExecuteChanged(); StartSqliteCommand.NotifyCanExecuteChanged(); SelectDatabaseCommand.NotifyCanExecuteChanged(); LoadFromFileCommand.NotifyCanExecuteChanged();
     }
@@ -72,36 +74,117 @@ public partial class BulkInviterViewModel
                     var valid = result.Success && api.IsLoggedIn && api.CurrentUserId == item.UserId;
                     if (!valid) api.Logout();
                     var row = new BulkInviteAccount(api, false, accountId: item.UserId, displayName: item.DisplayName)
-                        { IsSelected = false, Status = valid ? "Ready — select to use" : "Sign-in required — add this account again" };
+                        { IsSelected = false, Status = valid ? "Ready — select to use" : "Sign-in required" };
                     AttachAccount(row); Accounts.Add(row);
                 }
             }
             _accountsLoaded = true;
-            AccountStatus = "Each selected account uses its own timer. All accounts share one queue and invite history.";
+            AccountStatus = Accounts.Any(a => !a.IsMain && !a.Api.IsLoggedIn)
+                ? "Choose Sign in again beside any account that needs verification."
+                : "Each selected account uses its own timer. All accounts share one queue and invite history.";
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { AccountStatus = "Account loading cancelled. Load again to continue."; }
         catch (Exception ex) { AccountStatus = $"Could not load accounts: {ex.Message}"; }
         finally { _accountLoadCancel = null; IsManagingAccounts = false; }
     }
+    public Func<IVRChatApiService, BulkInviteAccount?, (bool Accepted, bool Remember)> RequestAccountLogin { get; set; } =
+        Views.BulkAccountLoginWindow.Prompt;
+
     [RelayCommand(CanExecute = nameof(CanChangeSource))]
     private async Task AddAccountAsync()
     {
         await LoadAccountsAsync();
-        if (!_accountsLoaded) return;
+        if (_accountsLoaded) await PromptForAccountAsync(null);
+    }
+
+    private bool CanSignInAgain(BulkInviteAccount? account) =>
+        CanEditSource && !_shuttingDown && account is { IsMain: false } && Accounts.Contains(account) &&
+        account.AccountId != _apiService.CurrentUserId && (_accountStore == null || _accountsLoaded);
+
+    [RelayCommand(CanExecute = nameof(CanSignInAgain))]
+    private async Task SignInAgainAsync(BulkInviteAccount? account)
+    {
+        if (account == null || !CanSignInAgain(account)) return;
+        if (account.Api.GroupInviteRetryAfterUtc > DateTimeOffset.UtcNow)
+        {
+            AccountStatus = "Wait for this account’s VRChat cooldown to end before signing in again.";
+            return;
+        }
+        await PromptForAccountAsync(account);
+    }
+
+    private async Task PromptForAccountAsync(BulkInviteAccount? target)
+    {
         IsManagingAccounts = true;
-        var api = _accountFactory(); var accepted = false;
+        IVRChatApiService? api = null;
+        var accepted = false;
         try
         {
-            var dialog = new Views.BulkAccountLoginWindow(api);
-            var visible = System.Windows.Application.Current.Windows.OfType<System.Windows.Window>().Where(w => w.IsVisible).ToList();
-            var owner = visible.FirstOrDefault(w => w.IsActive) ?? visible.FirstOrDefault(w => w is Views.MainWindow);
-            if (owner != null) dialog.Owner = owner;
-            dialog.MaxHeight = System.Windows.SystemParameters.WorkArea.Height;
-            if (dialog.ShowDialog() == true) accepted = await AddAuthenticatedAccountAsync(api, dialog.RememberSession);
+            var mainSession = _apiService.InvitationSession;
+            api = _accountFactory();
+            var result = RequestAccountLogin(api, target);
+            if (!result.Accepted)
+            {
+                AccountStatus = "Sign-in cancelled. Your accounts are unchanged.";
+                return;
+            }
+            if (_shuttingDown || IsRunning || mainSession != _apiService.InvitationSession)
+            {
+                AccountStatus = "Your main session changed. Please sign in again.";
+                return;
+            }
+            accepted = target == null
+                ? await AddAuthenticatedAccountAsync(api, result.Remember)
+                : await RenewAccountAsync(target, api);
         }
-        catch (Exception ex) { AccountStatus = $"Could not add account: {ex.Message}"; }
-        finally { if (!accepted && api is IDisposable disposable) disposable.Dispose(); IsManagingAccounts = false; }
+        catch (Exception)
+        {
+            AccountStatus = "Could not finish signing in. Check your connection and local storage, then try again.";
+        }
+        finally
+        {
+            IsManagingAccounts = false;
+            if (!accepted && api != null)
+            {
+                api.Logout();
+                (api as IDisposable)?.Dispose();
+            }
+        }
     }
+
+    private async Task<bool> RenewAccountAsync(BulkInviteAccount target, IVRChatApiService api)
+    {
+        if (!Accounts.Contains(target) || target.IsMain || !api.IsLoggedIn ||
+            !ApprovalPublisher.Id(api.CurrentUserId, "usr") || api.CurrentUserId != target.AccountId ||
+            api.CurrentUserId == _apiService.CurrentUserId)
+        {
+            AccountStatus = $"Sign in as {target.DisplayName}. The account you used did not match this row.";
+            return false;
+        }
+
+        // A session-only account stays session-only. Commit saved data before replacing the working login.
+        var index = _savedAccounts.FindIndex(a => a.UserId == target.AccountId);
+        if (index >= 0)
+        {
+            var cookie = api.GetAuthCookie();
+            if (string.IsNullOrWhiteSpace(cookie) || _accountStore == null)
+            {
+                AccountStatus = "VRChat did not return a reusable sign-in. Your saved account is unchanged.";
+                return false;
+            }
+            var updated = _savedAccounts.ToArray();
+            updated[index] = new(target.AccountId, api.CurrentUserDisplayName ?? target.DisplayName, cookie, api.GetTwoFactorCookie());
+            await _accountStore.SaveAsync(updated);
+            _savedAccounts[index] = updated[index];
+        }
+
+        if (_shuttingDown) return false;
+        target.ReplaceLogin(api);
+        AccountStatus = index >= 0 ? $"Updated the saved sign-in for {target.DisplayName}."
+            : $"Signed in as {target.DisplayName} for this app session.";
+        return true;
+    }
+
     public async Task<bool> AddAuthenticatedAccountAsync(IVRChatApiService api, bool remember, BulkInvitePacer? pacer = null)
     {
         if (IsRunning || !api.IsLoggedIn || !ApprovalPublisher.Id(api.CurrentUserId, "usr")) return false;
@@ -111,7 +194,7 @@ public partial class BulkInviterViewModel
         if (existing?.IsMain == true || existing?.Api.IsLoggedIn == true)
         { AccountStatus = "That account is already in the list."; return false; }
         var next = _savedAccounts.Where(a => a.UserId != api.CurrentUserId).ToList();
-        var cookie = remember ? api.GetAuthCookie() : null;
+        var cookie = remember && _accountStore != null ? api.GetAuthCookie() : null;
         if (!string.IsNullOrEmpty(cookie)) next.Add(new(api.CurrentUserId!, api.CurrentUserDisplayName ?? api.CurrentUserId!, cookie, api.GetTwoFactorCookie()));
         if (_accountStore != null) await _accountStore.SaveAsync(next);
         _savedAccounts.Clear(); _savedAccounts.AddRange(next);
@@ -126,7 +209,7 @@ public partial class BulkInviterViewModel
     private void SelectReadyAccounts()
     {
         EnsureMainAccount();
-        foreach (var account in Accounts) account.IsSelected = account.Api.IsLoggedIn && account.Api.CurrentUserId == account.AccountId;
+        foreach (var account in Accounts) account.IsSelected = account.IsSignedIn;
     }
     [RelayCommand(CanExecute = nameof(CanChangeSource))]
     private void ClearAccountSelection() { foreach (var account in Accounts) account.IsSelected = false; }
@@ -150,8 +233,8 @@ public partial class BulkInviterViewModel
     {
         EnsureMainAccount();
         var selected = Accounts.Where(a => a.IsSelected).ToArray();
-        if (selected.Length == 0 || selected.Any(a => !a.Api.IsLoggedIn || a.Api.CurrentUserId != a.AccountId))
-        { StatusText = "Select at least one signed-in account. Re-add accounts that need sign-in."; return Array.Empty<BulkInviteWorker>(); }
+        if (selected.Length == 0 || selected.Any(a => !a.IsSignedIn))
+        { StatusText = "Select a signed-in account. For expired sign-ins, open Sending accounts and choose Sign in again."; return Array.Empty<BulkInviteWorker>(); }
         return selected.Select(a => new BulkInviteWorker(a, a.AccountId, a.Api.InvitationSession)).ToArray();
     }
     private bool ContextValid(BulkInviteContext context, BulkInviteWorker worker) => ContextValid(context)
@@ -182,6 +265,7 @@ public partial class BulkInviterViewModel
     private string DescribeWorkers(BulkInviteWorker[] workers) => string.Join("\n", workers.Select(w => $"{w.Account.DisplayName} ({w.AccountId})"));
     public void ShutdownAccounts()
     {
+        _shuttingDown = true;
         Stop();
         foreach (var account in Accounts.Where(a => !a.IsMain)) (account.Api as IDisposable)?.Dispose();
     }

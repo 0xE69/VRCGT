@@ -168,6 +168,11 @@
     [
       "Button",
       "Command",
+      "{Binding DataContext.SignInAgainCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    ],
+    [
+      "Button",
+      "Command",
       "{Binding DataContext.RemoveAccountCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
     ],
     [

@@ -30,6 +30,10 @@ Choose the **Active group** first. Group invitations ask a person to join that g
 
 Under **Sending accounts**, review the checked accounts. **Add VRChat account** opens a separate sign-in window with the verification methods available for that login, including email codes. **Remember this account on this Windows login** saves the additional session using Windows data protection. Use **Load saved accounts** and select the accounts for this run. **Remove** forgets the selected additional account.
 
+If a saved sign-in expires, stop any active run and choose **Sign in again** beside the affected account. Check the displayed name and user ID, enter that account’s VRChat credentials and complete any requested verification. You can also use this button when the row still says **Ready**. A cancelled sign-in or a different user ID leaves the original account unchanged.
+
+A successful sign-in keeps the row’s selection, timer, sent count and remember preference. Accounts loaded from storage start unchecked. Review the checked accounts before restarting. To renew your main login, sign out of VRCGT and sign back in.
+
 Set **Recipient filters** before starting. The review shows the group and senders. A text list or database feeds one shared queue. Each selected account processes different recipients and keeps its own timer. **Results → Sender** identifies the account that handled a row.
 
 ### Text list

@@ -111,7 +111,7 @@
                                 <Button Style="{StaticResource VrcQuietButton}" Content="Select all ready" Command="{Binding SelectReadyAccountsCommand}" Margin="0,0,8,0" Padding="10,3"/>
                                 <Button Style="{StaticResource VrcQuietButton}" Content="Clear selection" Command="{Binding ClearAccountSelectionCommand}" Padding="10,3"/>
                             </WrapPanel>
-                            <DataGrid ItemsSource="{Binding Accounts}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" MaxHeight="120" RowHeight="36" ColumnHeaderHeight="36" HeadersVisibility="Column" Background="{DynamicResource VrcCanvas}" Foreground="{DynamicResource VrcMuted}" RowBackground="{DynamicResource VrcSurface}" Margin="0,10,0,8">
+                            <DataGrid ItemsSource="{Binding Accounts}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" MaxHeight="198" RowHeight="40" ColumnHeaderHeight="36" HeadersVisibility="Column" Background="{DynamicResource VrcCanvas}" Foreground="{DynamicResource VrcMuted}" RowBackground="{DynamicResource VrcSurface}" Margin="0,10,0,8">
                                 <DataGrid.CellStyle><Style TargetType="DataGridCell">
                                     <Setter Property="Padding" Value="4,0"/><Setter Property="BorderThickness" Value="0"/>
                                     <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource VrcMuted}"/>
@@ -123,9 +123,12 @@
                                     <Setter Property="BorderThickness" Value="0"/>
                                 </Style></DataGrid.ColumnHeaderStyle>
                                 <DataGrid.Columns>
-                                    <DataGridTemplateColumn Header="Use" Width="60">
+                                    <DataGridTemplateColumn Header="Use" Width="52">
                                         <DataGridTemplateColumn.CellTemplate><DataTemplate>
-                                            <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding DataContext.CanEditSource, RelativeSource={RelativeSource AncestorType=UserControl}}" HorizontalAlignment="Center"/>
+                                            <Grid IsEnabled="{Binding DataContext.CanEditSource, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                                <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsSignedIn}"
+                                                          AutomationProperties.Name="{Binding DisplayName, StringFormat='Use {0}'}" HorizontalAlignment="Center"/>
+                                            </Grid>
                                         </DataTemplate></DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
                                     <DataGridTextColumn Header="Account" Binding="{Binding Label}" IsReadOnly="True" Width="2*">
@@ -133,12 +136,37 @@
                                             <Setter Property="ToolTip" Value="{Binding AccountId}"/>
                                         </Style></DataGridTextColumn.ElementStyle>
                                     </DataGridTextColumn>
-                                    <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="Sent" Binding="{Binding Sent}" IsReadOnly="True" Width="65"/>
-                                    <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="Status" Binding="{Binding Status}" IsReadOnly="True" Width="3*"/>
-                                    <DataGridTemplateColumn Width="86">
-                                        <DataGridTemplateColumn.CellTemplate><DataTemplate>
-                                            <Button Content="Remove" Style="{StaticResource VrcQuietButton}" Foreground="{DynamicResource VrcDanger}" IsEnabled="{Binding CanRemove}" Padding="8,0" Height="34" MinHeight="0" Command="{Binding DataContext.RemoveAccountCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                                        </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                    <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="Sent" Binding="{Binding Sent}" IsReadOnly="True" Width="56"/>
+                                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" IsReadOnly="True" Width="2*">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource ResultCell}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSignedIn}" Value="False">
+                                                        <Setter Property="Foreground" Value="{DynamicResource VrcWarning}"/>
+                                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                    <DataGridTemplateColumn Header="Account actions" Width="205">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                                                            Visibility="{Binding IsMain, Converter={StaticResource InverseBoolToVisConverter}}">
+                                                    <Button Content="Sign in again" Style="{StaticResource VrcSecondaryButton}"
+                                                            Padding="10,0" Height="30" MinHeight="0" Margin="0,0,6,0"
+                                                            AutomationProperties.Name="{Binding DisplayName, StringFormat='Sign in again as {0}'}"
+                                                            ToolTipService.ShowOnDisabled="True" ToolTip="Stop any active run before signing in again."
+                                                            Command="{Binding DataContext.SignInAgainCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}"/>
+                                                    <Button Content="Remove" Style="{StaticResource VrcQuietButton}" Foreground="{DynamicResource VrcDanger}"
+                                                            Padding="8,0" Height="30" MinHeight="0" IsEnabled="{Binding CanRemove}"
+                                                            Command="{Binding DataContext.RemoveAccountCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
