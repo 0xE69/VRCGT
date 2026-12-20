@@ -13,6 +13,12 @@ Use **Discord → Webhook setup** to send new audit events to a Discord channel.
 
 ![Webhook setup with the Member events URL field and event checkboxes](images/webhook-setup.png)
 
+### Test a webhook immediately
+
+Click **Test webhook** beside **Shared webhook** to send one **VRCGT webhook test** message. You can paste a URL here and test it before applying it to all categories. If the field is empty, VRCGT reuses the only distinct URL entered in the category fields. With multiple destinations, click **Test** on a specific category instead.
+
+Testing works while audit polling is paused and with all events unchecked. The result appears above the categories. A confirmation means Discord returned a message ID for that webhook. If delivery is unconfirmed, check the channel before trying again. The test leaves event selections, saved URLs and audit history unchanged.
+
 ### Choose a category
 
 | Webhook field | Events |

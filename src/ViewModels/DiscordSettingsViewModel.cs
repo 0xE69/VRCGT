@@ -140,7 +140,7 @@ public partial class DiscordSettingsViewModel : ObservableObject
     private bool _isTesting;
 
     [ObservableProperty]
-    private bool _isWebhookValid;
+    private string _testStatus = "";
 
     public OpenInstanceAnnouncementsViewModel OpenInstances { get; private set; } = null!;
 
@@ -200,6 +200,7 @@ public partial class DiscordSettingsViewModel : ObservableObject
 
     private void LoadSettings()
     {
+        ResetWebhookTest();
         _isLoading = true; // Prevent auto-save during load
         
         var current = _settingsService.GetCurrentGroupConfig();
@@ -264,14 +265,14 @@ public partial class DiscordSettingsViewModel : ObservableObject
     }
 
     // Webhook URL change handlers
-    partial void OnWebhookMemberEventsChanged(string value) => AutoSaveSettings();
-    partial void OnWebhookRoleEventsChanged(string value) => AutoSaveSettings();
-    partial void OnWebhookInstanceEventsChanged(string value) => AutoSaveSettings();
-    partial void OnWebhookGroupEventsChanged(string value) => AutoSaveSettings();
-    partial void OnWebhookInviteEventsChanged(string value) => AutoSaveSettings();
-    partial void OnWebhookAnnouncementEventsChanged(string value) => AutoSaveSettings();
-    partial void OnWebhookGalleryEventsChanged(string value) => AutoSaveSettings();
-    partial void OnWebhookPostEventsChanged(string value) => AutoSaveSettings();
+    partial void OnWebhookMemberEventsChanged(string value) => WebhookEdited();
+    partial void OnWebhookRoleEventsChanged(string value) => WebhookEdited();
+    partial void OnWebhookInstanceEventsChanged(string value) => WebhookEdited();
+    partial void OnWebhookGroupEventsChanged(string value) => WebhookEdited();
+    partial void OnWebhookInviteEventsChanged(string value) => WebhookEdited();
+    partial void OnWebhookAnnouncementEventsChanged(string value) => WebhookEdited();
+    partial void OnWebhookGalleryEventsChanged(string value) => WebhookEdited();
+    partial void OnWebhookPostEventsChanged(string value) => WebhookEdited();
 
     // Auto-save when any notification setting changes
     partial void OnNotifyUserJoinsChanged(bool value) { Console.WriteLine($"[DISCORD-VM] NotifyUserJoins changed to: {value}"); AutoSaveSettings(); }
@@ -315,6 +316,79 @@ public partial class DiscordSettingsViewModel : ObservableObject
         SaveSettings();
     }
 
+    private (string Name, string Url)[] CategoryWebhooks =>
+    [
+        ("Member events", WebhookMemberEvents), ("Roles", WebhookRoleEvents),
+        ("Instances", WebhookInstanceEvents), ("Group settings", WebhookGroupEvents),
+        ("Invitations and requests", WebhookInviteEvents), ("Announcements", WebhookAnnouncementEvents),
+        ("Gallery", WebhookGalleryEvents), ("Posts", WebhookPostEvents)
+    ];
+
+    private string[] ConfiguredUrls() => CategoryWebhooks.Select(c => c.Url.Trim())
+        .Where(url => url.Length > 0).Distinct().ToArray();
+
+    private string SharedDestination(string[] existing) =>
+        string.IsNullOrWhiteSpace(SharedWebhook) && existing.Length == 1 ? existing[0] : SharedWebhook.Trim();
+
+    public void ResetWebhookTest()
+    {
+        if (IsTesting) TestWebhookCommand.Cancel();
+        TestStatus = "";
+    }
+
+    partial void OnSharedWebhookChanged(string value) => ResetWebhookTest();
+
+    private void WebhookEdited()
+    {
+        ResetWebhookTest();
+        AutoSaveSettings();
+    }
+
+    [RelayCommand]
+    private async Task TestWebhookAsync(string? category, CancellationToken token)
+    {
+        if (IsTesting) return;
+        var group = _settingsService.GetCurrentGroupConfig();
+        if (group == null || group.GroupId != _loadedGroupId)
+        {
+            TestStatus = "Select a managed group before testing.";
+            return;
+        }
+
+        var shared = category == "Shared webhook";
+        var url = shared ? SharedDestination(ConfiguredUrls()) :
+            CategoryWebhooks.FirstOrDefault(c => c.Name == category).Url?.Trim();
+        if (string.IsNullOrEmpty(url))
+        {
+            TestStatus = shared ? "Paste a shared URL or click Test beside a category." :
+                $"Enter a webhook URL for {category} first.";
+            return;
+        }
+        if (!DiscordWebhookService.IsDiscordWebhook(url))
+        {
+            TestStatus = $"{category} · Enter a valid Discord webhook URL.";
+            return;
+        }
+
+        IsTesting = true;
+        TestStatus = $"{category} · Sending one test message to Discord…";
+        try
+        {
+            var result = await _discordService.TestWebhookAsync(url, token);
+            if (token.IsCancellationRequested || group.GroupId != _settingsService.CurrentGroupId) return;
+            var status = result.StatusCode is int code ? $" (HTTP {code})" : "";
+            TestStatus = result.Success
+                ? $"{category} · Discord confirmed the test message{status}."
+                : $"{category}{status} · {result.ErrorMessage}";
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            if (!token.IsCancellationRequested) TestStatus = "Delivery unconfirmed. Check the channel and your connection.";
+        }
+        finally { IsTesting = false; }
+    }
+
     [RelayCommand]
     private void UseForAll() => ApplySharedWebhook(() =>
         System.Windows.MessageBox.Show("Replace the existing webhook destinations in all eight categories for this group? Your event choices will stay the same.",
@@ -330,15 +404,10 @@ public partial class DiscordSettingsViewModel : ObservableObject
             return;
         }
 
-        string[] urls = [WebhookMemberEvents, WebhookRoleEvents, WebhookInstanceEvents, WebhookGroupEvents,
-            WebhookInviteEvents, WebhookAnnouncementEvents, WebhookGalleryEvents, WebhookPostEvents];
-        var existing = urls.Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u.Trim()).Distinct().ToArray();
-        var url = SharedWebhook.Trim();
-        if (url.Length == 0 && existing.Length == 1) url = existing[0];
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
-            uri.Host is not ("discord.com" or "discordapp.com" or "ptb.discord.com" or "canary.discord.com") ||
-            !uri.IsDefaultPort || uri.UserInfo.Length != 0 || uri.Fragment.Length != 0 ||
-            !System.Text.RegularExpressions.Regex.IsMatch(uri.AbsolutePath, @"\A/api/(?:v[0-9]+/)?webhooks/[0-9]+/[A-Za-z0-9_-]+/?\z"))
+        var urls = CategoryWebhooks.Select(c => c.Url).ToArray();
+        var existing = ConfiguredUrls();
+        var url = SharedDestination(existing);
+        if (!DiscordWebhookService.IsDiscordWebhook(url))
         {
             StatusMessage = "Paste a Discord webhook URL in the shared field first.";
             return;

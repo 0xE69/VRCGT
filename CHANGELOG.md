@@ -2,6 +2,11 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
+## [1.3.3] - 2026-12-20
+
+- In **Discord → Webhook setup**, click **Test webhook** for a shared destination or **Test** beside any category. Send a test message immediately, even with audit polling paused.
+- VRCGT checks the message ID returned by Discord and shows the result without revealing the webhook URL. Changing groups or editing a destination cancels pending test retries.
+
 ## [1.3.2] - 2026-12-20
 
 - **Discord → Webhook setup** now has **Use for all categories**. Copy one webhook to all eight categories for the active group while keeping your event choices.

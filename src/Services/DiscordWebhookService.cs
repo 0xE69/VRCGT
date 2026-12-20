@@ -10,7 +10,7 @@ namespace VRCGroupTools.Services;
 public interface IDiscordWebhookService
 {
     Task<bool> SendMessageAsync(string title, string description, int color, string? thumbnailUrl = null, string? groupId = null);
-    Task<WebhookTestResult> TestWebhookAsync(string webhookUrl);
+    Task<WebhookTestResult> TestWebhookAsync(string webhookUrl, CancellationToken cancellationToken = default);
     Task<bool> SendModerationActionAsync(string actionType, string targetUserId, string targetName, string actorName, string reason, string? description, DateTime actionTime, DateTime? expiresAt = null, int? infractionCount = null, string? groupId = null);
     Task<bool> SendWebhookAsync(string webhookUrl, object payload);
     bool IsConfigured { get; }
@@ -131,48 +131,69 @@ public class DiscordWebhookService : IDiscordWebhookService
         }
     }
 
-    public async Task<WebhookTestResult> TestWebhookAsync(string webhookUrl)
+    public static bool IsDiscordWebhook(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps &&
+        uri.Host is "discord.com" or "discordapp.com" or "ptb.discord.com" or "canary.discord.com" &&
+        uri.IsDefaultPort && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0 &&
+        System.Text.RegularExpressions.Regex.IsMatch(uri.AbsolutePath, @"\A/api/(?:v[0-9]+/)?webhooks/[0-9]+/[A-Za-z0-9_-]+/?\z");
+
+    public async Task<WebhookTestResult> TestWebhookAsync(string webhookUrl, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(webhookUrl))
-            return new WebhookTestResult { Success = false, ErrorMessage = "Webhook URL is empty" };
+        if (!IsDiscordWebhook(webhookUrl))
+            return new() { ErrorMessage = "Enter a valid Discord webhook URL." };
 
         try
         {
-            var embed = new
-            {
-                title = "✅ Webhook Connected!",
-                description = "VRC Group Tools is now connected to this channel.\n\nYou will receive notifications based on your settings.",
-                color = 0x4CAF50, // Green
-                timestamp = DateTime.UtcNow.ToString("o"),
-                footer = new
-                {
-                    text = "VRC Group Tools"
-                }
-            };
-
+            // Ask Discord to return the created message. Preserve a configured thread_id.
+            var endpoint = new UriBuilder(webhookUrl.Trim());
+            var query = System.Web.HttpUtility.ParseQueryString(endpoint.Query);
+            query["wait"] = "true";
+            endpoint.Query = query.ToString();
+            var webhookId = endpoint.Path.TrimEnd('/').Split('/')[^2];
             var payload = new
             {
-                embeds = new[] { embed }
+                allowed_mentions = new { parse = Array.Empty<string>() },
+                embeds = new[] { new
+                {
+                    title = "VRCGT webhook test",
+                    description = "This channel received a test message from VRC Group Tools.",
+                    color = 0x4CAF50,
+                    timestamp = DateTime.UtcNow.ToString("o")
+                } }
             };
-
-            var json = JsonConvert.SerializeObject(payload);
-            using var response = await PostJsonAsync(webhookUrl, json);
-            if (response.IsSuccessStatusCode)
+            using var response = await PostJsonAsync(endpoint.Uri.AbsoluteUri, JsonConvert.SerializeObject(payload), cancellationToken);
+            var code = (int)response.StatusCode;
+            if (!response.IsSuccessStatusCode)
             {
-                return new WebhookTestResult { Success = true, StatusCode = (int)response.StatusCode };
+                // Never surface raw Discord responses, which may echo credentials.
+                return new() { StatusCode = code, ErrorMessage = code switch
+                {
+                    400 => "Check the webhook and thread settings.",
+                    401 or 403 => "Discord denied access. Check the webhook permissions.",
+                    404 => "Webhook or thread not found. Copy a fresh URL from Discord.",
+                    429 => "Discord is still rate limiting this webhook. Try again later.",
+                    _ => "Discord rejected the test. Check the webhook and try again."
+                } };
             }
 
-            var body = await response.Content.ReadAsStringAsync();
-            return new WebhookTestResult
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(body))
             {
-                Success = false,
-                StatusCode = (int)response.StatusCode,
-                ErrorMessage = string.IsNullOrWhiteSpace(body) ? response.StatusCode.ToString() : body
-            };
+                var message = JObject.Parse(body);
+                if (message["webhook_id"]?.ToString() == webhookId &&
+                    ulong.TryParse(message["id"]?.ToString(), out var messageId) && messageId != 0)
+                    return new() { Success = true, StatusCode = code };
+            }
+            return new() { StatusCode = code, ErrorMessage = "Delivery unconfirmed. Check the channel before sending again." };
         }
-        catch (Exception ex)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (JsonException)
         {
-            return new WebhookTestResult { Success = false, ErrorMessage = ex.GetType().Name };
+            return new() { ErrorMessage = "Delivery unconfirmed. Check the channel before sending again." };
+        }
+        catch (Exception)
+        {
+            return new() { ErrorMessage = "Could not confirm delivery. Check the channel and your connection to Discord." };
         }
     }
 

@@ -60,6 +60,10 @@ static class SchedulerUiTests
         Require(All(calendarView).OfType<ItemsControl>().Any(i => ReferenceEquals(i.ItemsSource, vm.PendingPosts)), "pending list binding");
         tabs.SelectedIndex = 1; window.UpdateLayout(); Pump();
         Require(All(discordView).OfType<Button>().Any(b => b.Command == discordVm.UseForAllCommand), "shared webhook button");
+        var testButtons = All(discordView).OfType<Button>().Where(b => b.Command == discordVm.TestWebhookCommand).ToArray();
+        Require(testButtons.Length == 9 && testButtons.Select(b => b.CommandParameter).Distinct().Count() == 9
+            && testButtons.Any(b => Equals(b.Content, "Test webhook") && Equals(b.CommandParameter, "Shared webhook")),
+            "shared and per-category test button bindings");
         foreach (var name in new[] { "NotifyInstanceKick", "NotifyInstanceAnnouncement" })
             Require(All(discordView).OfType<CheckBox>().Any(b =>
                 System.Windows.Data.BindingOperations.GetBinding(b, CheckBox.IsCheckedProperty)?.Path.Path == name), name);

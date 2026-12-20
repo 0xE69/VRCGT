@@ -72,6 +72,77 @@ internal static class DiscordDeliveryTests
         return Task.CompletedTask;
     }
 
+    public static async Task Manual(string folder)
+    {
+        var settings = Settings(out var group);
+        var fixture = (AuditFixture)(object)settings;
+        var recorder = new TestChannel();
+        using var client = new HttpClient(recorder);
+        var discord = new DiscordWebhookService(settings, client);
+        using var announcements = new OpenInstanceAnnouncementService(Path.Combine(folder, "test.db"),
+            () => new("user", fixture.Current, true), (_, _) => throw new Exception("unexpected discovery"), client, () => DateTime.UtcNow);
+        var vm = new DiscordSettingsViewModel(settings, discord, announcements);
+        Task Send(string source) => vm.TestWebhookCommand.ExecuteAsync(source);
+        Check(recorder.Requests.Count == 0, "loading settings sent a message");
+        await Send("Shared webhook");
+        Check(recorder.Requests.Single() == Destination + "?wait=true" && vm.TestStatus.Contains("Discord confirmed")
+            && !vm.IsTesting && fixture.Saves == 0 && !group.DiscordNotifyInstanceKick, "single shared destination or test isolation");
+
+        vm.SharedWebhook = Destination + "2?thread_id=5678&wait=false";
+        await Send("Shared webhook");
+        Check(recorder.Requests.Last() == Destination + "2?thread_id=5678&wait=true" &&
+            group.DiscordWebhookInstanceEvents == Destination && fixture.Saves == 0, "draft selection, wait or thread handling");
+        vm.SharedWebhook = "https://discord.com.example.org/api/webhooks/123/invalid";
+        await Send("Shared webhook");
+        await Send("Posts");
+        Check(recorder.Requests.Count == 2, "invalid or missing URL posted");
+        vm.SharedWebhook = "";
+        vm.WebhookPostEvents = Destination + "3";
+        await Send("Shared webhook");
+        Check(recorder.Requests.Count == 2, "ambiguous shared test chose a channel");
+        await Send("Posts");
+        Check(recorder.Requests.Last() == Destination + "3?wait=true" && vm.TestStatus.Contains("Discord confirmed"),
+            "category test routed incorrectly");
+
+        recorder.Next = new(HttpStatusCode.NotFound) { Content = new StringContent(Destination) };
+        await Send("Instances");
+        Check(vm.TestStatus.Contains("404") && !vm.TestStatus.Contains("offline-test-token"), "unsafe or missing failure status");
+        recorder.Next = new(HttpStatusCode.NoContent);
+        await Send("Instances");
+        Check(vm.TestStatus.Contains("unconfirmed"), "reported success without receipt");
+        recorder.Next = new(HttpStatusCode.OK) { Content = new StringContent("""{"id":"123","webhook_id":"987"}""") };
+        await Send("Instances");
+        Check(vm.TestStatus.Contains("unconfirmed"), "mismatched webhook receipt accepted");
+        recorder.Next = Limited("0.01");
+        await Send("Instances");
+        Check(recorder.Requests.Count == 8 && vm.TestStatus.Contains("Discord confirmed"), "429 test retry");
+        recorder.Next = Limited("60");
+        var pending = Send("Instances");
+        Check(vm.IsTesting && !vm.TestWebhookCommand.CanExecute("Posts"), "concurrent test allowed");
+        fixture.Groups.Add(new GroupConfiguration { GroupId = "b" });
+        fixture.Current = "b";
+        vm.RefreshGroup();
+        await pending.WaitAsync(TimeSpan.FromSeconds(2));
+        Check(!vm.IsTesting && vm.TestStatus == "" && recorder.Requests.Count == 9, "group change retained an old test");
+    }
+
+    private sealed class TestChannel : HttpMessageHandler
+    {
+        public List<string> Requests { get; } = [];
+        public HttpResponseMessage? Next;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Requests.Add(request.RequestUri!.AbsoluteUri);
+            using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+            Check(request.Method == HttpMethod.Post && body.RootElement.GetProperty("embeds")[0].GetProperty("title").GetString() == "VRCGT webhook test"
+                && body.RootElement.GetProperty("allowed_mentions").GetProperty("parse").GetArrayLength() == 0, "test message or mentions");
+            var result = Next;
+            Next = null;
+            return result ?? new HttpResponseMessage(HttpStatusCode.OK)
+                { Content = new StringContent("""{"id":"123456789","webhook_id":"123456789012345678"}""") };
+        }
+    }
+
     private static IVRChatApiService Api()
     {
         var api = DispatchProxy.Create<IVRChatApiService, AuditFixture>();
