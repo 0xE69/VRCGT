@@ -37,9 +37,68 @@ internal static class WorkspaceTests
         db.Database.EnsureCreated();
     }
 
+    private static void ScopedDocuments(string root)
+    {
+        var store = new WorkspaceDatabase(root);
+        store.Prepare();
+        Create(store);
+        Query(store.DatabasePath, """
+            CREATE TABLE WorkspaceDocuments (
+                Collection TEXT NOT NULL, Id TEXT NOT NULL, ScopeKind TEXT NOT NULL, ScopeId TEXT NOT NULL,
+                Payload BLOB NOT NULL, Revision INTEGER NOT NULL, PRIMARY KEY(Collection,Id));
+            INSERT INTO WorkspaceDocuments VALUES ('global.settings','schema','Global','',X'FF0080',7);
+            INSERT INTO WorkspaceDocuments VALUES ('legacy.sources','settings.json','Legacy','',X'010002',1);
+            CREATE TABLE WorkspaceDocumentHeads (Collection TEXT, Id TEXT, Revision INTEGER);
+            INSERT INTO WorkspaceDocumentHeads VALUES ('global.settings','schema',7);
+            """);
+        static void AssertPreserved(string path)
+        {
+            Check((long)Query(path, "SELECT count(*) FROM WorkspaceDocuments")! == 2
+                && (long)Query(path, """
+                    SELECT count(*) FROM WorkspaceDocuments d JOIN WorkspaceDocumentHeads h USING(Collection,Id,Revision)
+                    WHERE d.Collection='global.settings' AND d.Revision=7 AND d.Payload=X'FF0080'
+                    """)! == 1
+                && (long)Query(path, "SELECT count(*) FROM WorkspaceDocuments WHERE Id='settings.json' AND Payload=X'010002'")! == 1,
+                "Scoped document data or its revision was changed");
+        }
+        var settings = Path.Combine(root, "settings.json");
+        File.WriteAllText(settings, "{");
+        store.Prepare();
+        var backup = Directory.GetFiles(store.Backups, "*.db").Single();
+        AssertPreserved(backup);
+        Reject(store.Migrate, "Invalid side file accepted");
+        AssertPreserved(store.DatabasePath);
+        Check((long)Query(store.DatabasePath, "SELECT count(*) FROM sqlite_master WHERE name='WorkspaceFileDocuments'")! == 0,
+            "Failed upgrade left a partial settings table");
+
+        File.WriteAllText(settings, """{"GlobalSettings":{"Theme":"Light"},"ManagedGroups":[]}""");
+        store.Migrate();
+        Check(new SettingsService(store).Settings.Theme == "Light", "Scoped upgrade did not load settings");
+        store.Write(("events.json", "[{}]"), ("settings.json", """{"GlobalSettings":{"Theme":"Dark"}}"""));
+        var restart = new WorkspaceDatabase(root);
+        restart.Prepare();
+        restart.Migrate();
+        Check(Directory.GetFiles(store.Backups, "*.db").Length == 1 && restart.Read("events.json") == "[{}]"
+            && new SettingsService(restart).Settings.Theme == "Dark", "Restart repeated the scoped upgrade");
+        AssertPreserved(restart.DatabasePath);
+        var exported = restart.Export(Path.Combine(root, "scoped-export.db"));
+        AssertPreserved(exported);
+        restart.SelectForRestart(exported);
+        var selected = new WorkspaceDatabase(root);
+        selected.Prepare();
+        Check(selected.Read("events.json") == "[{}]", "Exported scoped database did not reopen");
+        Query(exported, "UPDATE WorkspaceFileDocuments SET Payload='{' WHERE Key='events.json'");
+        Reject(() => WorkspaceDatabase.Verify(exported), "Verification skipped the active settings table");
+        Query(store.DatabasePath, "DELETE FROM WorkspaceFileDocuments WHERE Key='schema'");
+        Reject(store.Migrate, "Overwrote existing documents without a version marker");
+        Check(store.Read("events.json") == "[{}]", "Missing marker caused a destructive import");
+        AssertPreserved(store.DatabasePath);
+    }
+
     public static async Task Storage(PreviewServices fixtures)
     {
         var root = Directory.CreateDirectory(Path.Combine(fixtures.Root, "storage")).FullName;
+        ScopedDocuments(Path.Combine(root, "scoped"));
         var store = new WorkspaceDatabase(root);
         store.Prepare();
         Create(store);

@@ -2,6 +2,11 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
+## [1.3.1] - 2026-12-20
+
+- Fix a startup crash after upgrading profiles with an existing encrypted workspace. VRCGT now keeps those records and their revision history intact and imports settings and schedules into a separate table in the same SQLite database.
+- The first upgrade takes a database backup before migration. Verification, export and restart use the same settings table. Existing v1.3.0 databases continue to work without conversion.
+
 ## [1.3.0] - 2026-12-20
 
 - Bulk Inviter pauses all selected accounts for 72 minutes when any sender hits a rate limit. Longer server cooldowns take priority. Keep VRCGT open to resume automatically or choose Stop to cancel.
