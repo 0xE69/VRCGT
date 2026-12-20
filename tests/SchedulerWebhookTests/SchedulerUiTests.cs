@@ -59,6 +59,10 @@ static class SchedulerUiTests
         Require(buttons.Any(b => b.Command == vm.PauseDraftChecksCommand), "pause draft command binding");
         Require(All(calendarView).OfType<ItemsControl>().Any(i => ReferenceEquals(i.ItemsSource, vm.PendingPosts)), "pending list binding");
         tabs.SelectedIndex = 1; window.UpdateLayout(); Pump();
+        Require(All(discordView).OfType<Button>().Any(b => b.Command == discordVm.UseForAllCommand), "shared webhook button");
+        foreach (var name in new[] { "NotifyInstanceKick", "NotifyInstanceAnnouncement" })
+            Require(All(discordView).OfType<CheckBox>().Any(b =>
+                System.Windows.Data.BindingOperations.GetBinding(b, CheckBox.IsCheckedProperty)?.Path.Path == name), name);
         var card = All(discordView).OfType<OpenInstanceAnnouncementsView>().Single();
         Require(ReferenceEquals(card.DataContext, discordVm.OpenInstances), "nested webhook DataContext");
         Require(card.FindName("WebhookSecret") is PasswordBox, "secret not masked");

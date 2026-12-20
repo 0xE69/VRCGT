@@ -86,6 +86,15 @@ public partial class DiscordSettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _notifyInstanceWarn;
 
+    [ObservableProperty]
+    private bool _notifyInstanceKick;
+
+    [ObservableProperty]
+    private bool _notifyInstanceAnnouncement;
+
+    [ObservableProperty]
+    private string _sharedWebhook = "";
+
     // Group Events
     [ObservableProperty]
     private bool _notifyGroupUpdate;
@@ -169,7 +178,7 @@ public partial class DiscordSettingsViewModel : ObservableObject
         {
             ("Member", "group.user.join", NotifyUserJoins || NotifyUserLeaves || NotifyUserKicked || NotifyUserBanned || NotifyUserUnbanned || NotifyUserRoleAdd || NotifyUserRoleRemove),
             ("Role", "group.role.create", NotifyRoleCreate || NotifyRoleUpdate || NotifyRoleDelete),
-            ("Instance", "group.instance.create", NotifyInstanceCreate || NotifyInstanceDelete || NotifyInstanceOpened || NotifyInstanceClosed || NotifyInstanceWarn),
+            ("Instance", "group.instance.create", NotifyInstanceCreate || NotifyInstanceDelete || NotifyInstanceOpened || NotifyInstanceClosed || NotifyInstanceWarn || NotifyInstanceKick || NotifyInstanceAnnouncement),
             ("Group", "group.update", NotifyGroupUpdate),
             ("Invite & Join", "group.invite.create", NotifyInviteCreate || NotifyInviteAccept || NotifyInviteReject || NotifyJoinRequests),
             ("Announcement", "group.announcement.create", NotifyAnnouncementCreate || NotifyAnnouncementDelete),
@@ -182,11 +191,11 @@ public partial class DiscordSettingsViewModel : ObservableObject
         ActiveAuditCategories = enabled.Count - missing.Count;
         MissingAuditWebhooks = missing.Count;
         var message = enabled.Count == 0
-            ? "Select at least one event and enter its category webhook below."
+            ? "Select the events you want to send to Discord."
             : missing.Count > 0
                 ? $"Add a webhook for {string.Join(", ", missing)}."
                 : "Every selected category has a webhook. New events are checked while audit polling is active.";
-        StatusMessage = $"{group.DisplayName} · {message}";
+        StatusMessage = string.IsNullOrWhiteSpace(group.DisplayName) ? message : $"{group.DisplayName} · {message}";
     }
 
     private void LoadSettings()
@@ -195,6 +204,7 @@ public partial class DiscordSettingsViewModel : ObservableObject
         
         var current = _settingsService.GetCurrentGroupConfig();
         _loadedGroupId = current?.GroupId;
+        SharedWebhook = "";
         var groupConfig = current ?? new GroupConfiguration();
         // User Events
         NotifyUserJoins = groupConfig.DiscordNotifyUserJoins;
@@ -216,6 +226,8 @@ public partial class DiscordSettingsViewModel : ObservableObject
         NotifyInstanceOpened = groupConfig.DiscordNotifyInstanceOpened;
         NotifyInstanceClosed = groupConfig.DiscordNotifyInstanceClosed;
         NotifyInstanceWarn = groupConfig.DiscordNotifyInstanceWarn;
+        NotifyInstanceKick = groupConfig.DiscordNotifyInstanceKick;
+        NotifyInstanceAnnouncement = groupConfig.DiscordNotifyInstanceAnnouncement;
 
         // Group Events
         NotifyGroupUpdate = groupConfig.DiscordNotifyGroupUpdate;
@@ -277,6 +289,8 @@ public partial class DiscordSettingsViewModel : ObservableObject
     partial void OnNotifyInstanceOpenedChanged(bool value) => AutoSaveSettings();
     partial void OnNotifyInstanceClosedChanged(bool value) => AutoSaveSettings();
     partial void OnNotifyInstanceWarnChanged(bool value) => AutoSaveSettings();
+    partial void OnNotifyInstanceKickChanged(bool value) => AutoSaveSettings();
+    partial void OnNotifyInstanceAnnouncementChanged(bool value) => AutoSaveSettings();
     partial void OnNotifyGroupUpdateChanged(bool value) => AutoSaveSettings();
     partial void OnNotifyInviteCreateChanged(bool value) => AutoSaveSettings();
     partial void OnNotifyInviteAcceptChanged(bool value) => AutoSaveSettings();
@@ -302,14 +316,72 @@ public partial class DiscordSettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void SaveSettings()
+    private void UseForAll() => ApplySharedWebhook(() =>
+        System.Windows.MessageBox.Show("Replace the existing webhook destinations in all eight categories for this group? Your event choices will stay the same.",
+            "Use one webhook for all categories", System.Windows.MessageBoxButton.YesNo,
+            System.Windows.MessageBoxImage.Question, System.Windows.MessageBoxResult.No) == System.Windows.MessageBoxResult.Yes);
+
+    public void ApplySharedWebhook(Func<bool> confirmReplacement)
+    {
+        var group = _settingsService.GetCurrentGroupConfig();
+        if (group == null || group.GroupId != _loadedGroupId)
+        {
+            LoadSettings();
+            return;
+        }
+
+        string[] urls = [WebhookMemberEvents, WebhookRoleEvents, WebhookInstanceEvents, WebhookGroupEvents,
+            WebhookInviteEvents, WebhookAnnouncementEvents, WebhookGalleryEvents, WebhookPostEvents];
+        var existing = urls.Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u.Trim()).Distinct().ToArray();
+        var url = SharedWebhook.Trim();
+        if (url.Length == 0 && existing.Length == 1) url = existing[0];
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+            uri.Host is not ("discord.com" or "discordapp.com" or "ptb.discord.com" or "canary.discord.com") ||
+            !uri.IsDefaultPort || uri.UserInfo.Length != 0 || uri.Fragment.Length != 0 ||
+            !System.Text.RegularExpressions.Regex.IsMatch(uri.AbsolutePath, @"\A/api/(?:v[0-9]+/)?webhooks/[0-9]+/[A-Za-z0-9_-]+/?\z"))
+        {
+            StatusMessage = "Paste a Discord webhook URL in the shared field first.";
+            return;
+        }
+        if (existing.Any(u => u != url) && !confirmReplacement()) return;
+        if (group != _settingsService.GetCurrentGroupConfig() || group.GroupId != _loadedGroupId) return;
+
+        // Apply the eight changes in a single settings write.
+        void SetFields(string[] values)
+        {
+            _isLoading = true;
+            try
+            {
+                (WebhookMemberEvents, WebhookRoleEvents, WebhookInstanceEvents, WebhookGroupEvents,
+                    WebhookInviteEvents, WebhookAnnouncementEvents, WebhookGalleryEvents, WebhookPostEvents) =
+                    (values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7]);
+            }
+            finally { _isLoading = false; }
+        }
+        SetFields(Enumerable.Repeat(url, 8).ToArray());
+        if (!SaveCurrentSettings())
+        {
+            SetFields(urls);
+            SetGroupWebhooks(group);
+            UpdateStatus(group);
+            StatusMessage = "Could not save all categories. The previous URLs were restored.";
+            return;
+        }
+        SharedWebhook = "";
+        StatusMessage = "Saved one webhook for all 8 categories. " + StatusMessage;
+    }
+
+    [RelayCommand]
+    private void SaveSettings() => SaveCurrentSettings();
+
+    private bool SaveCurrentSettings()
     {
         Console.WriteLine("[DISCORD-VM] SaveSettings called");
         var groupConfig = _settingsService.GetCurrentGroupConfig();
         if (groupConfig == null || groupConfig.GroupId != _loadedGroupId)
         {
             LoadSettings();
-            return;
+            return false;
         }
 
         // User Events
@@ -332,6 +404,8 @@ public partial class DiscordSettingsViewModel : ObservableObject
         groupConfig.DiscordNotifyInstanceOpened = NotifyInstanceOpened;
         groupConfig.DiscordNotifyInstanceClosed = NotifyInstanceClosed;
         groupConfig.DiscordNotifyInstanceWarn = NotifyInstanceWarn;
+        groupConfig.DiscordNotifyInstanceKick = NotifyInstanceKick;
+        groupConfig.DiscordNotifyInstanceAnnouncement = NotifyInstanceAnnouncement;
 
         // Group Events
         groupConfig.DiscordNotifyGroupUpdate = NotifyGroupUpdate;
@@ -354,7 +428,15 @@ public partial class DiscordSettingsViewModel : ObservableObject
         groupConfig.DiscordNotifyPostCreate = NotifyPostCreate;
         groupConfig.DiscordNotifyPostDelete = NotifyPostDelete;
 
-        // Save webhook URLs for each category
+        SetGroupWebhooks(groupConfig);
+        UpdateStatus(groupConfig);
+        if (_settingsService.TrySave()) return true;
+        StatusMessage = "Could not save webhook settings. Check database access.";
+        return false;
+    }
+
+    private void SetGroupWebhooks(GroupConfiguration groupConfig)
+    {
         groupConfig.DiscordWebhookMemberEvents = WebhookMemberEvents;
         groupConfig.DiscordWebhookRoleEvents = WebhookRoleEvents;
         groupConfig.DiscordWebhookInstanceEvents = WebhookInstanceEvents;
@@ -363,100 +445,64 @@ public partial class DiscordSettingsViewModel : ObservableObject
         groupConfig.DiscordWebhookAnnouncementEvents = WebhookAnnouncementEvents;
         groupConfig.DiscordWebhookGalleryEvents = WebhookGalleryEvents;
         groupConfig.DiscordWebhookPostEvents = WebhookPostEvents;
-
-        _settingsService.Save();
-        UpdateStatus(groupConfig);
     }
 
     [RelayCommand]
-    private void SelectAll()
-    {
-        // User Events
-        NotifyUserJoins = true;
-        NotifyUserLeaves = true;
-        NotifyUserKicked = true;
-        NotifyUserBanned = true;
-        NotifyUserUnbanned = true;
-        NotifyUserRoleAdd = true;
-        NotifyUserRoleRemove = true;
-        
-        // Role Events
-        NotifyRoleCreate = true;
-        NotifyRoleUpdate = true;
-        NotifyRoleDelete = true;
-        
-        // Instance Events
-        NotifyInstanceCreate = true;
-        NotifyInstanceDelete = true;
-        NotifyInstanceOpened = true;
-        NotifyInstanceClosed = true;
-        NotifyInstanceWarn = true;
-        
-        // Group Events
-        NotifyGroupUpdate = true;
-        
-        // Invite Events
-        NotifyInviteCreate = true;
-        NotifyInviteAccept = true;
-        NotifyInviteReject = true;
-        NotifyJoinRequests = true;
-        
-        // Announcement Events
-        NotifyAnnouncementCreate = true;
-        NotifyAnnouncementDelete = true;
-        
-        // Gallery Events
-        NotifyGalleryCreate = true;
-        NotifyGalleryDelete = true;
-        
-        // Post Events
-        NotifyPostCreate = true;
-        NotifyPostDelete = true;
-    }
+    private void SelectAll() => SetAllEvents(true);
 
     [RelayCommand]
-    private void DeselectAll()
+    private void DeselectAll() => SetAllEvents(false);
+
+    private void SetAllEvents(bool enabled)
     {
-        // User Events
-        NotifyUserJoins = false;
-        NotifyUserLeaves = false;
-        NotifyUserKicked = false;
-        NotifyUserBanned = false;
-        NotifyUserUnbanned = false;
-        NotifyUserRoleAdd = false;
-        NotifyUserRoleRemove = false;
-        
-        // Role Events
-        NotifyRoleCreate = false;
-        NotifyRoleUpdate = false;
-        NotifyRoleDelete = false;
-        
-        // Instance Events
-        NotifyInstanceCreate = false;
-        NotifyInstanceDelete = false;
-        NotifyInstanceOpened = false;
-        NotifyInstanceClosed = false;
-        NotifyInstanceWarn = false;
-        
-        // Group Events
-        NotifyGroupUpdate = false;
-        
-        // Invite Events
-        NotifyInviteCreate = false;
-        NotifyInviteAccept = false;
-        NotifyInviteReject = false;
-        NotifyJoinRequests = false;
-        
-        // Announcement Events
-        NotifyAnnouncementCreate = false;
-        NotifyAnnouncementDelete = false;
-        
-        // Gallery Events
-        NotifyGalleryCreate = false;
-        NotifyGalleryDelete = false;
-        
-        // Post Events
-        NotifyPostCreate = false;
-        NotifyPostDelete = false;
+        _isLoading = true;
+        try
+        {
+            // User Events
+            NotifyUserJoins = enabled;
+            NotifyUserLeaves = enabled;
+            NotifyUserKicked = enabled;
+            NotifyUserBanned = enabled;
+            NotifyUserUnbanned = enabled;
+            NotifyUserRoleAdd = enabled;
+            NotifyUserRoleRemove = enabled;
+
+            // Role Events
+            NotifyRoleCreate = enabled;
+            NotifyRoleUpdate = enabled;
+            NotifyRoleDelete = enabled;
+
+            // Instance Events
+            NotifyInstanceCreate = enabled;
+            NotifyInstanceDelete = enabled;
+            NotifyInstanceOpened = enabled;
+            NotifyInstanceClosed = enabled;
+            NotifyInstanceWarn = enabled;
+            NotifyInstanceKick = enabled;
+            NotifyInstanceAnnouncement = enabled;
+
+            // Group Events
+            NotifyGroupUpdate = enabled;
+
+            // Invite Events
+            NotifyInviteCreate = enabled;
+            NotifyInviteAccept = enabled;
+            NotifyInviteReject = enabled;
+            NotifyJoinRequests = enabled;
+
+            // Announcement Events
+            NotifyAnnouncementCreate = enabled;
+            NotifyAnnouncementDelete = enabled;
+
+            // Gallery Events
+            NotifyGalleryCreate = enabled;
+            NotifyGalleryDelete = enabled;
+
+            // Post Events
+            NotifyPostCreate = enabled;
+            NotifyPostDelete = enabled;
+        }
+        finally { _isLoading = false; }
+        SaveSettings();
     }
 }

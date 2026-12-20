@@ -1,6 +1,7 @@
 <UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:views="clr-namespace:VRCGroupTools.Views" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" x:Class="VRCGroupTools.Views.DiscordSettingsView">
     <UserControl.Resources>
         <Style x:Key="Webhook" TargetType="TextBox" BasedOn="{StaticResource VrcTextBox}">
+            <Setter Property="IsUndoEnabled" Value="False"/>
             <Setter Property="ToolTip" Value="Focus to view or edit the Discord webhook"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -33,7 +34,7 @@
             </Border>
             <StackPanel>
                 <TextBlock Text="Discord webhooks" Style="{StaticResource VrcPageTitle}"/>
-                <TextBlock Text="In Discord, open Server Settings → Integrations → Webhooks and copy a webhook URL. Paste it beside an event category, choose the events and save." Style="{StaticResource VrcDescription}"/>
+                <TextBlock Text="Copy a URL from Discord → Server Settings → Integrations → Webhooks. Use one channel for all events or choose a channel for each category." Style="{StaticResource VrcDescription}"/>
             </StackPanel>
         </DockPanel>
         <TabControl Background="Transparent" BorderThickness="0" Padding="0,12,0,0">
@@ -46,6 +47,17 @@
                             <Button Content="Clear selection" Command="{Binding DeselectAllCommand}" Style="{StaticResource VrcQuietButton}"/>
                         </StackPanel>
                     </DockPanel>
+                    <Border DockPanel.Dock="Top" Style="{StaticResource VrcCompactCard}" Margin="0,0,0,10">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Use for all categories" Command="{Binding UseForAllCommand}"
+                                    Margin="12,0,0,0" Style="{StaticResource VrcPrimaryButton}"/>
+                            <StackPanel>
+                                <TextBlock Text="Shared webhook · Paste a URL or reuse the only one already entered" Style="{StaticResource VrcFieldLabel}" TextWrapping="Wrap"/>
+                                <TextBox Style="{StaticResource Webhook}" Text="{Binding SharedWebhook, UpdateSourceTrigger=PropertyChanged}"
+                                         AutomationProperties.Name="Shared Discord webhook URL"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding StatusMessage}" TextWrapping="Wrap" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,10" Visibility="{Binding StatusMessage, Converter={StaticResource EmptyStringToVisibilityConverter}}" AutomationProperties.LiveSetting="Polite"/>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Margin="0,0,4,0">
@@ -91,6 +103,8 @@
                                         <CheckBox Margin="0,0,14,0" Content="Instance Opened" IsChecked="{Binding NotifyInstanceOpened}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>
                                         <CheckBox Margin="0,0,14,0" Content="Instance Closed" IsChecked="{Binding NotifyInstanceClosed}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>
                                         <CheckBox Margin="0,0,14,0" Content="Instance Warning" IsChecked="{Binding NotifyInstanceWarn}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>
+                                        <CheckBox Margin="0,0,14,0" Content="Instance Kick" IsChecked="{Binding NotifyInstanceKick}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>
+                                        <CheckBox Margin="0,0,14,0" Content="Instance Announcement" IsChecked="{Binding NotifyInstanceAnnouncement}" Foreground="{DynamicResource VrcText}" Style="{StaticResource VrcCheckBox}"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>

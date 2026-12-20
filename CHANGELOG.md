@@ -2,6 +2,12 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
+## [1.3.2] - 2026-12-20
+
+- **Discord → Webhook setup** now has **Use for all categories**. Copy one webhook to all eight categories for the active group while keeping your event choices.
+- Enable **Instance Kick** and **Instance Announcement** under **Instances**. Both start off. Instance announcements include the title and message when available.
+- VRCGT honours Discord's HTTP 429 cooldown and retries up to three times. Audit polling continues while a notification waits.
+
 ## [1.3.1] - 2026-12-20
 
 - Fix a startup crash after upgrading profiles with an existing encrypted workspace. VRCGT now keeps those records and their revision history intact and imports settings and schedules into a separate table in the same SQLite database.
