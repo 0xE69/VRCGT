@@ -2,7 +2,10 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
-## [1.3.0] - Local preview
+## [1.3.0] - 2026-12-20
+
+- Bulk Inviter pauses all selected accounts for 72 minutes when any sender hits a rate limit. Longer server cooldowns take priority. Keep VRCGT open to resume automatically or choose Stop to cancel.
+- Restore roles for selected members of a Kill Switch snapshot and renew individual Bulk Inviter sign-ins.
 
 - Open **Operations** for member history, staff goals and leave, local safety reports, analytics, live room review, security simulation and local automation.
 - Review sending accounts, check group invite permission and renew individual logins. Configure optional encrypted workspace backups and recover to a separate database.

@@ -237,7 +237,37 @@ await Test("SQLite Bulk Inviter shares real API invite history across tools and 
     Check(fake.Sends == 1 && restarted.SkippedCount == 1, "Restart resent SQLite invite");
 });
 
-await Test("Declined start, changed account during lookup and rate limit never continue sending", async () =>
+await Test("Bulk list and SQLite resume a confirmed 429 once and recheck the recipient", async () =>
+{
+    foreach (var sqlite in new[] { false, true })
+    {
+        var ledger = new GroupInviteLedger(Path.Combine(root, Guid.NewGuid() + ".db"));
+        var api = DispatchProxy.Create<IVRChatApiService, FakeApi>();
+        var fake = (FakeApi)(object)api; fake.Ledger = ledger; fake.Actor = actor; fake.RateLimit = true;
+        var clock = DateTimeOffset.UtcNow;
+        var waits = 0;
+        Task Delay(TimeSpan duration, CancellationToken token)
+        {
+            Check(++waits == 1 && duration == TimeSpan.FromMinutes(72), "Wrong pause duration");
+            clock += duration;
+            fake.RateLimit = false;
+            return Task.CompletedTask;
+        }
+        var vm = new BulkInviterViewModel(api, () => group, ledger, FastPacer(), now: () => clock, delay: Delay)
+            { ConfirmBatch = (_, _) => true, ConfirmSqlite = _ => true, UserIdsText = User(1) };
+        if (sqlite)
+        {
+            await vm.LoadDatabaseAsync(await Database(User(1)));
+            fake.AfterSend = () => vm.StopCommand.Execute(null);
+            await vm.StartSqliteCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        else await vm.RunBulkCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(10));
+        Check(waits == 1 && fake.Sends == 2 && fake.Lookups == 2 && vm.InvitedCount == 1 && vm.Results.Count == 1,
+            "Lost or duplicated a paused recipient");
+    }
+});
+
+await Test("Decline, changed account and Stop during a rate limit prevent further sends", async () =>
 {
     foreach (var mode in new[] { "decline", "account", "rate" })
     {
@@ -247,7 +277,14 @@ await Test("Declined start, changed account during lookup and rate limit never c
         await vm.LoadDatabaseAsync(await Database(User(1), User(2)));
         if (mode == "account") fake.OnLookup = () => fake.Actor = User(99);
         if (mode == "rate") fake.RateLimit = true;
-        await vm.StartSqliteCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(10));
+        var run = vm.StartSqliteCommand.ExecuteAsync(null);
+        if (mode == "rate")
+        {
+            for (var i = 0; i < 500 && !vm.StatusText.Contains("rate limit"); i++) await Task.Delay(10);
+            Check(vm.IsRunning && vm.StatusText.Contains("rate limit"), "Missing shared pause");
+            vm.StopCommand.Execute(null);
+        }
+        await run.WaitAsync(TimeSpan.FromSeconds(10));
         Check(!vm.IsRunning && fake.Sends == (mode == "rate" ? 1 : 0), mode + " leaked sends");
     }
 });
@@ -345,7 +382,7 @@ public class FakeApi : DispatchProxy
         "GetExactUserIdentityAsync" => Lookup((string)args![0]!),
         "CheckAutomaticMembershipAsync" => Task.FromResult(Membership?.Invoke((string)args![1]!) ?? GroupMembershipState.CachedNonMember),
         "SendAutomaticGroupInviteAsync" => Send((string)args![0]!, (string)args[1]!, (Func<bool>)args[2]!, true),
-        "SendGroupInviteGuardedAsync" => Send((string)args![0]!, (string)args[1]!, (Func<bool>)args[2]!, false),
+        "SendBulkManualInviteAsync" or "SendGroupInviteGuardedAsync" => Send((string)args![0]!, (string)args[1]!, (Func<bool>)args[2]!, false),
         _ => throw new Exception("Unexpected API call " + method.Name)
     };
     private Task<bool> Permission() { PermissionChecks++; return Task.FromResult(PermissionAllowed); }

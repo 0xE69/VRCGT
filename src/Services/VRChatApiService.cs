@@ -26,6 +26,7 @@ public interface IVRChatApiService
     Task<List<GroupBanEntry>> GetGroupBansAsync(string groupId, Action<int, int>? progressCallback = null);
     Task<GroupInfo?> GetGroupAsync(string groupId, bool requireSuccess = false);
     Task<bool> SendGroupInviteAsync(string groupId, string userId);
+    Task<bool> SendBulkManualInviteAsync(string groupId, string userId, Func<bool> canSend, CancellationToken token) => SendGroupInviteGuardedAsync(groupId, userId, canSend);
     Task<bool> SendGroupInviteGuardedAsync(string groupId, string userId, Func<bool> canSend) => SendGroupInviteAsync(groupId, userId);
     long InvitationSession => 0;
     Task<bool> SendAutomaticGroupInviteAsync(string groupId, string userId, Func<bool> canSend, CancellationToken cancellationToken) => throw new NotSupportedException("Automatic guarded invitations unavailable");
@@ -238,6 +239,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         if (response.StatusCode != HttpStatusCode.TooManyRequests) return;
         var until = response.Headers.RetryAfter?.Date ??
             DateTimeOffset.UtcNow + (response.Headers.RetryAfter?.Delta ?? TimeSpan.FromMinutes(1));
+        if (until <= DateTimeOffset.UtcNow) until = DateTimeOffset.UtcNow.AddMinutes(1);
         long prior;
         do
         {
@@ -1118,6 +1120,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
     public Task<bool> SendGroupInviteAsync(string groupId, string userId) => SendGroupInviteGuardedAsync(groupId, userId, () => true);
 
     public long InvitationSession => Interlocked.Read(ref _publicationSession);
+    public Task<bool> SendBulkManualInviteAsync(string groupId, string userId, Func<bool> canSend, CancellationToken token) => SendGroupInviteCoreAsync(groupId, userId, canSend, false, token, bulkManual: true);
     public Task<bool> SendGroupInviteGuardedAsync(string groupId, string userId, Func<bool> canSend) => SendGroupInviteCoreAsync(groupId, userId, canSend, false, CancellationToken.None);
     public Task<bool> SendAutomaticGroupInviteAsync(string groupId, string userId, Func<bool> canSend, CancellationToken cancellationToken) => SendGroupInviteCoreAsync(groupId, userId, canSend, true, cancellationToken);
     private async Task<bool> RetainsInvitePermissionAsync(string groupId, string? account, long generation, CancellationToken token)
@@ -1157,7 +1160,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         catch { return false; }
     }
 
-    private async Task<bool> SendGroupInviteCoreAsync(string groupId, string userId, Func<bool> canSend, bool automatic, CancellationToken cancellationToken)
+    private async Task<bool> SendGroupInviteCoreAsync(string groupId, string userId, Func<bool> canSend, bool automatic, CancellationToken cancellationToken, bool bulkManual = false)
     {
         if (string.IsNullOrWhiteSpace(groupId) || string.IsNullOrWhiteSpace(userId)) throw new ArgumentException("Group and recipient are required");
         var actingUserId = CurrentUserId;
@@ -1195,7 +1198,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             using var response = await _httpClient.SendAsync(request, cancellationToken);
             GroupInvitePresentation.WriteActivity($"Invite for {recipient} returned HTTP {(int)response.StatusCode} ({response.StatusCode}).");
             ObserveInviteThrottle(response);
-            rateLimited = automatic && response.StatusCode == HttpStatusCode.TooManyRequests;
+            rateLimited = (automatic || bulkManual) && response.StatusCode == HttpStatusCode.TooManyRequests;
             denied = response.StatusCode == HttpStatusCode.Unauthorized;
             if (automatic && response.StatusCode == HttpStatusCode.Forbidden && !await IsRecipientRefusalAsync(response))
             {

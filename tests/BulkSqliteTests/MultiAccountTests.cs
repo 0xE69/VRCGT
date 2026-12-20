@@ -105,7 +105,7 @@ static class MultiAccountTests
                 Check(a.fake.PermissionChecks == 1 && b.fake.PermissionChecks == 1, "Permissions not checked for every account");
             }
         });
-        yield return ("Missing permission and rate limits stop the whole account batch", async () =>
+        yield return ("Permission failure stops and Stop cancels a shared rate limit pause", async () =>
         {
             foreach (var limit in new[] {false,true})
             {
@@ -113,18 +113,45 @@ static class MultiAccountTests
                 var vm = new BulkInviterViewModel(a.api, () => Group, ledger, Pacer(19,new())) {ConfirmAccounts = _ => true, UserIdsText = User(1)+"\n"+User(2)};
                 await vm.AddAuthenticatedAccountAsync(b.api,false,Pacer(33,new()));
                 if(limit) a.fake.RateLimit = true; else b.fake.PermissionAllowed = false;
-                await vm.RunBulkCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(10));
-                Check(!vm.IsRunning && vm.InvitedCount == 0 && a.fake.Sends + b.fake.Sends == (limit?1:0), "Batch continued after account failure");
+                if(limit) b.fake.OnLookup = () => b.fake.Cooldown = DateTimeOffset.UtcNow.AddMinutes(1);
+                var run = vm.RunBulkCommand.ExecuteAsync(null);
+                if(limit)
+                {
+                    for (var i = 0; i < 500 && !vm.StatusText.Contains("rate limit"); i++) await Task.Delay(10);
+                    Check(vm.IsRunning && vm.StatusText.Contains("rate limit"), "Missing pause");
+                    vm.StopCommand.Execute(null);
+                }
+                await run.WaitAsync(TimeSpan.FromSeconds(10));
+                Check(!vm.IsRunning && vm.InvitedCount == 0 && a.fake.Sends + b.fake.Sends <= (limit?1:0), "Batch continued after account failure");
             }
         });
-        yield return ("A lookup rate limit stops every sender without switching accounts", async () =>
+        yield return ("Shared cooldown honours 72 minutes and longer Retry-After, then resumes the original queue", async () =>
         {
-            var ledger=Ledger();var a=Api(ledger,900);var b=Api(ledger,901);
-            var vm=new BulkInviterViewModel(a.api,()=>Group,ledger,Pacer(19,new())) {ConfirmAccounts=_=>true,UserIdsText=User(1)+"\n"+User(2)};
-            await vm.AddAuthenticatedAccountAsync(b.api,false,Pacer(33,new()));
-            a.fake.OnLookup=()=>a.fake.Cooldown=DateTimeOffset.UtcNow.AddMinutes(1);
-            await vm.RunBulkCommand.ExecuteAsync(null);
-            Check(a.fake.Sends+b.fake.Sends==0&&!vm.IsRunning&&vm.StatusText.Contains("rate limit"),"Switched sender after lookup rate limit");
+            foreach (var minutes in new[] { 1, 97 })
+            {
+                var ledger=Ledger();var a=Api(ledger,900);var b=Api(ledger,901);
+                var now = DateTimeOffset.UtcNow;
+                var due = now.AddMinutes(Math.Max(minutes, 72));
+                var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var paused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                Task Delay(TimeSpan wait, CancellationToken token)
+                {
+                    Check(now + wait == due, "Incorrect shared deadline");
+                    paused.TrySetResult();
+                    return release.Task.WaitAsync(token);
+                }
+                var vm=new BulkInviterViewModel(a.api,()=>Group,ledger,Pacer(19,new()),now:()=>now,delay:Delay)
+                    {ConfirmAccounts=_=>true,UserIdsText=User(1)+"\n"+User(2)};
+                await vm.AddAuthenticatedAccountAsync(b.api,false,Pacer(33,new()));
+                b.fake.Cooldown = now.AddMinutes(minutes);
+                var run = vm.RunBulkCommand.ExecuteAsync(null);
+                await paused.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Check(vm.IsRunning && a.fake.Sends+b.fake.Sends==0 && vm.StatusText.Contains("rate limit"), "Switched sender while paused");
+                now = due;
+                release.SetResult();
+                await run.WaitAsync(TimeSpan.FromSeconds(10));
+                Check(vm.InvitedCount == 2 && vm.Results.Select(r=>r.UserId).Distinct().Count()==2, "Queue did not resume");
+            }
         });
         yield return ("Account changes invalidate both pending sender guards", async () =>
         {

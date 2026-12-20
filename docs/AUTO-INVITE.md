@@ -62,7 +62,7 @@ Each account waits 19–33 seconds between attempts. Three independent rules add
 
 VRCGT draws a new threshold and wait for each rule when it fires. Overlapping waits add together. A skipped row adds no delay and advances no counters. A wait from the previous attempt can still apply. Scanning continues while senders wait.
 
-If a sender encounters a rate limit, the run stops for all senders. Check the displayed status and respect the server cooldown. Changes to the active group, account session, source or filters can also end monitoring.
+If any selected account encounters a VRChat rate limit, all Bulk Inviter senders pause for 72 minutes or the longer server cooldown. The status shows the local restart time. Keep the app open to resume automatically. Stop cancels resumption. Requests already in flight may finish. Only confirmed non-sends can be retried. The shared pause stays in memory during this workspace session. Changes to the active group, account session, source or filters can also end monitoring.
 
 ## Check an invitation outcome
 

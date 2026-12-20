@@ -240,27 +240,76 @@ public partial class BulkInviterViewModel
     private bool ContextValid(BulkInviteContext context, BulkInviteWorker worker) => ContextValid(context)
         && worker.Account.IsSelected && worker.Account.Api.IsLoggedIn && worker.Account.Api.CurrentUserId == worker.AccountId
         && worker.Account.Api.InvitationSession == worker.LoginSession;
-    private bool StopForAccountThrottle()
+    private readonly Func<DateTimeOffset> _now;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private readonly object _pauseLock = new();
+    private DateTimeOffset _resumeAt;
+    private DateTimeOffset _observedRetry;
+
+    // Shared by every worker and retained across Stop/Start in this workspace.
+    private bool Paused(bool newRejection = false)
     {
-        var throttled = _activeWorkers.FirstOrDefault(w => w.Account.Api.GroupInviteRetryAfterUtc > DateTimeOffset.UtcNow);
-        if (throttled == null) return false;
-        Stop(); throttled.Account.Status = "Rate limited — all senders stopped";
-        StatusText = $"Stopped: {throttled.Account.DisplayName} received a VRChat rate limit. Wait for the server cooldown before starting again.";
-        return true;
+        lock (_pauseLock)
+        {
+            var now = _now();
+            var retry = _activeWorkers.Select(w => w.Account.Api.GroupInviteRetryAfterUtc).DefaultIfEmpty().Max();
+            if (newRejection || (retry > now && retry > _observedRetry))
+            {
+                if (retry > _observedRetry) _observedRetry = retry;
+                var minimum = now.AddMinutes(72);
+                if (_resumeAt < minimum) _resumeAt = minimum;
+                if (_resumeAt < retry) _resumeAt = retry;
+            }
+            return _resumeAt > now;
+        }
     }
+
+    private async Task<bool> WaitForSendersAsync(BulkInviteContext context, CancellationToken token)
+    {
+        while (ContextValid(context) && !token.IsCancellationRequested && Paused())
+        {
+            DateTimeOffset resume;
+            lock (_pauseLock) resume = _resumeAt;
+            StatusText = $"VRChat rate limit · All senders paused until {resume.ToLocalTime():g}. Resumes automatically.";
+            foreach (var w in _activeWorkers) w.Account.Status = $"Paused until {resume.ToLocalTime():g}";
+            var remaining = resume - _now();
+            if (remaining > TimeSpan.Zero)
+                await _delay(remaining > TimeSpan.FromHours(12) ? TimeSpan.FromHours(12) : remaining, token);
+            if (!Paused() && ContextValid(context) && !token.IsCancellationRequested)
+            {
+                StatusText = "Rate limit pause complete. Resuming invitations.";
+                foreach (var w in _activeWorkers) w.Account.Status = "Ready";
+            }
+        }
+        if (ContextValid(context) && !token.IsCancellationRequested) return true;
+        Stop();
+        return false;
+    }
+
     private async Task<bool> CheckWorkersAsync(BulkInviteContext context, BulkInviteWorker[] workers)
     {
-        if (StopForAccountThrottle()) return false;
+        var token = _runCancel!.Token;
+        if (!await WaitForSendersAsync(context, token)) return false;
         if (workers.Length == 1 && workers[0].Account.IsMain) return ContextValid(context, workers[0]);
         foreach (var worker in workers)
         {
-            worker.Account.Status = "Checking group invite permission…";
-            if (!ContextValid(context, worker) || !await worker.Account.Api.CanSendGroupInvitesAsync(context.GroupId, _runCancel!.Token)
-                || !ContextValid(context, worker) || StopForAccountThrottle())
-            { Stop(); worker.Account.Status = "Invite permission could not be verified"; StatusText = $"Stopped: check {worker.Account.DisplayName}'s invite permission for this group."; return false; }
-            worker.Account.Status = "Ready";
+            while (await WaitForSendersAsync(context, token))
+            {
+                worker.Account.Status = "Checking group invite permission…";
+                var allowed = await worker.Account.Api.CanSendGroupInvitesAsync(context.GroupId, token);
+                if (!ContextValid(context, worker)) { Stop(); return false; }
+                if (Paused()) continue;
+                if (!allowed)
+                {
+                    Stop(); worker.Account.Status = "Invite permission could not be verified";
+                    StatusText = $"Stopped: check {worker.Account.DisplayName}'s invite permission for this group.";
+                    return false;
+                }
+                worker.Account.Status = "Ready";
+                break;
+            }
         }
-        return true;
+        return ContextValid(context);
     }
     private string DescribeWorkers(BulkInviteWorker[] workers) => string.Join("\n", workers.Select(w => $"{w.Account.DisplayName} ({w.AccountId})"));
     public void ShutdownAccounts()

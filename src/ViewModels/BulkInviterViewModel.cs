@@ -51,8 +51,10 @@ public partial class BulkInviterViewModel : ObservableObject
         () => App.Services.GetRequiredService<MainViewModel>().GroupId, new GroupInviteLedger(), cache: App.Services.GetRequiredService<ICacheService>()) { }
 
     public BulkInviterViewModel(IVRChatApiService api, Func<string?> group, GroupInviteLedger ledger,
-        BulkInvitePacer? pacer = null, ICacheService? cache = null, Func<IVRChatApiService>? accountFactory = null)
+        BulkInvitePacer? pacer = null, ICacheService? cache = null, Func<IVRChatApiService>? accountFactory = null,
+        Func<DateTimeOffset>? now = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
+        _now = now ?? (() => DateTimeOffset.UtcNow); _delay = delay ?? Task.Delay;
         _apiService = api; _group = group; _ledger = ledger; _pacer = pacer ?? new();
         _accountStore = cache == null ? null : new(cache); _accountFactory = accountFactory ?? (() => new VRChatApiService(_ledger));
     }

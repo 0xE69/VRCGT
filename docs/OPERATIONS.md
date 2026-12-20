@@ -1,6 +1,6 @@
 # Group operations
 
-**Local 1.3.0 preview**  ·  [Return to the project](../README.md)
+**Version 1.3.0**  ·  [Return to the project](../README.md)
 
 Open **Operations** in the title bar. Work in the main window alongside it. A group change closes Operations. Use **Ctrl+K** for page search, loaded member search and the compact layout switch. The menu icon collapses the sidebar. Drag a resizable table header edge to save its column width locally.
 

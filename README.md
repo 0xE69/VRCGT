@@ -16,7 +16,7 @@
 
 ## Quick start
 
-1. **Install** on 64-bit Windows 10 or 11. Run the Setup installer. For a portable copy, extract the ZIP and open `VRCGroupTools.exe`. Both include the .NET runtime. Version 1.2.10 includes .NET 11.0.1.
+1. **Install** on 64-bit Windows 10 or 11. Run the Setup installer. For a portable copy, extract the ZIP and open `VRCGroupTools.exe`. Both include the .NET runtime.
 2. **Sign in** with your VRChat account. If prompted, choose an available verification method and enter the code from your email, authenticator app or recovery list.
 3. **Choose a group** under **Active group**. To add one, select **Manage groups → Add group** and paste the full group ID. Your VRChat permissions determine which actions are available.
 
@@ -55,7 +55,7 @@ Open **Group info** to see **Member history** directly below the group banner. T
 
 ## Operations preview
 
-The local 1.3.0 build adds a second window for member history, staff goals, safety reports, analytics, live rooms, security simulations, account checks and database recovery. Open **Operations** in the title bar or press **Ctrl+K** to find a page. See the [operations guide](docs/OPERATIONS.md) for limits, storage and review steps.
+Version 1.3.0 adds a second window for member history, staff goals, safety reports, analytics, live rooms, security simulations, account checks and database recovery. Open **Operations** in the title bar or press **Ctrl+K** to find a page. See the [operations guide](docs/OPERATIONS.md) for limits, storage and review steps.
 
 ## Guides
 

@@ -125,6 +125,7 @@ public partial class BulkInviterViewModel
                 message => { ScanStatus = message; TotalCount = _sqliteSession?.DiscoveredCount ?? 0; });
             await _sqliteSession.RunAsync();
         }
+        catch (OperationCanceledException) when (_runCancel?.IsCancellationRequested == true) { StatusText = "Stopped."; }
         finally
         {
             if (_sqliteSession?.Issue is SqliteRunIssue.ReadFailed or SqliteRunIssue.SenderFailed)
@@ -150,62 +151,72 @@ public partial class BulkInviterViewModel
     }
     private async Task ProcessRecipientAsync(string id, BulkInviteContext context, BulkInviteWorker worker, bool automatic, CancellationToken token)
     {
-        bool Valid() => !StopForAccountThrottle() && ContextValid(context, worker);
+        bool Valid() => ContextValid(context, worker) && !token.IsCancellationRequested;
         var api = worker.Account.Api; var pacer = worker.Account.Pacer;
-        if (!Valid()) { Stop(); return; }
-        var row = new BulkInviteResult { UserId = id, Sender = worker.Account.DisplayName };
-        void Skip(string reason) { MarkSkipped(row, reason); AddResult(row); }
-        if (!ApprovalPublisher.Id(id, "usr") || id == worker.AccountId) { Skip("Invalid user ID or your own account."); return; }
-        var prior = await _ledger.GetStateAsync(context.GroupId, id);
-        if (prior is GroupInviteState.Sent or GroupInviteState.InFlight or GroupInviteState.Unknown || automatic && prior == GroupInviteState.Failed)
-        { Skip($"Shared Invite Hub history: {prior}. No duplicate invite sent."); return; }
+        while (await WaitForSendersAsync(context, token))
+        {
+            var row = new BulkInviteResult { UserId = id, Sender = worker.Account.DisplayName };
+            void Skip(string reason) { MarkSkipped(row, reason); AddResult(row); }
+            if (!ApprovalPublisher.Id(id, "usr") || id == worker.AccountId) { Skip("Invalid user ID or your own account."); return; }
+            var prior = await _ledger.GetStateAsync(context.GroupId, id);
+            if (prior is GroupInviteState.Sent or GroupInviteState.InFlight or GroupInviteState.Unknown || automatic && prior == GroupInviteState.Failed)
+            { Skip($"Shared Invite Hub history: {prior}. No duplicate invite sent."); return; }
 
-        var attempted = false;
-        try
-        {
-            var profile = await api.GetExactUserIdentityAsync(id);
-            if (!Valid()) { Stop(); return; }
-            if (profile?.UserId != id) { Skip("Exact user profile unavailable; not invited."); return; }
-            row.DisplayName = profile.DisplayName; row.ProfilePicUrl = profile.ProfilePicUrl;
-            row.TrustLevel = GetTrustLevel(profile.Tags); row.IsAgeVerified = profile.IsAgeVerified;
-            if (context.Only18Plus && !profile.IsAgeVerified || context.SkipNewUsers && row.TrustLevel == "New User"
-                || context.SkipUsers && row.TrustLevel == "User" || context.SkipKnown && row.TrustLevel == "Known User")
-            { Skip("Excluded by selected age/trust filters."); return; }
-            var membership = await api.CheckAutomaticMembershipAsync(context.GroupId, id, token);
-            if (!Valid()) { Stop(); return; }
-            if (membership != GroupMembershipState.CachedNonMember) { Skip($"Membership: {membership}; not invited."); return; }
-            // Skipped users do not wait on or reset invite pacing. Any cooldown from the
-            // last actual invite remains due before the next eligible recipient is sent.
-            await pacer.WaitAsync(token);
-            if (!Valid()) { Stop(); return; }
-            StatusText = $"Inviting {row.DisplayName}…";
-            worker.Account.Status = $"Inviting {row.DisplayName}…";
-            attempted = true;
-            var sent = automatic
-                ? await api.SendAutomaticGroupInviteAsync(context.GroupId, id, () => Valid() && !token.IsCancellationRequested, token)
-                : await api.SendGroupInviteGuardedAsync(context.GroupId, id, () => Valid() && !token.IsCancellationRequested);
-            var wait = pacer.RecordAttempt(sent);
-            row.InviteSuccessful = sent; row.Outcome = sent ? "Sent" : "Failed";
-            row.Detail = sent ? "Recorded in shared Invite Hub history." : "Rejected; no automatic retry.";
-            if (sent) { InvitedCount++; worker.Account.Sent++; } else FailedCount++;
-            worker.Account.Status = Valid() ? $"{row.Outcome} · Next invite in at least {wait}s" : $"Stopped · {row.Outcome}";
-            StatusText = Valid() ? $"{row.Outcome}: {row.DisplayName} · {worker.Account.DisplayName}: next invite in at least {wait}s"
-                : $"Stopped · final request: {row.Outcome} for {row.DisplayName}";
-            AddResult(row);
-        }
-        catch (GroupInviteSuppressedException ex)
-        {
-            row.Outcome = ex.State.ToString(); row.Detail = ex.Message; SkippedCount++; AddResult(row);
-            worker.Account.Status = ex.RateLimited ? "Rate limited — all senders stopped" : ex.State.ToString();
-            if (ex.RateLimited || ex.AccessDenied || ex.State is GroupInviteState.Unknown or GroupInviteState.InFlight)
-            { Stop(); StatusText = ex.RateLimited ? "Paused by VRChat rate limit. Start again after the server cooldown." : "Stopped: check shared invite history and account permissions."; }
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch (Exception ex)
-        {
-            if (attempted) pacer.RecordAttempt(false);
-            row.Outcome = attempted ? "Unknown" : "Failed";
-            row.Detail = ex.Message; FailedCount++; AddResult(row); Stop();
+            var attempted = false;
+            try
+            {
+                if (Paused()) continue;
+                var profile = await api.GetExactUserIdentityAsync(id);
+                if (!Valid()) { Stop(); return; }
+                if (Paused()) continue;
+                if (profile?.UserId != id) { Skip("Exact user profile unavailable; not invited."); return; }
+                row.DisplayName = profile.DisplayName; row.ProfilePicUrl = profile.ProfilePicUrl;
+                row.TrustLevel = GetTrustLevel(profile.Tags); row.IsAgeVerified = profile.IsAgeVerified;
+                if (context.Only18Plus && !profile.IsAgeVerified || context.SkipNewUsers && row.TrustLevel == "New User"
+                    || context.SkipUsers && row.TrustLevel == "User" || context.SkipKnown && row.TrustLevel == "Known User")
+                { Skip("Excluded by selected age/trust filters."); return; }
+                var membership = await api.CheckAutomaticMembershipAsync(context.GroupId, id, token);
+                if (!Valid()) { Stop(); return; }
+                if (Paused()) continue;
+                if (membership != GroupMembershipState.CachedNonMember) { Skip($"Membership: {membership}; not invited."); return; }
+                // Skipped users do not wait on or reset invite pacing. Any cooldown from the
+                // last actual invite remains due before the next eligible recipient is sent.
+                await pacer.WaitAsync(token);
+                if (!Valid()) { Stop(); return; }
+                if (Paused()) continue;
+                StatusText = $"Inviting {row.DisplayName}…";
+                worker.Account.Status = $"Inviting {row.DisplayName}…";
+                attempted = true;
+                var sent = automatic
+                    ? await api.SendAutomaticGroupInviteAsync(context.GroupId, id, () => Valid() && !Paused(), token)
+                    : await api.SendBulkManualInviteAsync(context.GroupId, id, () => Valid() && !Paused(), token);
+                var wait = pacer.RecordAttempt(sent);
+                row.InviteSuccessful = sent; row.Outcome = sent ? "Sent" : "Failed";
+                row.Detail = sent ? "Recorded in shared Invite Hub history." : "Rejected; no automatic retry.";
+                if (sent) { InvitedCount++; worker.Account.Sent++; } else FailedCount++;
+                worker.Account.Status = Valid() ? $"{row.Outcome} · Next invite in at least {wait}s" : $"Stopped · {row.Outcome}";
+                StatusText = Valid() ? $"{row.Outcome}: {row.DisplayName} · {worker.Account.DisplayName}: next invite in at least {wait}s"
+                    : $"Stopped · final request: {row.Outcome} for {row.DisplayName}";
+                AddResult(row);
+            }
+            catch (GroupInviteSuppressedException ex)
+            {
+                // Only repeat a proven non-send. A concurrent pause can also veto the final dispatch guard.
+                if (ex.State == GroupInviteState.NotSent && !ex.AccessDenied && Paused(ex.RateLimited)) continue;
+                row.Outcome = ex.State.ToString(); row.Detail = ex.Message; SkippedCount++; AddResult(row);
+                worker.Account.Status = ex.State.ToString();
+                if (ex.RateLimited || ex.AccessDenied || ex.State is GroupInviteState.Unknown or GroupInviteState.InFlight)
+                { Stop(); StatusText = "Stopped: check shared invite history and account permissions."; }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                if (attempted) pacer.RecordAttempt(false);
+                row.Outcome = attempted ? "Unknown" : "Failed";
+                row.Detail = ex.Message; FailedCount++; AddResult(row); Stop();
+            }
+            if (Valid() && Paused()) await WaitForSendersAsync(context, token);
+            return;
         }
     }
 }
