@@ -216,9 +216,9 @@ static class MultiAccountTests
             vm.Accounts[2].IsSelected = true;
             Check(!row.Api.IsLoggedIn && !row.IsSelected && row.Status == "Sign-in required" &&
                 vm.SignInAgainCommand.CanExecute(row) && !vm.SignInAgainCommand.CanExecute(vm.Accounts[0]), "Wrong renewal availability");
-            vm.RequestAccountLogin = (api, selected) =>
+            vm.RequestAccountLogin = (api, selected, resume) =>
             {
-                Check(api == fresh.api && selected == row && vm.IsManagingAccounts && !vm.CanEditSource &&
+                Check(resume != null && api == fresh.api && selected == row && vm.IsManagingAccounts && !vm.CanEditSource &&
                     !vm.SignInAgainCommand.CanExecute(vm.Accounts[2]), "Sign-in was not isolated");
                 fresh.fake.LoggedIn = true;
                 return (true, false);
@@ -257,7 +257,7 @@ static class MultiAccountTests
                 memory.FailWrite = reason == "storage failure";
                 candidate.fake.MissingAuth = reason == "no session";
                 candidate.fake.LoggedIn = reason != "not signed in";
-                vm.RequestAccountLogin = (_, _) =>
+                vm.RequestAccountLogin = (_, _, _) =>
                 {
                     if (reason == "main changed") main.fake.Session++;
                     return (reason != "cancel", true);
@@ -279,7 +279,7 @@ static class MultiAccountTests
             await vm.AddAuthenticatedAccountAsync(old.api, false);
             var row = vm.Accounts[1];
             var requests = 0;
-            vm.RequestAccountLogin = (_, _) => { requests++; return (true, true); };
+            vm.RequestAccountLogin = (_, _, _) => { requests++; return (true, true); };
             vm.IsRunning = true;
             Check(!vm.SignInAgainCommand.CanExecute(row), "Sign-in available during a run");
             await vm.SignInAgainCommand.ExecuteAsync(row);

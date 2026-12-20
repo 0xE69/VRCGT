@@ -30,7 +30,7 @@ Choose the **Active group** first. Group invitations ask a person to join that g
 
 Under **Sending accounts**, review the checked accounts. **Add VRChat account** opens a separate sign-in window with the verification methods available for that login, including email codes. **Remember this account on this Windows login** saves the additional session using Windows data protection. Use **Load saved accounts** and select the accounts for this run. **Remove** forgets the selected additional account.
 
-If a saved sign-in expires, stop any active run and choose **Sign in again** beside the affected account. Check the displayed name and user ID, enter that account’s VRChat credentials and complete any requested verification. You can also use this button when the row still says **Ready**. A cancelled sign-in or a different user ID leaves the original account unchanged.
+If a saved sign-in expires, stop any active run and choose **Sign in again** beside the affected account. Check the displayed name and user ID. VRCGT checks the remembered sign-in first. If VRChat requests verification, enter only the new code. If the entire session expired, use your username and password. Choose **Use username and password instead** to restart a challenge. VRCGT does not save passwords or verification codes. You can also use this button when the row still says **Ready**. A cancelled sign-in or a different user ID leaves the original account unchanged.
 
 A successful sign-in keeps the row’s selection, timer, sent count and remember preference. Accounts loaded from storage start unchecked. Review the checked accounts before restarting. To renew your main login, sign out of VRCGT and sign back in.
 

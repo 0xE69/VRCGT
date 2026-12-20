@@ -113,6 +113,26 @@ static class BulkUiTests
                     throw new Exception("Sign in again did not clear the password or display email verification");
                 RenderPrompt("bulk-verify-again.png");
                 renew.Close();
+
+                var checks = 0;
+                var remembered = new BulkAccountLoginWindow(accountApi, expired, () =>
+                {
+                    checks++;
+                    return Task.FromResult(new VRCGroupTools.Services.LoginResult { Requires2FA = true, TwoFactorTypes = ["emailOtp"] });
+                });
+                remembered.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                remembered.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                var fields = Descendants((FrameworkElement)remembered.Content).OfType<FrameworkElement>().ToList();
+                var passwordPanel = (StackPanel)fields.OfType<PasswordBox>().Single().Parent;
+                var methods = fields.OfType<ComboBox>().Single();
+                if (checks != 1 || passwordPanel.Visibility != Visibility.Collapsed ||
+                    (string?)methods.SelectedValue != "emailotp" || ((StackPanel)methods.Parent).Visibility != Visibility.Visible)
+                    throw new Exception($"Remembered account did not show only verification: {checks}, {passwordPanel.Visibility}, {methods.SelectedValue}, {((StackPanel)methods.Parent).Visibility}");
+                fields.OfType<Button>().Single(b => (string?)b.Content == "Use username and password instead")
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (passwordPanel.Visibility != Visibility.Visible || ((StackPanel)methods.Parent).Visibility != Visibility.Collapsed)
+                    throw new Exception("Password fallback did not reset verification");
+                remembered.Close();
                 view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
                 view.DataContext = null;
             }

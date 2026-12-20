@@ -11,6 +11,42 @@ static class EmailTwoFactorTests
     static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     public static IEnumerable<(string,Func<Task>)> All()
     {
+        yield return ("Remembered accounts renew via email or authenticator without a password", async () =>
+        {
+            foreach (var method in new[] { "emailOtp", "totp" })
+            {
+                var handler = new AuthHandler(method);
+                using var http = new HttpClient(handler) { BaseAddress = new("https://offline.invalid/") };
+                using var api = new VRChatApiService(http);
+                var vm = new BulkAccountLoginViewModel(api);
+                var accepted = 0;
+                vm.SignedIn += () => accepted++;
+                await vm.ResumeAsync(() => api.ResumeForVerificationAsync("fixture-session", "old-factor"));
+                Check(vm.NeedsTwoFactor && !api.IsLoggedIn && accepted == 0 && api.GetTwoFactorCookie() == null &&
+                    api.GetAuthCookie() == "fixture-session" && handler.Calls == 1, "Pending challenge state invalid");
+                await vm.VerifyAsync(handler.ExpectedCode);
+                Check(accepted == 1 && api.CurrentUserId == User && handler.Posts == 1 &&
+                    handler.LastVerification == "/auth/twofactorauth/" + method.ToLowerInvariant() + "/verify", "Code-only renewal failed");
+            }
+        });
+        yield return ("Cancelled and abandoned verification discard pending state, full expiry falls back to login", async () =>
+        {
+            foreach (var mode in new[] { "manual", "cancel", "passive", "expired", "valid" })
+            {
+                var handler = new AuthHandler(mode == "valid" ? null : "totp");
+                using var http = new HttpClient(handler) { BaseAddress = new("https://offline.invalid/") };
+                using var api = new VRChatApiService(http);
+                var vm = new BulkAccountLoginViewModel(api);
+                if (mode == "passive") await api.RestoreSessionAsync("fixture", null);
+                else if (mode == "expired") await vm.ResumeAsync(() => Task.FromResult(new LoginResult { Message = "Session expired" }));
+                else await vm.ResumeAsync(() => api.ResumeForVerificationAsync("fixture", null));
+                if (mode == "manual") vm.UsePassword();
+                if (mode == "cancel") vm.Cancel();
+                if (mode == "valid") Check(api.IsLoggedIn && !vm.NeedsTwoFactor, "Valid session not restored");
+                else Check(!api.IsLoggedIn && api.GetAuthCookie() == null && handler.Posts == 0 &&
+                    (mode == "cancel" || !vm.NeedsTwoFactor), "Unexpected retained sign-in: " + mode);
+            }
+        });
         yield return ("Email 2FA API casing reaches the email endpoint and completes additional-account authentication", async () =>
         {
             foreach(var type in new[]{"emailOtp","emailotp","EMAILOTP"," emailOtp "})

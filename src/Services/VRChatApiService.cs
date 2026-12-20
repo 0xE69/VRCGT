@@ -20,6 +20,8 @@ public interface IVRChatApiService
     Task<LoginResult> LoginAsync(string username, string password);
     Task<LoginResult> Verify2FAAsync(string code, string authType);
     Task<LoginResult> RestoreSessionAsync(string authCookie, string? twoFactorCookie);
+    Task<LoginResult> ResumeForVerificationAsync(string authCookie, string? twoFactorCookie) =>
+        RestoreSessionAsync(authCookie, twoFactorCookie);
     Task<bool> CanSendGroupInvitesAsync(string groupId, CancellationToken token) => Task.FromResult(false);
     DateTimeOffset GroupInviteRetryAfterUtc => DateTimeOffset.MinValue;
     Task<List<GroupMember>> GetGroupMembersAsync(string groupId, Action<int, int>? progressCallback = null, bool requireComplete = false);
@@ -2071,7 +2073,13 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         }
     }
 
-    public async Task<LoginResult> RestoreSessionAsync(string authCookie, string? twoFactorCookie)
+    public Task<LoginResult> RestoreSessionAsync(string authCookie, string? twoFactorCookie) =>
+        RestoreSessionCoreAsync(authCookie, twoFactorCookie, interactive: false);
+
+    public Task<LoginResult> ResumeForVerificationAsync(string authCookie, string? twoFactorCookie) =>
+        RestoreSessionCoreAsync(authCookie, twoFactorCookie, interactive: true);
+
+    private async Task<LoginResult> RestoreSessionCoreAsync(string authCookie, string? twoFactorCookie, bool interactive)
     {
         Logout();
         try
@@ -2112,12 +2120,20 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             // Check if 2FA is still required (session partially valid)
             if (data?["requiresTwoFactorAuth"] != null)
             {
-                Console.WriteLine("[API] Session requires re-authentication");
-                Logout();
+                // Only an interactive, isolated sign-in client may keep a pending challenge.
+                var methods = TwoFactorMethods.Supported(data["requiresTwoFactorAuth"]!.ToObject<List<string>>() ?? []);
+                if (!interactive || methods.Count == 0) Logout();
+                else
+                {
+                    _twoFactorToken = null;
+                    foreach (Cookie cookie in _cookieContainer.GetAllCookies())
+                        if (cookie.Name == "twoFactorAuth") cookie.Expired = true;
+                }
                 return new LoginResult
                 {
                     Success = false,
                     Requires2FA = true,
+                    TwoFactorTypes = methods,
                     Message = "Session requires re-authentication"
                 };
             }

@@ -10,9 +10,9 @@ public sealed class BulkAccountLoginWindow : Window
 {
     public bool RememberSession => _remember.IsChecked == true;
     private readonly CheckBox _remember = new() { Content = "Remember this account on this Windows login", IsChecked = true, Margin = new(0, 14, 0, 10) };
-    internal static (bool Accepted, bool Remember) Prompt(IVRChatApiService api, BulkInviteAccount? target)
+    internal static (bool Accepted, bool Remember) Prompt(IVRChatApiService api, BulkInviteAccount? target, Func<Task<LoginResult>>? resume)
     {
-        var dialog = new BulkAccountLoginWindow(api, target);
+        var dialog = new BulkAccountLoginWindow(api, target, resume);
         var visible = Application.Current.Windows.OfType<Window>().Where(w => w.IsVisible).ToList();
         var owner = visible.FirstOrDefault(w => w.IsActive) ?? visible.FirstOrDefault(w => w is MainWindow);
         if (owner != null) dialog.Owner = owner;
@@ -20,7 +20,7 @@ public sealed class BulkAccountLoginWindow : Window
         return (dialog.ShowDialog() == true, dialog.RememberSession);
     }
 
-    public BulkAccountLoginWindow(IVRChatApiService api, BulkInviteAccount? target = null)
+    public BulkAccountLoginWindow(IVRChatApiService api, BulkInviteAccount? target = null, Func<Task<LoginResult>>? resume = null)
     {
         var vm = new BulkAccountLoginViewModel(api);
         Title = target == null ? "Add Bulk Inviter account" : "Sign in again";
@@ -57,6 +57,9 @@ public sealed class BulkAccountLoginWindow : Window
         verification.Children.Add(new TextBlock { Text = "Verification method" }); var types = new ComboBox { Margin = new(0,4,0,10) }; verification.Children.Add(types);
         verification.Children.Add(new TextBlock { Text = "Verification code" }); var code = new TextBox { Margin = new(0,4,0,12) }; verification.Children.Add(code);
         var verify = new Button { Content = "Verify account" }; verify.SetResourceReference(StyleProperty, "VrcPrimaryButton"); verification.Children.Add(verify);
+        var manual = new Button { Content = "Use username and password instead", Margin = new(0, 8, 0, 0) };
+        verification.Children.Add(manual);
+        manual.Click += (_, _) => { code.Clear(); vm.UsePassword(); username.Focus(); };
         if (target == null) panel.Children.Add(_remember);
         var status = new TextBlock { Text = vm.Status, TextWrapping = TextWrapping.Wrap, Margin = new(0, 12, 0, 12) };
         status.SetResourceReference(TextBlock.ForegroundProperty, "VrcMuted");
@@ -77,7 +80,7 @@ public sealed class BulkAccountLoginWindow : Window
         types.SelectionChanged += (_, _) => { if (types.SelectedValue is string type) vm.SelectedAuthType = type; };
         vm.PropertyChanged += (_, _) =>
         {
-            status.Text = vm.Status; signIn.IsEnabled = verify.IsEnabled = !vm.IsBusy;
+            status.Text = vm.Status; signIn.IsEnabled = verify.IsEnabled = manual.IsEnabled = types.IsEnabled = !vm.IsBusy;
             login.Visibility = vm.NeedsTwoFactor ? Visibility.Collapsed : Visibility.Visible;
             verification.Visibility = vm.NeedsTwoFactor ? Visibility.Visible : Visibility.Collapsed;
             if (!ReferenceEquals(displayedAuthTypes, vm.AuthTypes))
@@ -87,6 +90,20 @@ public sealed class BulkAccountLoginWindow : Window
             }
             if (types.SelectedValue as string != vm.SelectedAuthType) types.SelectedValue = vm.SelectedAuthType;
         };
+        if (resume != null)
+        {
+            form.Visibility = Visibility.Collapsed;
+            status.Text = "Checking saved sign-in…";
+            Loaded += CheckSavedLogin;
+            async void CheckSavedLogin(object sender, RoutedEventArgs args)
+            {
+                Loaded -= CheckSavedLogin;
+                await vm.ResumeAsync(resume);
+                if (DialogResult != null) return;
+                form.Visibility = Visibility.Visible;
+                if (vm.NeedsTwoFactor) code.Focus(); else username.Focus();
+            }
+        }
         void SignedIn() { DialogResult = true; }
         vm.SignedIn += SignedIn;
         cancel.Click += (_, _) => Close();

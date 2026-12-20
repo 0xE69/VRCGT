@@ -87,7 +87,7 @@ public partial class BulkInviterViewModel
         catch (Exception ex) { AccountStatus = $"Could not load accounts: {ex.Message}"; }
         finally { _accountLoadCancel = null; IsManagingAccounts = false; }
     }
-    public Func<IVRChatApiService, BulkInviteAccount?, (bool Accepted, bool Remember)> RequestAccountLogin { get; set; } =
+    public Func<IVRChatApiService, BulkInviteAccount?, Func<Task<LoginResult>>?, (bool Accepted, bool Remember)> RequestAccountLogin { get; set; } =
         Views.BulkAccountLoginWindow.Prompt;
 
     [RelayCommand(CanExecute = nameof(CanChangeSource))]
@@ -122,7 +122,9 @@ public partial class BulkInviterViewModel
         {
             var mainSession = _apiService.InvitationSession;
             api = _accountFactory();
-            var result = RequestAccountLogin(api, target);
+            var saved = target == null ? null : _savedAccounts.FirstOrDefault(a => a.UserId == target.AccountId);
+            var result = RequestAccountLogin(api, target, saved == null ? null :
+                () => api.ResumeForVerificationAsync(saved.AuthCookie, saved.TwoFactorCookie));
             if (!result.Accepted)
             {
                 AccountStatus = "Sign-in cancelled. Your accounts are unchanged.";
