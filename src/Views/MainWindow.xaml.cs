@@ -24,6 +24,7 @@ public partial class MainWindow : Window
         Console.WriteLine("[DEBUG] DataContext set");
         
         InitializeComponent();
+        InitializeOperations();
         // WPF sizes are device-independent: a scaled display can have less
         // usable space than its pixel resolution suggests.
         var workArea = SystemParameters.WorkArea;

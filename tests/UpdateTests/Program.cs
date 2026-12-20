@@ -27,7 +27,7 @@ if(args.Length==2)
     var candidate=Path.GetFullPath(args[0]); var version=args[1];
     Check(UpdateCatalog.ParseVersion("v"+version)?.ToString(3)==version,"Expected candidate version must be a stable three-part version");
     tests.Add(("Actual 1.1.18 updater discovers/downloads/stages the frozen candidate without executing it",()=>LegacyTests.StageCandidate(candidate, version)));
-    foreach (var installedVersion in new[] { "1.1.18", "1.1.34", "1.1.35", "1.1.36", "1.1.37", "1.1.38", "1.1.39", "1.1.40", "1.1.41", "1.1.42", "1.2.0", "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "1.2.10" })
+    foreach (var installedVersion in new[] { "1.1.18", "1.1.34", "1.1.35", "1.1.36", "1.1.37", "1.1.38", "1.1.39", "1.1.40", "1.1.41", "1.1.42", "1.2.0", "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "1.2.10", "1.2.11" })
     tests.Add(($"Updater from {installedVersion} verifies and stages the actual candidate ZIP, sidecar and embedded EXE",async()=>{
         using var fixture=new UpdateFixture();var zip=File.ReadAllBytes(candidate);var sidecar=File.ReadAllBytes(candidate+".sha256");
         using var http=new System.Net.Http.HttpClient(new DownloadHandler(uri=>uri.EndsWith(".sha256")?sidecar:zip));

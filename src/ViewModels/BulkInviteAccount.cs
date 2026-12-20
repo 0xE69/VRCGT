@@ -10,6 +10,8 @@ public partial class BulkInviteAccount : ObservableObject
     public bool IsMain { get; }
     public bool CanRemove => !IsMain;
     public bool IsSignedIn => Api.IsLoggedIn && Api.CurrentUserId == AccountId;
+    public DateTime? VerifiedAt { get; private set; }
+    public string LastLogin => VerifiedAt?.ToString("g") ?? "Unverified";
     public string AccountId { get; }
     public string DisplayName { get; private set; }
     public string Label => DisplayName + (IsMain ? " (current account)" : "");
@@ -21,6 +23,8 @@ public partial class BulkInviteAccount : ObservableObject
     {
         var previous = Api;
         Api = api;
+        VerifiedAt = DateTime.Now;
+        OnPropertyChanged(nameof(LastLogin));
         DisplayName = api.CurrentUserDisplayName ?? DisplayName;
         Status = IsSelected ? "Ready" : "Ready — select to use";
         OnPropertyChanged(nameof(Api));
@@ -38,6 +42,7 @@ public partial class BulkInviteAccount : ObservableObject
         AccountId = accountId ?? api.CurrentUserId ?? "";
         DisplayName = displayName ?? api.CurrentUserDisplayName ?? AccountId;
         IsSelected = api.IsLoggedIn;
+        if (IsSignedIn) VerifiedAt = DateTime.Now;
     }
 }
 

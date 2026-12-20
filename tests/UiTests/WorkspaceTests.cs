@@ -121,6 +121,22 @@ internal static class WorkspaceTests
         clean.Migrate();
         WorkspaceDatabase.Verify(clean.DatabasePath);
         Check(new SettingsService(clean).TrySave(), "Clean startup failed");
+        var recovery = new RecoveryService(clean);
+        Check(recovery.Run() == null && recovery.Run(beforeRemoval:true) == null, "New schedules must be off");
+        recovery.Configure(1,true);
+        var encrypted = recovery.Run()!;
+        Check(recovery.Run() == null && recovery.List().Length == 1, "Duplicate scheduled backup");
+        Check(recovery.Compare(encrypted).Contains("Verified"), "Encrypted comparison failed");
+        var recovered = recovery.Recover(encrypted);
+        WorkspaceDatabase.Verify(recovered);
+        Check(recovered != clean.DatabasePath && recovery.Run(beforeRemoval:true) != null, "Recovery overwrote live database or skipped role protection");
+        recovery.Configure(7,false);
+        Check(recovery.Read().Days == 7 && recovery.Run(beforeRemoval:true) == null, "Schedule changes ignored");
+        File.WriteAllText(encrypted,"damaged");
+        try { recovery.Recover(encrypted); throw new Exception("Damaged backup accepted"); }
+        catch (System.Security.Cryptography.CryptographicException) { }
+        WorkspaceDatabase.Verify(clean.DatabasePath);
+        Console.WriteLine("PASS encrypted recovery, schedule, comparison, damaged copy and role protection");
     }
 
     public static void History(MainViewModel main, string root)

@@ -52,6 +52,8 @@ public sealed partial class ServiceActivity(string key, string name, string modu
 public sealed partial class ActivityCentreViewModel(MainViewModel main, ISettingsService settings, IAuditLogService audit,
     IAutoCloserService closer, ICalendarEventService calendar, OpenInstanceAnnouncementService announcements) : ObservableObject
 {
+    [ObservableProperty] private bool _localChecksPaused;
+    public event Action? OpenOperations;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private string? _group;
     [ObservableProperty] private List<ServiceActivity> _services = [];
@@ -89,6 +91,7 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
             new("previews", "Instance previews", "Discord"),
             new("drafts", "Calendar drafts", "CalendarEvents"),
             new("dashboard", "Dashboard refresh", "Dashboard"),
+            new("operations", "Local checks", "Operations"),
             new("backup", "Member backup", "MemberBackup")
         ];
         Refresh();
@@ -192,6 +195,9 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
             fault ? (string.IsNullOrEmpty(dashboard.RefreshProblem) ? "Some group data was unavailable at the last check." : dashboard.RefreshProblem) : "Automatic checks run every five minutes while the Dashboard is open.",
             active ? Due(dashboard.NextCheckUtc, "Checking") : dashboard.Automatic ? "On return" : "—",
             active, dashboard.Automatic ? "Pause" : "Resume", dashboard.LastCheckUtc);
+        Row("operations").Update(LocalChecksPaused ? "Paused" : "Standby",
+            "Checks enabled local rules each minute and the workspace backup schedule every five minutes.",
+            LocalChecksPaused ? "—" : "Scheduled", false, LocalChecksPaused ? "Resume" : "Pause");
         var backup = main.MemberBackupVM!;
         var manual = backup.IsRestoringBackup || backup.IsCreatingBackup;
         Row("backup").Update(manual ? "In progress" : "Manual", "Manual backups and restores are independent of automation.", "Manual");
@@ -208,6 +214,7 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
     private void Open(ServiceActivity? row)
     {
         if (row == null || !Services.Contains(row)) return;
+        if (row.Key == "operations") { OpenOperations?.Invoke(); return; }
         if (row.Key is "bulk" or "auto")
             main.InviterHubVM!.SelectModeCommand.Execute(row.Key == "bulk" ? "BulkInviter" : "InstanceInviter");
         main.SelectModuleCommand.Execute(row.Module);
@@ -219,6 +226,7 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
         if (row == null || !Services.Contains(row) || !row.CanControl) return;
         if (row.Action == "Resume")
         {
+            if (row.Key == "operations") LocalChecksPaused = false;
             if (row.Key == "staff") main.StaffActivityVM!.SetPaused(false);
             if (row.Key == "dashboard") main.DashboardVM!.Automatic = true;
         }
@@ -232,6 +240,7 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
     {
         switch (key)
         {
+            case "operations": LocalChecksPaused = true; break;
             case "audit": main.AuditLogVM!.Pause(); break;
             case "closer": closer.StopMonitoring(); break;
             case "bulk": main.InviterHubVM!.BulkInviterVM!.StopCommand.Execute(null); break;

@@ -25,7 +25,7 @@ public partial class App : Application
     private static extern bool FreeConsole();
 
     public static IServiceProvider Services { get; private set; } = null!;
-    public static string Version => "1.2.11";
+    public static string Version => "1.3.0";
     public static string GitHubRepo => "0xE69/VRCGT";
     public static Uri SupportUri { get; } = new("http://discord.gg/conclavevr");
     public static string BindingLogPath { get; private set; } = string.Empty;
@@ -59,6 +59,7 @@ public partial class App : Application
                 await Services.GetRequiredService<ICacheService>().InitializeAsync();
                 WorkspaceDatabase.Current.Migrate();
             });
+            Views.WorkspaceTables.Register(Services.GetRequiredService<IDatabaseService>());
 
             // Apply saved theme early
             var settingsService = Services.GetRequiredService<ISettingsService>();

@@ -53,6 +53,10 @@ Open **Group info** to see **Member history** directly below the group banner. T
   </tr>
 </table>
 
+## Operations preview
+
+The local 1.3.0 build adds a second window for member history, staff goals, safety reports, analytics, live rooms, security simulations, account checks and database recovery. Open **Operations** in the title bar or press **Ctrl+K** to find a page. See the [operations guide](docs/OPERATIONS.md) for limits, storage and review steps.
+
 ## Guides
 
 | Guide | What you can do |

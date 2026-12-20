@@ -2,6 +2,12 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
+## [1.3.0] - Local preview
+
+- Open **Operations** for member history, staff goals and leave, local safety reports, analytics, live room review, security simulation and local automation.
+- Review sending accounts, check group invite permission and renew individual logins. Configure optional encrypted workspace backups and recover to a separate database.
+- Press **Ctrl+K** to find pages and loaded members or change density. Toggle the sidebar and resize grid columns. See [Group operations](docs/OPERATIONS.md) for data sources and limits.
+
 ## [1.2.11] - 2026-12-15 (local preview)
 
 - **Bulk inviter → Sending accounts** now has **Sign in again** for each additional account. Complete any requested verification without removing the account or losing its selection, timer or sent count.

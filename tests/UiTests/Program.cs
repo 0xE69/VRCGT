@@ -144,6 +144,39 @@ internal static class Program
         catch (Exception ex) { failed++; Console.WriteLine("FAIL storage " + ex); }
         try { WorkspaceTests.History(main, services.Root); Console.WriteLine("PASS instance history, log isolation, reopen draft, room reuse and status"); }
         catch (Exception ex) { failed++; Console.WriteLine("FAIL history " + ex); }
+        var previousDispatcher = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        try
+        {
+            var store = new VRCGroupTools.Data.WorkspaceDatabase(Path.Combine(services.Root,"storage","clean"));
+            var operations = new OperationsWindow(main, store);
+            operations.OpenPage(3);
+            Pump();
+            var operationsRoot = (FrameworkElement)operations.Content;
+            operationsRoot.SetResourceReference(Panel.BackgroundProperty, "VrcCanvas");
+            var testTable = (DataGrid)operations.FindName("Accounts");
+            WorkspaceTables.Apply(testTable, [160, 220, 115, 48, 244]);
+            if (testTable.Columns[0].Width.Value != 160) throw new Exception("Saved width not applied");
+            WorkspaceTables.Apply(testTable, [double.NaN, -1, 0, 350000, 0]);
+            if (testTable.Columns[0].Width.Value != 160 || testTable.Columns[3].Width.Value != 48)
+                throw new Exception("Invalid column width accepted");
+            Render(operationsRoot, 970, 650, Path.Combine(output,"AccountCentre.png"));
+            operations.OpenPage(4);
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (!((ListBox)operations.FindName("Copies")).IsEnabled && DateTime.UtcNow < deadline) { Pump(); Thread.Sleep(5); }
+            if (((ListBox)operations.FindName("Copies")).Items.Count == 0) throw new Exception("No recovery list");
+            Render(operationsRoot, 970, 650, Path.Combine(output,"RecoveryCentre.png"));
+            operations.Close();
+            Console.WriteLine("PASS operations window, accounts and recovery list");
+        }
+        catch (Exception ex) { failed++; Console.WriteLine("FAIL operations " + ex); }
+        try { PeopleDeskTests.Run(main, services, output); }
+        catch (Exception ex) { failed++; Console.WriteLine("FAIL people " + ex); }
+        try { InsightsDeskTests.Run(main, services, output); }
+        catch (Exception ex) { failed++; Console.WriteLine("FAIL insights " + ex); }
+        try { RulesDeskTests.Run(main, services, output); }
+        catch (Exception ex) { failed++; Console.WriteLine("FAIL rules " + ex); }
+        SynchronizationContext.SetSynchronizationContext(previousDispatcher);
         try { SnapshotRestoreTests.Run(main, services, output); }
         catch (Exception ex) { failed++; Console.WriteLine("FAIL snapshot restore " + ex); }
         try { MemberReviewTests.Run(main, services, output); }
@@ -175,6 +208,8 @@ internal static class Program
         {
             try
             {
+                // The three operations panels have their own injected fixture scenarios above.
+                if (type == typeof(PeopleDesk) || type == typeof(InsightsDesk) || type == typeof(RulesDesk)) continue;
                 var view = (UserControl)Activator.CreateInstance(type)!;
                 var modelName = type.Name switch { "MembersListView" => "MembersListViewModel", "ModerationDialogView" => "ModerationDialogViewModel", _ => type.Name + "Model" };
                 var modelType = assembly.GetType("VRCGroupTools.ViewModels." + modelName);
@@ -557,9 +592,11 @@ internal static class Program
             Navigate("Dashboard");
             Navigate("ActivityCentre");
             centre.Refresh();
-            if (row.Active || services.Polling || joins.IsMonitoring || main.DashboardVM!.Automatic ||
+            if (!centre.LocalChecksPaused || row.Active || services.Polling || joins.IsMonitoring || main.DashboardVM!.Automatic ||
                 !main.StaffActivityVM!.Paused || services.ModerationCalls != 0 || row.History.Count < 2)
                 throw new Exception("Stop did not persist, lost history or allowed an approval.");
+            centre.ControlCommand.Execute(centre.Services.Single(r => r.Key == "operations"));
+            if (centre.LocalChecksPaused || services.Polling || joins.IsMonitoring) throw new Exception("Local checks resume leaked to other jobs");
             centre.OpenCommand.Execute(row); Pump();
             if (main.CurrentModule != "InviterHub" || main.InviterHubVM!.SelectedMode != "BulkInviter")
                 throw new Exception("Activity centre opened the wrong invitation mode.");

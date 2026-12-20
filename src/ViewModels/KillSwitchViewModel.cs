@@ -314,6 +314,12 @@ public partial class KillSwitchViewModel : ObservableObject
         
         try
         {
+            await Task.Run(() => RecoveryService.Current.Run(beforeRemoval: true));
+            if (_mainViewModel.GroupId != groupId || !_apiService.IsLoggedIn || _apiService.CurrentGroupId != groupId)
+            {
+                Status = "Group or login changed. No roles removed.";
+                return;
+            }
             // First, save all current role assignments to the database
             Status = "Creating role snapshot...";
             using (var db = _openDatabase())
