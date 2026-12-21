@@ -2,7 +2,7 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
-## [1.4.0] - Local preview
+## [1.4.0] - 2026-12-21
 
 - Open [Companion](docs/COMPANION.md) for your social library, activity heatmaps, customizable dashboards, inbox, status presets, creator tools and reviewed imports.
 - View live players and logged media. Optionally tag photo copies, enable public room presence, display a SteamVR feed, launch selected desktop apps and recover from a crash.
