@@ -62,6 +62,8 @@ public class GroupConfiguration : ObservableObject
     public bool DiscordNotifyInstanceOpened { get; set; } = false;
     public bool DiscordNotifyInstanceClosed { get; set; } = false;
     public bool DiscordNotifyInstanceWarn { get; set; } = false;
+    public bool DiscordNotifyInstanceKick { get; set; }
+    public bool DiscordNotifyInstanceAnnouncement { get; set; }
     public bool DiscordNotifyGroupUpdate { get; set; } = false;
     public bool DiscordNotifyJoinRequest { get; set; } = false;
     public bool DiscordNotifyInviteSent { get; set; } = false;

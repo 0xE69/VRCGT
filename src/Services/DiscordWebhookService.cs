@@ -1,4 +1,7 @@
 using System.Net.Http;
+using System.Net;
+using System.Globalization;
+using Newtonsoft.Json.Linq;
 using System.Text;
 using Newtonsoft.Json;
 
@@ -7,12 +10,12 @@ namespace VRCGroupTools.Services;
 public interface IDiscordWebhookService
 {
     Task<bool> SendMessageAsync(string title, string description, int color, string? thumbnailUrl = null, string? groupId = null);
-    Task<WebhookTestResult> TestWebhookAsync(string webhookUrl);
+    Task<WebhookTestResult> TestWebhookAsync(string webhookUrl, CancellationToken cancellationToken = default);
     Task<bool> SendModerationActionAsync(string actionType, string targetUserId, string targetName, string actorName, string reason, string? description, DateTime actionTime, DateTime? expiresAt = null, int? infractionCount = null, string? groupId = null);
     Task<bool> SendWebhookAsync(string webhookUrl, object payload);
     bool IsConfigured { get; }
     bool IsConfiguredForGroup(string? groupId);
-    Task<bool> SendAuditEventAsync(string eventType, string actorName, string? targetName, string? description, string? groupId = null);
+    Task<bool> SendAuditEventAsync(string eventType, string actorName, string? targetName, string? description, string? groupId = null, CancellationToken cancellationToken = default);
     bool ShouldSendAuditEvent(string eventType, string? groupId = null);
     string? GetWebhookUrlForEventType(string eventType, string? groupId = null);
 }
@@ -92,7 +95,8 @@ public class DiscordWebhookService : IDiscordWebhookService
         return await SendEmbedAsync(webhookUrl, title, description, color, thumbnailUrl);
     }
 
-    private async Task<bool> SendEmbedAsync(string webhookUrl, string title, string description, int color, string? thumbnailUrl = null)
+    private async Task<bool> SendEmbedAsync(string webhookUrl, string title, string description, int color,
+        string? thumbnailUrl = null, CancellationToken cancellationToken = default, Func<bool>? stillEnabled = null)
     {
         try
         {
@@ -115,9 +119,7 @@ public class DiscordWebhookService : IDiscordWebhookService
             };
 
             var json = JsonConvert.SerializeObject(payload);
-            using var content = new StringContent(json, Encoding.UTF8, "application/json");
-
-            using var response = await _httpClient.PostAsync(webhookUrl.Trim(), content);
+            using var response = await PostJsonAsync(webhookUrl, json, cancellationToken, stillEnabled);
             Console.WriteLine($"[DISCORD] HTTP Status: {response.StatusCode}");
             
             return response.IsSuccessStatusCode;
@@ -129,50 +131,69 @@ public class DiscordWebhookService : IDiscordWebhookService
         }
     }
 
-    public async Task<WebhookTestResult> TestWebhookAsync(string webhookUrl)
+    public static bool IsDiscordWebhook(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps &&
+        uri.Host is "discord.com" or "discordapp.com" or "ptb.discord.com" or "canary.discord.com" &&
+        uri.IsDefaultPort && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0 &&
+        System.Text.RegularExpressions.Regex.IsMatch(uri.AbsolutePath, @"\A/api/(?:v[0-9]+/)?webhooks/[0-9]+/[A-Za-z0-9_-]+/?\z");
+
+    public async Task<WebhookTestResult> TestWebhookAsync(string webhookUrl, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(webhookUrl))
-            return new WebhookTestResult { Success = false, ErrorMessage = "Webhook URL is empty" };
+        if (!IsDiscordWebhook(webhookUrl))
+            return new() { ErrorMessage = "Enter a valid Discord webhook URL." };
 
         try
         {
-            var embed = new
-            {
-                title = "✅ Webhook Connected!",
-                description = "VRC Group Tools is now connected to this channel.\n\nYou will receive notifications based on your settings.",
-                color = 0x4CAF50, // Green
-                timestamp = DateTime.UtcNow.ToString("o"),
-                footer = new
-                {
-                    text = "VRC Group Tools"
-                }
-            };
-
+            // Ask Discord to return the created message. Preserve a configured thread_id.
+            var endpoint = new UriBuilder(webhookUrl.Trim());
+            var query = System.Web.HttpUtility.ParseQueryString(endpoint.Query);
+            query["wait"] = "true";
+            endpoint.Query = query.ToString();
+            var webhookId = endpoint.Path.TrimEnd('/').Split('/')[^2];
             var payload = new
             {
-                embeds = new[] { embed }
+                allowed_mentions = new { parse = Array.Empty<string>() },
+                embeds = new[] { new
+                {
+                    title = "VRCGT webhook test",
+                    description = "This channel received a test message from VRC Group Tools.",
+                    color = 0x4CAF50,
+                    timestamp = DateTime.UtcNow.ToString("o")
+                } }
             };
-
-            var json = JsonConvert.SerializeObject(payload);
-            var content = new StringContent(json, Encoding.UTF8, "application/json");
-
-            var response = await _httpClient.PostAsync(webhookUrl, content);
-            if (response.IsSuccessStatusCode)
+            using var response = await PostJsonAsync(endpoint.Uri.AbsoluteUri, JsonConvert.SerializeObject(payload), cancellationToken);
+            var code = (int)response.StatusCode;
+            if (!response.IsSuccessStatusCode)
             {
-                return new WebhookTestResult { Success = true, StatusCode = (int)response.StatusCode };
+                // Never surface raw Discord responses, which may echo credentials.
+                return new() { StatusCode = code, ErrorMessage = code switch
+                {
+                    400 => "Check the webhook and thread settings.",
+                    401 or 403 => "Discord denied access. Check the webhook permissions.",
+                    404 => "Webhook or thread not found. Copy a fresh URL from Discord.",
+                    429 => "Discord is still rate limiting this webhook. Try again later.",
+                    _ => "Discord rejected the test. Check the webhook and try again."
+                } };
             }
 
-            var body = await response.Content.ReadAsStringAsync();
-            return new WebhookTestResult
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(body))
             {
-                Success = false,
-                StatusCode = (int)response.StatusCode,
-                ErrorMessage = string.IsNullOrWhiteSpace(body) ? response.StatusCode.ToString() : body
-            };
+                var message = JObject.Parse(body);
+                if (message["webhook_id"]?.ToString() == webhookId &&
+                    ulong.TryParse(message["id"]?.ToString(), out var messageId) && messageId != 0)
+                    return new() { Success = true, StatusCode = code };
+            }
+            return new() { StatusCode = code, ErrorMessage = "Delivery unconfirmed. Check the channel before sending again." };
         }
-        catch (Exception ex)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (JsonException)
         {
-            return new WebhookTestResult { Success = false, ErrorMessage = ex.Message };
+            return new() { ErrorMessage = "Delivery unconfirmed. Check the channel before sending again." };
+        }
+        catch (Exception)
+        {
+            return new() { ErrorMessage = "Could not confirm delivery. Check the channel and your connection to Discord." };
         }
     }
 
@@ -184,15 +205,101 @@ public class DiscordWebhookService : IDiscordWebhookService
         try
         {
             var json = JsonConvert.SerializeObject(payload);
-            var content = new StringContent(json, Encoding.UTF8, "application/json");
-            var response = await _httpClient.PostAsync(webhookUrl, content);
+            using var response = await PostJsonAsync(webhookUrl, json);
             return response.IsSuccessStatusCode;
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[DISCORD] SendWebhookAsync failed: {ex.Message}");
+            Console.WriteLine($"[DISCORD] SendWebhookAsync failed: {ex.GetType().Name}");
             return false;
         }
+    }
+
+    // Keep Discord's cooldown even when a batch ends or the last retry fails.
+    // The route key excludes query parameters and stores no webhook credentials.
+    private readonly Dictionary<int, DateTimeOffset> _cooldowns = new();
+    private DateTimeOffset _globalCooldown;
+    private const int MaxRetries = 3;
+
+    private async Task<HttpResponseMessage> PostJsonAsync(string url, string json,
+        CancellationToken token = default, Func<bool>? stillEnabled = null)
+    {
+        url = url.Trim();
+        var route = StringComparer.Ordinal.GetHashCode(new Uri(url).GetLeftPart(UriPartial.Path));
+        for (int attempt = 0; ; attempt++)
+        {
+            while (true)
+            {
+                TimeSpan remaining;
+                lock (_cooldowns)
+                {
+                    var local = _cooldowns.GetValueOrDefault(route);
+                    var now = DateTimeOffset.UtcNow;
+                    if (local <= now) _cooldowns.Remove(route);
+                    remaining = (local > _globalCooldown ? local : _globalCooldown) - now;
+                }
+                if (remaining <= TimeSpan.Zero) break;
+                await Task.Delay(remaining > TimeSpan.FromHours(1) ? TimeSpan.FromHours(1) :
+                    TimeSpan.FromMilliseconds(Math.Ceiling(remaining.TotalMilliseconds)), token);
+            }
+
+            token.ThrowIfCancellationRequested();
+            if (stillEnabled != null && !stillEnabled())
+                throw new OperationCanceledException("Webhook destination or selection changed.");
+            using var content = new StringContent(json, Encoding.UTF8, "application/json");
+            var response = await _httpClient.PostAsync(url, content, token);
+            if (response.StatusCode != HttpStatusCode.TooManyRequests) return response;
+
+            try
+            {
+                var (delay, global) = await ReadCooldownAsync(response, attempt, token);
+                var until = DateTimeOffset.UtcNow + delay;
+                lock (_cooldowns)
+                {
+                    if (global)
+                    {
+                        if (until > _globalCooldown) _globalCooldown = until;
+                    }
+                    else if (until > _cooldowns.GetValueOrDefault(route)) _cooldowns[route] = until;
+                }
+                if (attempt == MaxRetries)
+                {
+                    Console.WriteLine("[DISCORD] HTTP 429. Retry limit reached.");
+                    return response;
+                }
+                Console.WriteLine($"[DISCORD] HTTP 429. Retry {attempt + 1}/{MaxRetries} in {delay.TotalSeconds:0.###}s.");
+            }
+            catch { response.Dispose(); throw; }
+            response.Dispose();
+        }
+    }
+
+    private static async Task<(TimeSpan Delay, bool Global)> ReadCooldownAsync(
+        HttpResponseMessage response, int attempt, CancellationToken token)
+    {
+        // Discord specifies seconds (including fractions), never milliseconds.
+        double seconds = 0;
+        void Include(string? raw)
+        {
+            if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+                && double.IsFinite(value) && value > seconds) seconds = value;
+        }
+        string? Header(string name) => response.Headers.TryGetValues(name, out var values) ? values.FirstOrDefault() : null;
+        Include(Header("Retry-After"));
+        if (response.Headers.RetryAfter?.Date is { } date)
+            seconds = Math.Max(seconds, (date - DateTimeOffset.UtcNow).TotalSeconds);
+        Include(Header("X-RateLimit-Reset-After"));
+        bool global = string.Equals(Header("X-RateLimit-Global"), "true", StringComparison.OrdinalIgnoreCase)
+            || Header("X-RateLimit-Scope") == "global";
+        try
+        {
+            var body = JObject.Parse(await response.Content.ReadAsStringAsync(token));
+            Include(body["retry_after"]?.ToString(Formatting.None).Trim('"'));
+            global |= body["global"]?.Type == JTokenType.Boolean && body["global"]!.Value<bool>();
+        }
+        catch (JsonException) { /* Some gateways return HTML or no body. */ }
+        if (seconds <= 0) seconds = 2 << attempt;
+        return (TimeSpan.FromMilliseconds(Math.Ceiling(seconds * 1000)), global);
     }
 
     private static string NormalizeAuditEvent(string eventType)
@@ -250,6 +357,8 @@ public class DiscordWebhookService : IDiscordWebhookService
                     "group.instance.open" => groupConfig.DiscordNotifyInstanceOpened,
                     "group.instance.close" => groupConfig.DiscordNotifyInstanceClosed,
                     "group.instance.warn" => groupConfig.DiscordNotifyInstanceWarn,
+                    "group.instance.kick" => groupConfig.DiscordNotifyInstanceKick,
+                    "group.instance.announcement" => groupConfig.DiscordNotifyInstanceAnnouncement,
 
                     // Group Events
                     "group.update" => groupConfig.DiscordNotifyGroupUpdate,
@@ -309,6 +418,8 @@ public class DiscordWebhookService : IDiscordWebhookService
             "group.instance.open" => settings.DiscordNotifyInstanceOpened,
             "group.instance.close" => settings.DiscordNotifyInstanceClosed,
             "group.instance.warn" => settings.DiscordNotifyInstanceWarn,
+            "group.instance.kick" => settings.DiscordNotifyInstanceKick,
+            "group.instance.announcement" => settings.DiscordNotifyInstanceAnnouncement,
 
             // Group Events
             "group.update" => settings.DiscordNotifyGroupUpdate,
@@ -335,7 +446,7 @@ public class DiscordWebhookService : IDiscordWebhookService
     }
 
     // Helper method to send audit log events
-    public async Task<bool> SendAuditEventAsync(string eventType, string actorName, string? targetName, string? description, string? groupId = null)
+    public async Task<bool> SendAuditEventAsync(string eventType, string actorName, string? targetName, string? description, string? groupId = null, CancellationToken cancellationToken = default)
     {
         var type = NormalizeAuditEvent(eventType);
 
@@ -390,6 +501,8 @@ public class DiscordWebhookService : IDiscordWebhookService
             "group.instance.open" => ("Instance Opened", 0x2196F3, "🌐"),
             "group.instance.close" => ("Instance Closed", 0x9E9E9E, "🔒"),
             "group.instance.warn" => ("Instance Warning Issued", 0xFFC107, "⚠️"),
+            "group.instance.kick" => ("Instance Kick", 0xF44336, "👢"),
+            "group.instance.announcement" => ("Instance Announcement", 0x2196F3, "📢"),
             
             // Group Events
             "group.update" => ("Group Updated", 0xFFC107, "⚙️"),
@@ -422,7 +535,9 @@ public class DiscordWebhookService : IDiscordWebhookService
             desc.AppendLine($"**Details:** {description}");
 
         Console.WriteLine($"[DISCORD] Sending message: {emoji} {title} (Color: {color})");
-        var success = await SendEmbedAsync(webhookUrl, $"{emoji} {title}", desc.ToString(), color);
+        var success = await SendEmbedAsync(webhookUrl, $"{emoji} {title}", desc.ToString(), color,
+            cancellationToken: cancellationToken, stillEnabled: () =>
+                ShouldSendAuditEvent(eventType, groupId) && GetWebhookUrlForEventType(eventType, groupId) == webhookUrl);
         Console.WriteLine($"[DISCORD] Message send result: {success}");
         return success;
     }

@@ -216,6 +216,7 @@ public partial class MainViewModel : ObservableObject
         AutoCloserVM?.RefreshGroup(value?.GroupId);
         StaffActivityVM?.ChangeGroup(null);
         InstanceHistoryVM?.ChangeGroup(null);
+        DiscordSettingsVM?.ResetWebhookTest();
         DiscordSettingsVM?.OpenInstances.PauseCommand.Execute(null);
         DashboardVM?.ChangeGroup(null);
         CalendarEventVM?.PauseDraftChecksCommand.Execute(null);
@@ -527,6 +528,7 @@ public partial class MainViewModel : ObservableObject
         StaffActivityVM?.ChangeGroup(null);
         InstanceHistoryVM?.ChangeGroup(null);
         InviterHubVM?.BulkInviterVM?.StopCommand.Execute(null);
+        DiscordSettingsVM?.ResetWebhookTest();
         DiscordSettingsVM?.OpenInstances.PauseCommand.Execute(null);
         CalendarEventVM?.PauseDraftChecksCommand.Execute(null);
         InstanceInviterVM?.Dispose();

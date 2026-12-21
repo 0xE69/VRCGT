@@ -204,6 +204,8 @@ public class AppSettings
     public bool DiscordNotifyInstanceOpened { get; set; } = false;
     public bool DiscordNotifyInstanceClosed { get; set; } = false;
     public bool DiscordNotifyInstanceWarn { get; set; } = true;
+    public bool DiscordNotifyInstanceKick { get; set; }
+    public bool DiscordNotifyInstanceAnnouncement { get; set; }
     
     // Group Events
     public bool DiscordNotifyGroupUpdate { get; set; } = true;

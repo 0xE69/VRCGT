@@ -42,12 +42,40 @@ public sealed class WorkspaceDatabase
         catch { db.Dispose(); throw; }
     }
 
-    private static bool Migrated(SqliteConnection db)
+    // Some profiles already have a scoped, encrypted document store. Its composite
+    // keys, history and blobs belong together. Never repurpose or rename that table.
+    private static string DocumentTable(SqliteConnection db, SqliteTransaction? tx = null)
     {
         using var cmd = db.CreateCommand();
-        cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='WorkspaceDocuments'";
+        cmd.Transaction = tx;
+        HashSet<string> Columns(string name)
+        {
+            cmd.CommandText = $"PRAGMA main.table_info('{name}')";
+            using var columns = cmd.ExecuteReader();
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            while (columns.Read()) names.Add(columns.GetString(1));
+            return names;
+        }
+
+        var table = "WorkspaceDocuments";
+        var names = Columns(table);
+        if (names.SetEquals(["Collection", "Id", "ScopeKind", "ScopeId", "Payload", "Revision"]))
+        {
+            table = "WorkspaceFileDocuments";
+            names = Columns(table);
+        }
+        if (names.Count == 0 || names.SetEquals(["Key", "Payload"])) return table;
+        throw new InvalidDataException($"Unrecognized {table} layout. The existing documents were left in place.");
+    }
+
+    private static bool Migrated(SqliteConnection db)
+    {
+        var table = DocumentTable(db);
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name=$table COLLATE NOCASE";
+        cmd.Parameters.AddWithValue("$table", table);
         if (cmd.ExecuteScalar() == null) return false;
-        cmd.CommandText = "SELECT Payload FROM WorkspaceDocuments WHERE Key='schema'";
+        cmd.CommandText = $"SELECT Payload FROM {table} WHERE Key='schema'";
         return cmd.ExecuteScalar() as string == "1";
     }
 
@@ -75,21 +103,25 @@ public sealed class WorkspaceDatabase
         using var db = Open(DatabasePath);
         if (Migrated(db)) return;
         using var tx = db.BeginTransaction();
+        var table = DocumentTable(db, tx);
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = """
-            CREATE TABLE IF NOT EXISTS WorkspaceDocuments (Key TEXT PRIMARY KEY, Payload TEXT NOT NULL);
+        cmd.CommandText = $"""
+            CREATE TABLE IF NOT EXISTS {table} (Key TEXT PRIMARY KEY, Payload TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS Configuration (GroupId TEXT PRIMARY KEY, Enabled INTEGER NOT NULL, Secret BLOB NOT NULL, Fingerprint TEXT NOT NULL, RetryUtc TEXT);
             CREATE TABLE IF NOT EXISTS Delivery (GroupId TEXT, WorldId TEXT, InstanceId TEXT, Destination TEXT, State TEXT NOT NULL, MessageId TEXT, PRIMARY KEY(GroupId,WorldId,InstanceId,Destination));
             CREATE TABLE IF NOT EXISTS PublicationEffects (EffectKey TEXT PRIMARY KEY, Digest TEXT NOT NULL, State TEXT NOT NULL, TargetId TEXT NULL);
             """;
         cmd.ExecuteNonQuery();
-        cmd.CommandText = "SELECT Payload FROM WorkspaceDocuments WHERE Key='schema'";
+        cmd.CommandText = $"SELECT Payload FROM {table} WHERE Key='schema'";
         if (cmd.ExecuteScalar() is string version)
         {
             if (version != "1") throw new InvalidDataException("Unsupported VRCGT database version.");
             return;
         }
+        cmd.CommandText = $"SELECT 1 FROM {table} LIMIT 1";
+        if (cmd.ExecuteScalar() != null)
+            throw new InvalidDataException($"Missing schema version in {table}. Existing documents were preserved.");
 
         foreach (var key in Documents)
         {
@@ -97,12 +129,12 @@ public sealed class WorkspaceDatabase
             if (!File.Exists(path)) continue;
             var payload = File.ReadAllText(path);
             ValidateDocument(key, payload);
-            Put(cmd, key, payload);
+            Put(cmd, table, key, payload);
         }
         Import("instance-announcements.db", ("Configuration", "GroupId,Enabled,Secret,Fingerprint,RetryUtc"),
             ("Delivery", "GroupId,WorldId,InstanceId,Destination,State,MessageId"));
         Import("publication-effects.db", ("PublicationEffects", "EffectKey,Digest,State,TargetId"));
-        Put(cmd, "schema", "1");
+        Put(cmd, table, "schema", "1");
         tx.Commit();
 
         void Import(string file, params (string Table, string Columns)[] tables)
@@ -141,10 +173,10 @@ public sealed class WorkspaceDatabase
         throw new InvalidDataException($"Invalid {key}. The original files have been preserved.");
     }
 
-    private static void Put(SqliteCommand cmd, string key, string payload)
+    private static void Put(SqliteCommand cmd, string table, string key, string payload)
     {
         cmd.Parameters.Clear();
-        cmd.CommandText = "INSERT INTO WorkspaceDocuments VALUES ($key,$value) ON CONFLICT(Key) DO UPDATE SET Payload=excluded.Payload";
+        cmd.CommandText = $"INSERT INTO {table} (Key,Payload) VALUES ($key,$value) ON CONFLICT(Key) DO UPDATE SET Payload=excluded.Payload";
         cmd.Parameters.AddWithValue("$key", key);
         cmd.Parameters.AddWithValue("$value", payload);
         cmd.ExecuteNonQuery();
@@ -154,7 +186,7 @@ public sealed class WorkspaceDatabase
     {
         using var db = Open(DatabasePath, SqliteOpenMode.ReadOnly);
         using var cmd = db.CreateCommand();
-        cmd.CommandText = "SELECT Payload FROM WorkspaceDocuments WHERE Key=$key";
+        cmd.CommandText = $"SELECT Payload FROM {DocumentTable(db)} WHERE Key=$key";
         cmd.Parameters.AddWithValue("$key", key);
         return cmd.ExecuteScalar() as string;
     }
@@ -163,12 +195,13 @@ public sealed class WorkspaceDatabase
     {
         using var db = Open(DatabasePath);
         using var tx = db.BeginTransaction();
+        var table = DocumentTable(db, tx);
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
         foreach (var (key, value) in items)
         {
             if (!Documents.Contains(key)) throw new ArgumentException("Unknown workspace document.");
-            Put(cmd, key, value);
+            Put(cmd, table, key, value);
         }
         tx.Commit();
     }
@@ -186,7 +219,7 @@ public sealed class WorkspaceDatabase
             """;
         if ((long)cmd.ExecuteScalar()! != 8 || !Migrated(db))
             throw new InvalidDataException("Choose a complete VRCGT database exported from this version.");
-        cmd.CommandText = "SELECT Key, Payload FROM WorkspaceDocuments WHERE Key <> 'schema'";
+        cmd.CommandText = $"SELECT Key, Payload FROM {DocumentTable(db)} WHERE Key <> 'schema'";
         using var docs = cmd.ExecuteReader();
         while (docs.Read())
         {

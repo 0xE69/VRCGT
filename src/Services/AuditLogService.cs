@@ -50,6 +50,8 @@ public class AuditLogService : IAuditLogService, IDisposable
     public int DeliveryFailures { get; private set; }
     private int _totalLogCount;
     private readonly SemaphoreSlim _pollGate = new(1, 1);
+    private readonly SemaphoreSlim _deliveryGate = new(1, 1);
+    private CancellationTokenSource? _deliveryStop;
 
     public event EventHandler<List<AuditLogEntry>>? NewLogsReceived;
     public event EventHandler<string>? StatusChanged;
@@ -125,6 +127,7 @@ public class AuditLogService : IAuditLogService, IDisposable
                 await PollForNewLogsAsync(generation);
             };
             NextCheckUtc = DateTime.UtcNow + interval;
+            _deliveryStop = new CancellationTokenSource();
             _isPolling = true;
             _pollingTimer.Start();
         }
@@ -154,6 +157,9 @@ public class AuditLogService : IAuditLogService, IDisposable
         _pollingTimer?.Dispose();
         _pollingTimer = null;
         _isPolling = false;
+        _deliveryStop?.Cancel();
+        _deliveryStop?.Dispose();
+        _deliveryStop = null;
         Console.WriteLine("[AUDIT-SVC] Polling stopped");
         NextCheckUtc = null;
     }
@@ -189,6 +195,7 @@ public class AuditLogService : IAuditLogService, IDisposable
         }
 
         // Timer and manual refresh must not both dispatch the same uncached events.
+        Task delivery = Task.CompletedTask;
         await _pollGate.WaitAsync();
         try
         {
@@ -231,8 +238,15 @@ public class AuditLogService : IAuditLogService, IDisposable
                     if (!_isPolling || generation != _generation || groupId != _currentGroupId) break;
                     await TrackSecurityActionAsync(log, groupId, generation);
                 }
-                if (_isPolling && generation == _generation && trulyNewLogs.Count > 0)
-                    await SendNewDiscordLogsAsync(groupId, trulyNewLogs, generation);
+                if (trulyNewLogs.Count > 0)
+                {
+                    CancellationToken token;
+                    lock (_lifecycle)
+                        token = generation == _generation && _deliveryStop != null
+                            ? _deliveryStop.Token : new CancellationToken(true);
+                    if (!token.IsCancellationRequested)
+                        delivery = SendNewDiscordLogsAsync(groupId, trulyNewLogs, generation, token);
+                }
 
                 if (generation != _generation || groupId != _currentGroupId) return;
                 // Reload from database and notify
@@ -269,7 +283,14 @@ public class AuditLogService : IAuditLogService, IDisposable
         }
         finally
         {
+            // New polls and security checks must continue during a Discord cooldown.
             _pollGate.Release();
+            try { await delivery; }
+            catch (OperationCanceledException) { }
+            catch (Exception error)
+            {
+                Console.WriteLine($"[AUDIT-SVC] Discord batch failed ({error.GetType().Name}).");
+            }
         }
     }
 
@@ -472,6 +493,18 @@ public class AuditLogService : IAuditLogService, IDisposable
                 log.Description = GenerateDescription(log);
             }
 
+            // VRChat puts instance announcement text in data, separate from the audit summary.
+            if (eventType == "group.instance.announcement" && dataObj.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var field in new[] { "title", "message" })
+                {
+                    if (dataObj.TryGetProperty(field, out var part) && part.ValueKind == JsonValueKind.String
+                        && part.GetString() is string text && !string.IsNullOrWhiteSpace(text)
+                        && !log.Description.Contains(text, StringComparison.Ordinal))
+                        log.Description += "\n" + text;
+                }
+            }
+
             // Set event color
             log.EventColor = GetEventColor(eventType);
 
@@ -513,6 +546,8 @@ public class AuditLogService : IAuditLogService, IDisposable
             "group.instance.create" => $"{actor} created a group instance",
             "group.instance.delete" => $"{actor} deleted a group instance",
             "group.instance.warn" => $"{actor} issued an instance warning for {target}",
+            "group.instance.kick" => $"{actor} kicked {target} from the instance",
+            "group.instance.announcement" => $"{actor} made an instance announcement",
             "group.gallery.create" => $"{actor} added to gallery",
             "group.gallery.delete" => $"{actor} removed from gallery",
             "group.post.create" => $"{actor} created a post",
@@ -537,7 +572,7 @@ public class AuditLogService : IAuditLogService, IDisposable
         };
     }
 
-    private async Task SendNewDiscordLogsAsync(string groupId, List<AuditLogEntry> logs, int generation)
+    private async Task SendNewDiscordLogsAsync(string groupId, List<AuditLogEntry> logs, int generation, CancellationToken token)
     {
         if (!_discordService.IsConfiguredForGroup(groupId))
         {
@@ -545,8 +580,9 @@ public class AuditLogService : IAuditLogService, IDisposable
             return;
         }
 
-        var sentIds = new List<string>();
-        int disabled = 0, missing = 0, attempted = 0;
+        // Capture the original destinations before waiting behind a rate-limited batch.
+        var pending = new List<(AuditLogEntry Log, string Url)>();
+        int disabled = 0, missing = 0;
         foreach (var log in logs)
         {
             if (generation != _generation || groupId != _currentGroupId) break;
@@ -555,27 +591,51 @@ public class AuditLogService : IAuditLogService, IDisposable
                 disabled++;
                 continue;
             }
-            if (string.IsNullOrWhiteSpace(_discordService.GetWebhookUrlForEventType(log.EventType, groupId)))
+            var url = _discordService.GetWebhookUrlForEventType(log.EventType, groupId);
+            if (string.IsNullOrWhiteSpace(url))
             {
                 missing++;
                 Console.WriteLine($"[AUDIT-SVC] No webhook for {log.EventType}.");
                 continue;
             }
 
-            if (attempted > 0) await Task.Delay(500);
-            if (generation != _generation || groupId != _currentGroupId) break;
-            attempted++;
-            try
+            pending.Add((log, url));
+        }
+
+        var sentIds = new List<string>();
+        int attempted = 0;
+        await _deliveryGate.WaitAsync(token);
+        try
+        {
+            foreach (var (log, url) in pending)
             {
-                if (await _discordService.SendAuditEventAsync(log.EventType, log.ActorName ?? "Unknown",
-                    log.TargetName, log.Description, groupId))
-                    sentIds.Add(log.Id);
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[AUDIT-SVC] Discord delivery failed for {log.EventType} ({ex.GetType().Name}).");
+                if (attempted > 0)
+                {
+                    try { await Task.Delay(500, token); }
+                    catch (OperationCanceledException) { break; }
+                }
+                if (token.IsCancellationRequested || generation != _generation || groupId != _currentGroupId) break;
+                if (!_discordService.ShouldSendAuditEvent(log.EventType, groupId)
+                    || _discordService.GetWebhookUrlForEventType(log.EventType, groupId) != url)
+                {
+                    disabled++;
+                    continue;
+                }
+                attempted++;
+                try
+                {
+                    if (await _discordService.SendAuditEventAsync(log.EventType, log.ActorName ?? "Unknown",
+                        log.TargetName, log.Description, groupId, token))
+                        sentIds.Add(log.Id);
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { break; }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[AUDIT-SVC] Discord delivery failed for {log.EventType} ({ex.GetType().Name}).");
+                }
             }
         }
+        finally { _deliveryGate.Release(); }
 
         if (attempted > 0 && generation == _generation)
         {

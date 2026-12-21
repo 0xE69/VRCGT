@@ -2,6 +2,22 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
+## [1.3.3] - 2026-12-20
+
+- In **Discord → Webhook setup**, click **Test webhook** for a shared destination or **Test** beside any category. Send a test message immediately, even with audit polling paused.
+- VRCGT checks the message ID returned by Discord and shows the result without revealing the webhook URL. Changing groups or editing a destination cancels pending test retries.
+
+## [1.3.2] - 2026-12-20
+
+- **Discord → Webhook setup** now has **Use for all categories**. Copy one webhook to all eight categories for the active group while keeping your event choices.
+- Enable **Instance Kick** and **Instance Announcement** under **Instances**. Both start off. Instance announcements include the title and message when available.
+- VRCGT honours Discord's HTTP 429 cooldown and retries up to three times. Audit polling continues while a notification waits.
+
+## [1.3.1] - 2026-12-20
+
+- Fix a startup crash after upgrading profiles with an existing encrypted workspace. VRCGT now keeps those records and their revision history intact and imports settings and schedules into a separate table in the same SQLite database.
+- The first upgrade takes a database backup before migration. Verification, export and restart use the same settings table. Existing v1.3.0 databases continue to work without conversion.
+
 ## [1.3.0] - 2026-12-20
 
 - Bulk Inviter pauses all selected accounts for 72 minutes when any sender hits a rate limit. Longer server cooldowns take priority. Keep VRCGT open to resume automatically or choose Stop to cancel.

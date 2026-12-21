@@ -105,6 +105,9 @@ public class AuditFixture : DispatchProxy
     public List<GroupConfiguration> Groups = new();
     public AppSettings Global = new();
     public List<string> Sent = new();
+    public JsonElement? Results;
+    public int Saves;
+    public bool SaveSucceeds = true;
     private readonly List<AuditLogEntry> _logs = new();
 
     protected override object? Invoke(MethodInfo? method, object?[]? args)
@@ -116,6 +119,7 @@ public class AuditFixture : DispatchProxy
             case "GetCurrentGroupConfig": return Groups.Single(g => g.GroupId == Current);
             case "GetGroupConfig": return Groups.Single(g => g.GroupId == (string)args![0]!);
             case "Save": return null;
+            case "TrySave": Saves++; return SaveSucceeds;
             case "GetAuditLogCountAsync": return Task.FromResult(_logs.Count);
             case "LoadAuditLogsAsync": return Task.FromResult(_logs.ToList());
             case "AppendAuditLogsAsync":
@@ -127,6 +131,7 @@ public class AuditFixture : DispatchProxy
                 Sent.AddRange((IEnumerable<string>)args![0]!);
                 return Task.CompletedTask;
             case "GetGroupAuditLogsAsync":
+                if (Results.HasValue) return Task.FromResult(Results);
                 var now = DateTimeOffset.UtcNow;
                 object Event(string id, string eventType, int minutes = 0) =>
                     new { id, eventType, created_at = now.AddMinutes(minutes), data = (string?)null };

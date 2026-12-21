@@ -6,11 +6,18 @@ Use **Discord → Webhook setup** to send new audit events to a Discord channel.
 
 1. In Discord, open **Server Settings → Integrations → Webhooks**. Create a webhook or select an existing one, check its channel and copy the webhook URL. [Discord's webhook guide](https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks)
 2. In VRCGT, confirm the **Active group** and open **Workspace → Discord → Webhook setup**.
-3. For join and leave notifications, paste the channel's URL into **Member events → Discord webhook URL**. Tick **User Joins** and **User Leaves**. Use **Clear selection** first if you want only those events.
-4. Choose **Save webhooks**. Read the status above the categories for any missing destination. The form also saves edits as you make them.
-5. Open **Operations → Audit logs** and check **Auto-refresh** at the bottom. The play/pause control toggles polling. Check the next matching event in both the log and the chosen Discord channel.
+3. To use one channel, paste its URL into **Shared webhook** and click **Use for all categories**. If only one URL is already configured, leave the shared field blank to reuse it. Confirm before replacing different destinations. This saves all eight URLs for the active group and keeps your event choices. You can still edit individual categories afterwards.
+4. Choose the events you want or click **Select all events**. After upgrading, enable **Instance Kick** and **Instance Announcement** under **Instances** if you want those notifications.
+5. Choose **Save webhooks**. Read the status above the categories for any missing destination. The form also saves edits as you make them.
+6. Open **Operations → Audit logs** and check **Auto-refresh** at the bottom. The play/pause control toggles polling. Check the next matching event in both the log and the chosen Discord channel.
 
 ![Webhook setup with the Member events URL field and event checkboxes](images/webhook-setup.png)
+
+### Test a webhook immediately
+
+Click **Test webhook** beside **Shared webhook** to send one **VRCGT webhook test** message. You can paste a URL here and test it before applying it to all categories. If the field is empty, VRCGT reuses the only distinct URL entered in the category fields. With multiple destinations, click **Test** on a specific category instead.
+
+Testing works while audit polling is paused and with all events unchecked. The result appears above the categories. A confirmation means Discord returned a message ID for that webhook. If delivery is unconfirmed, check the channel before trying again. The test leaves event selections, saved URLs and audit history unchanged.
 
 ### Choose a category
 
@@ -18,7 +25,7 @@ Use **Discord → Webhook setup** to send new audit events to a Discord channel.
 | --- | --- |
 | **Member events** | Joins, leaves, kicks, bans, unbans and changes to a member's roles |
 | **Roles** | Creation, editing or deletion of a role |
-| **Instances** | Creation, deletion, opening, closing and warnings |
+| **Instances** | Creation, deletion, opening, closing, warnings, kicks and in-instance announcements |
 | **Group settings** | Changes to the group |
 | **Invitations and requests** | Sent, accepted or rejected invitations and join requests |
 | **Announcements** | Announcements posted or deleted |
@@ -28,6 +35,12 @@ Use **Discord → Webhook setup** to send new audit events to a Discord channel.
 Each managed group has its own URLs and event choices. Multiple categories can share a channel. For an enabled event, VRCGT checks the category URL first, then a legacy group URL, then a global URL if one is configured. To stop a notification, clear its event checkbox and save.
 
 Treat webhook URLs as private. Focusing the field reveals the URL. Earlier versions store category settings in `settings.json`. From version 1.2.8 they also appear in the SQLite database and its backups. Keep all copies out of screenshots and support requests.
+
+### Rate limits
+
+When Discord returns HTTP 429, VRCGT waits for [Discord’s retry interval](https://docs.discord.com/developers/topics/rate-limits) and retries up to three times. If the response has no timing information, the waits are 2, 4 and 8 seconds. Other HTTP failures and network timeouts do not trigger automatic retries.
+
+Audit polling continues during the wait. Pausing the audit monitor, changing groups or exiting VRCGT cancels pending audit retries. Changing the destination or disabling the event prevents another attempt. Pending retries stay in memory and do not replay after restart. Check **Activity Centre** for failed deliveries.
 
 ## Read the audit view
 
