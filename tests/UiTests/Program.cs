@@ -26,6 +26,55 @@ internal static class Program
         if (!condition()) throw new TimeoutException("Workspace update timed out.");
     }
 
+    private static void VerifyCompanion(MainViewModel main,VRCGroupTools.Data.WorkspaceDatabase store,string output)
+    {
+        var data=new CompanionLibrary();
+        var person="usr_33333333-3333-3333-3333-333333333333";
+        var world="wrld_77777777-7777-7777-7777-777777777777";
+        var key="companion-v1-usr_11111111-1111-1111-1111-111111111111";
+        if(CompanionLibrary.Id("https://vrchat.com/home/world/"+world+"?a=1")!=world ||
+            CompanionLibrary.PublicAddress(world+":123~private(usr_x)") || !CompanionLibrary.PublicAddress(world+":123~region(eu)")) throw new Exception("Address handling");
+        var initial=DateTimeOffset.Now.AddDays(-7);
+        for(int i=0;i<96;i++)data.Observe(new(){Id=person,Name=i==0?"Mira":"Mira Blue",Status="Active",Location="Public world"},initial.AddMinutes(i*68),true);
+        var friend=data.Find("mrbl").Single();
+        if(friend.Activity?.Sum()!=96||friend.Names.Single()!="Mira")throw new Exception("Sample counts or names");
+        friend.Note="Met at the Saturday music event.";friend.Star=true;friend.Together=3780;
+        data.Put(world,"Sunrise Terrace");data.Put("grp_77777777-7777-7777-7777-777777777777","Aurora Collective");
+        var imported=new CompanionLibrary();
+        if(imported.Import(data.Export())!=3 || imported.Entries[person].Friend || imported.Entries[person].Note!=friend.Note)throw new Exception("Import authority or notes");
+        store.Write((key,JsonSerializer.Serialize(data)));
+        if(store.Read(key.Replace("11111111-","22222222-"))!=null)throw new Exception("Cross-account leak");
+        var image=Path.Combine(output,"original.png");var copy=Path.Combine(output,"tagged.png");
+        var encoder=new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(1,1,96,96,PixelFormats.Bgra32,null,new byte[]{1,2,3,255},4)));
+        using(var stream=File.Create(image))encoder.Save(stream);
+        var tagged=Path.Combine(Path.GetDirectoryName(store.DatabasePath)!,Guid.NewGuid()+".png");
+        CompanionLocal.Photo(image,tagged,world,"Sunrise · 東京");
+        using(var stream=File.OpenRead(tagged))
+        {
+            var frame=new PngBitmapDecoder(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad).Frames[0];
+            byte[] px=new byte[4];frame.CopyPixels(px,4,0);
+            if(px[0]!=1 || !System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(tagged)).Contains(world))throw new Exception("Photo metadata");
+        }
+        if(CompanionLocal.Videos("Video https://example.org/watch?id=22\nVideo http://localhost/test\nChat https://test.com").Count()!=1)throw new Exception("Media URLs");
+        if(CompanionOverlay.Draw(data.Events).Length!=900*376*4)throw new Exception("Overlay frame");
+        var win=new CompanionWindow(main,store);
+        var panel=(DockPanel)win.Content;panel.SetResourceReference(Panel.BackgroundProperty,"VrcCanvas");
+        var tabs=panel.Children.OfType<TabControl>().Single();
+        for(int i=0;i<tabs.Items.Count;i++)
+        {
+            tabs.SelectedIndex=i;Pump();
+            if(i==0)
+            {
+                var grid=((DockPanel)((TabItem)tabs.Items[i]).Content).Children.OfType<Grid>().Single().Children.OfType<DataGrid>().Single();
+                grid.SelectedIndex=0;if(grid.Items.Count!=3)throw new Exception("Library persistence");
+            }
+            Render(panel,1100,740,Path.Combine(output,"Companion-"+i+".png"));
+        }
+        win.Close();
+        Console.WriteLine("PASS companion library, observation, metadata, search, transfer, isolation, six pages");
+    }
+
     private static void VerifyDashboard(MainViewModel main, PreviewServices services)
     {
         var day = DateTime.Today.AddDays(-1);
@@ -149,6 +198,8 @@ internal static class Program
         try
         {
             var store = new VRCGroupTools.Data.WorkspaceDatabase(Path.Combine(services.Root,"storage","clean"));
+            Task.Run(CompanionChecks.Run).GetAwaiter().GetResult();
+            VerifyCompanion(main,store,output);
             var operations = new OperationsWindow(main, store);
             operations.OpenPage(3);
             Pump();

@@ -200,7 +200,9 @@ public sealed class WorkspaceDatabase
         cmd.Transaction = tx;
         foreach (var (key, value) in items)
         {
-            if (!Documents.Contains(key)) throw new ArgumentException("Unknown workspace document.");
+            var companion = key.StartsWith("companion-v1-usr_", StringComparison.Ordinal) &&
+                Guid.TryParseExact(key["companion-v1-usr_".Length..], "D", out _);
+            if (!companion && !Documents.Contains(key)) throw new ArgumentException("Unknown workspace document.");
             Put(cmd, table, key, value);
         }
         tx.Commit();

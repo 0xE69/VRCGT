@@ -14,6 +14,7 @@ public partial class LoginWindow : Window
     public LoginWindow(bool restoreSavedLogin = true)
     {
         InitializeComponent();
+        Loaded += (_,_) => { if (Application.Current is App) ServiceIndicator.Watch(this, NetworkHealth, true); };
         _viewModel = App.Services.GetRequiredService<LoginViewModel>();
         DataContext = _viewModel;
         _viewModel.LoginSuccessful += OnLoginSuccessful;

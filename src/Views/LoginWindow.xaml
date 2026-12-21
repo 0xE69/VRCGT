@@ -48,7 +48,7 @@
                 </Border>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="Sign in to VRCGT" Style="{StaticResource VrcPageTitle}" FontSize="22"/>
-                    <TextBlock Text="Use your VRChat account to continue." Style="{StaticResource VrcDescription}"/>
+                    <TextBlock x:Name="NetworkHealth" Text="Use your VRChat account to continue." TextWrapping="Wrap" Style="{StaticResource VrcDescription}"/>
                 </StackPanel>
             </DockPanel>
 

@@ -9,8 +9,7 @@ static class DetectionTests
         {
             using var f = new DetectionLog();
             File.AppendAllText(f.File, string.Concat(Enumerable.Repeat("ordinary world output without session events\n", 125_000)));
-            // Busy-room fixture: timestamped Behaviour player envelope is supported by pinned VRCX
-            // LogWatcher 30e00095b817117660180db96865e158e07d5c0a, ParseLogOnPlayerJoinedOrLeft.
+            // Busy-room fixture with timestamped player join events.
             File.AppendAllText(f.File, string.Concat(Enumerable.Range(1, 30).Select(i =>
                 $"{f.Now.ToLocalTime():yyyy.MM.dd HH:mm:ss} Log        -  [Behaviour] OnPlayerJoined Fixture{i} (usr_22222222-2222-2222-2222-{i:000000000000})\n")));
             System.IO.File.SetLastWriteTimeUtc(f.File, f.Now);

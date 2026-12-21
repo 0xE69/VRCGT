@@ -1963,7 +1963,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         {
             await RateLimitAsync();
 
-            // VRCX posts the raw worldId:instanceId path; keep it unencoded and pass shortName as a query param only.
+            // Preserve the raw worldId:instanceId path; keep it unencoded and pass shortName as a query param only.
             var url = $"invite/myself/to/{worldId}:{instanceId}";
             if (!string.IsNullOrWhiteSpace(shortName))
             {
@@ -2004,7 +2004,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         {
             await RateLimitAsync();
 
-            // Mirror VRCX: let the API build the instanceId; send only the access/ownership fields.
+            // Let the API build the instanceId; send only the access/ownership fields.
             var payload = new Dictionary<string, object?>
             {
                 ["worldId"] = worldId,
@@ -2298,7 +2298,8 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
 
             return new InstanceDetails
             {
-                InstanceId = data["id"]?.ToString() ?? string.Empty,
+                Access = data["type"]?.ToString() ?? "",
+                InstanceId = data["id"]?.ToString() ?? data["instanceId"]?.ToString() ?? string.Empty,
                 WorldId = data["worldId"]?.ToString() ?? string.Empty,
                 Name = data["name"]?.ToString() ?? string.Empty,
                 Region = data["region"]?.ToString() ?? string.Empty,
@@ -2869,6 +2870,7 @@ public class FriendInfo
 
 public class InstanceDetails
 {
+    public string Access {get;set;} = "";
     public string InstanceId { get; set; } = string.Empty;
     public string WorldId { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;

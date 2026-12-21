@@ -2,6 +2,13 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
+## [1.4.0] - Local preview
+
+- Open [Companion](docs/COMPANION.md) for your social library, activity heatmaps, customizable dashboards, inbox, status presets, creator tools and reviewed imports.
+- View live players and logged media. Optionally tag photo copies, enable public room presence, display a SteamVR feed, launch selected desktop apps and recover from a crash.
+- Renew a remembered Bulk Inviter account with a verification code when VRChat permits it. Full expiry still requires signing in.
+- Search the library from Ctrl+K and see service interruptions at login.
+
 ## [1.3.3] - 2026-12-20
 
 - In **Discord → Webhook setup**, click **Test webhook** for a shared destination or **Test** beside any category. Send a test message immediately, even with audit polling paused.

@@ -12,6 +12,21 @@ namespace VRCGroupTools.Views;
 
 public partial class MainWindow
 {
+    private CompanionWindow? _companion;
+    private void Companion_Click(object sender,RoutedEventArgs e)
+    {
+        if (_companion == null)
+        {
+            try
+            {
+                _companion = new CompanionWindow(_viewModel) {Owner=this};
+                _companion.Closed += (_,_)=>_companion=null;
+                _companion.Show();
+            }
+            catch { _companion=null; MessageBox.Show("Cannot open Companion. Check your login and workspace storage."); }
+        }
+        else { _companion.WindowState=WindowState.Normal; _companion.Activate(); }
+    }
     private OperationsWindow? _operations;
     private readonly DispatcherTimer _backups = new() { Interval = TimeSpan.FromMinutes(5) };
     private bool _runningBackup;
@@ -31,6 +46,7 @@ public partial class MainWindow
         Loaded += (_,_) =>
         {
             if (Application.Current is not App || _backups.IsEnabled) return;
+            ServiceIndicator.Watch(this, NetworkHealth, false);
             LocalRuleMonitor.Start(_viewModel);
             _backups.Tick += BackupTick;
             _backups.Start();
@@ -61,6 +77,7 @@ public partial class MainWindow
     {
         if (e.PropertyName != nameof(MainViewModel.GroupId)) return;
         _operations?.Close();
+        _companion?.Close();
         _notifications.Clear();
         Notice.Visibility = Visibility.Collapsed;
     }
@@ -110,7 +127,7 @@ public partial class MainWindow
     {
         var search = new TextBox { Margin = new Thickness(0,10,0,10) };
         var results = new ListBox { DisplayMemberPath = "Label" };
-        var title = new TextBlock { Text = "Find a page or loaded member", FontSize = 18, FontWeight = FontWeights.SemiBold };
+        var title = new TextBlock { Text = "Find a page, member, friend, world, avatar or group", FontSize = 18, FontWeight = FontWeights.SemiBold };
         var panel = new DockPanel { Margin = new Thickness(20) };
         DockPanel.SetDock(title, Dock.Top);
         DockPanel.SetDock(search, Dock.Top);
@@ -128,6 +145,22 @@ public partial class MainWindow
             foreach (var item in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>()) Collect(item);
         }
         Collect(this);
+        var actor = App.Services.GetRequiredService<IVRChatApiService>().CurrentUserId;
+        CompanionLibrary? local = null;
+        try
+        {
+            if(actor != null && CompanionLibrary.Id(actor)==actor)
+                local = System.Text.Json.JsonSerializer.Deserialize<CompanionLibrary>(
+                    (App.Services.GetService<WorkspaceDatabase>() ?? WorkspaceDatabase.Current).Read("companion-v1-"+actor)??"{}");
+        }
+        catch { /* Keep navigation available if the library cannot be read. */ }
+        void OpenLibrary(string? id)
+        {
+            if (App.Services.GetRequiredService<IVRChatApiService>().CurrentUserId!=actor)return;
+            Companion_Click(this,new RoutedEventArgs());
+            if(id!=null)_companion?.Reveal(id);
+        }
+        actions.Add(new("Companion · Library",()=>OpenLibrary(null)));
         string[] labels = ["People, notes, leave and safety reports","Analytics and live rooms","Security simulation and rules","Account connections","Recovery and database backups"];
         for (var i=0; i<labels.Length; i++) { var page=i; actions.Add(new(labels[i],()=> ShowOperations(page))); }
         actions.Add(new("Toggle compact layout", () =>
@@ -143,6 +176,12 @@ public partial class MainWindow
                 hits.AddRange(members.Members.Where(m => m.DisplayName?.Contains(query,StringComparison.OrdinalIgnoreCase)==true ||
                     m.UserId?.Contains(query,StringComparison.OrdinalIgnoreCase)==true).Take(40)
                     .Select(m=>new SearchEntry($"{m.DisplayName}    ·    {m.UserId}",()=>ShowOperations(0,m.UserId))));
+            if(query.Length>0 && local!=null)
+            {
+                if(CompanionLibrary.Id(query) is string id && !local.Entries.ContainsKey(id))
+                    hits.Insert(0,new("Look up "+id,()=>OpenLibrary(id)));
+                hits.AddRange(local.Find(query).Take(35).Select(x=>new SearchEntry($"{x.Kind}    ·    {x.Name}",()=>OpenLibrary(x.Id))));
+            }
             results.ItemsSource = hits;
             results.SelectedIndex = 0;
         }

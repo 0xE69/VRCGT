@@ -24,6 +24,18 @@ public class DiscordPresenceService : IDiscordPresenceService
         _settingsService = settingsService;
     }
 
+    internal bool ShowPublicRoom(string address, WorldInfo world, int players)
+    {
+        if (!CompanionLibrary.PublicAddress(address) || !address.StartsWith(world.Id + ":") || !EnsureClient()) return false;
+        var image=world.ThumbnailImageUrl;
+        _client!.SetPresence(new RichPresence
+        {
+            Details=world.Name, State=$"{players} players observed · Public instance",
+            Assets=Uri.TryCreate(image,UriKind.Absolute,out var url) && url.Scheme=="https" ? new Assets { LargeImageKey=image, LargeImageText=world.Name }:null,
+            Buttons=[new Button{Label="Join public instance",Url=CompanionLibrary.LaunchUri(address)}]
+        });
+        return true;
+    }
     public void UpdateGroupPresence(string groupName, string groupId, int memberCount, int onlineCount)
     {
         try

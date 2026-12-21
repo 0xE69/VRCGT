@@ -8,10 +8,11 @@
      <Button Click="Sidebar_Click" Style="{StaticResource VrcIconButton}" ToolTip="Toggle sidebar" AutomationProperties.Name="Toggle sidebar" Margin="0,0,8,0"><materialDesign:PackIcon Kind="Menu" Width="18" Height="18"/></Button>
      <Border Width="29" Height="29" Background="{DynamicResource VrcAccentFill}" CornerRadius="8" Margin="0,0,10,0"><TextBlock Text="V" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource VrcOnAccent}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
      <TextBlock Text="VRCGT" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource VrcText}" VerticalAlignment="Center"/>
-     <TextBlock Text="GROUP WORKSPACE" FontSize="10" Foreground="{DynamicResource VrcSubtle}" Margin="16,0,0,0" VerticalAlignment="Center"/>
+     <TextBlock x:Name="NetworkHealth" Text="VRChat" ToolTip="VRChat service status" FontSize="10" Foreground="{DynamicResource VrcSubtle}" Margin="16,0,0,0" VerticalAlignment="Center"/>
     </StackPanel>
     <WrapPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
      <Button Content="Search   Ctrl+K" Click="Search_Click" Style="{StaticResource VrcQuietButton}" Margin="0,0,6,0"/>
+     <Button Content="Companion" Click="Companion_Click" Margin="0,0,8,0"/>
      <Button Content="Operations" Click="Operations_Click" Style="{StaticResource VrcPrimaryButton}" Margin="0,0,10,0"/>
      <Button x:Name="Notice" Visibility="Collapsed" MaxWidth="140" Click="Notice_Click" Margin="0,0,8,0"/>
      <TextBlock Text="{Binding AppVersion}" Foreground="{DynamicResource VrcMuted}" FontSize="11" Margin="0,0,16,0" VerticalAlignment="Center"/>
