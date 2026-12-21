@@ -507,6 +507,10 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnGroupIdChanged(string value)
     {
+        KillSwitchVM?.ResetRemoval();
+        BadgeScannerVM?.InvalidateScan();
+        BansListVM?.ResetGroup();
+        GroupPostsVM?.ResetGroup();
         KillSwitchVM?.ResetRestore(reload: true);
         InviterHubVM?.BulkInviterVM?.StopCommand.Execute(null);
         GroupInfoVM?.ResetProfile();
@@ -518,6 +522,10 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task LogoutAsync()
     {
+        KillSwitchVM?.ResetRemoval();
+        BadgeScannerVM?.InvalidateScan();
+        BansListVM?.ResetGroup();
+        GroupPostsVM?.ResetGroup();
         KillSwitchVM?.ResetRestore();
         ActivityCentreVM?.ChangeGroup(null);
         GroupJoinRequestsVM?.ResetGroup();

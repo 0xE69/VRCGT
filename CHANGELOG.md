@@ -2,6 +2,15 @@
 
 The entries describe changes by version. Check [GitHub Releases](https://github.com/0xE69/VRCGT/releases) for published downloads and [the update guide](docs/UPDATE-RELEASE.md) for automatic updates.
 
+## [1.4.1] - 2026-12-21
+
+- Switching group or signing out clears moderation selections and pending role changes. Clearing role filters now selects zero roles.
+- Badge Scanner separates unknown verification from confirmed negatives and stops on throttling.
+- Posts and bans keep their last complete results on refresh errors. Deleting a post and lifting a ban require confirmation.
+- Busy groups can catch up across multiple audit pages. Stop all also closes Companion, and media links follow the latest room.
+- Recovery shows backup disk usage. Optional rotation keeps ten scheduled copies after verification. Manual and pre-removal copies are excluded.
+- Reduced API response logging and skipped unchanged Companion saves.
+
 ## [1.4.0] - 2026-12-21
 
 - Open [Companion](docs/COMPANION.md) for your social library, activity heatmaps, customizable dashboards, inbox, status presets, creator tools and reviewed imports.

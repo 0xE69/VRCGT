@@ -54,7 +54,15 @@ public sealed partial class CompanionWindow : Window
     bool closed,busy;
     string Key=>"companion-v1-"+ownerId;
     bool Valid()=>!closed && api.IsLoggedIn && api.CurrentUserId==ownerId && api.InvitationSession==session;
-    void Save(){if(Valid())store.Write((Key,JsonSerializer.Serialize(data)));}
+    string? lastSaved;
+    void Save()
+    {
+        if (!Valid()) return;
+        var json = JsonSerializer.Serialize(data);
+        if (json == lastSaved) return;
+        store.Write((Key,json));
+        lastSaved = json;
+    }
     public CompanionWindow(MainViewModel model,WorkspaceDatabase? workspace=null)
     {
         main=model;
@@ -679,23 +687,13 @@ public sealed partial class CompanionWindow : Window
     void ReadVideos(bool changed)
     {
         var file=Directory.GetFiles(LocalEncounterHistoryReader.DefaultDirectory,"output_log_*.txt").OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
-        if(file==null)return;
+        if(file==null){ videos.Items.Clear();logPath=null;offset=0;return; }
         using var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
-        if(changed||file!=logPath||offset>stream.Length)
-        {
-            logPath=file;videos.Items.Clear();stream.Position=Math.Max(0,stream.Length-256000);
-            using var initial=new StreamReader(stream);
-            var tail=initial.ReadToEnd();offset=stream.Position;
-            var join=tail.LastIndexOf("[Behaviour] OnJoinedRoom",StringComparison.Ordinal);
-            if(join<0)join=tail.LastIndexOf("[Behaviour] Successfully joined room",StringComparison.Ordinal);
-            if(join>=0)RecordVideos(tail[join..]);
-            return;
-        }
-        if(stream.Length==offset)return;
-        stream.Position=Math.Max(offset,stream.Length-256000);
-        using var reader=new StreamReader(stream);
-        var text=reader.ReadToEnd();offset=stream.Position;
-        RecordVideos(text);
+        var batch=CompanionLocal.ReadRoomMedia(stream,offset,changed||file!=logPath);
+        logPath=file;
+        offset=batch.Offset;
+        if(batch.Clear)videos.Items.Clear();
+        if(batch.Text.Length>0)RecordVideos(batch.Text);
     }
     void RecordVideos(string text)
     {

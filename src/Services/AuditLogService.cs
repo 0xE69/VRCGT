@@ -185,6 +185,52 @@ public class AuditLogService : IAuditLogService, IDisposable
         await PollForNewLogsAsync(_generation);
     }
 
+    // Accessed only under _pollGate. Keep following the live head even while filling
+    // a large gap. The offset is relative to HeadId so new arrivals cannot displace it.
+    private sealed record CatchUp(string HeadId, int NextOffset, DateTime Since);
+    private readonly Dictionary<string, DateTime> _liveWatermarks = new();
+
+    private async Task<(List<AuditLogEntry> Logs, CatchUp? Next)> FetchLiveBatchAsync(
+        string groupId, int generation, DateTime since, HashSet<string> existingIds, CatchUp? pending)
+    {
+        const int pageSize = 100, pageLimit = 5;
+        if (pending != null) since = pending.Since;
+        var logs = new List<AuditLogEntry>();
+        var seen = new HashSet<string>();
+        var offset = 0;
+        for (var page = 0; page < pageLimit; page++)
+        {
+            if (page > 0) await Task.Delay(1000); // Same pacing as history.
+            if (generation != _generation || groupId != _currentGroupId) return ([], null);
+            var rows = await FetchLogsFromApiAsync(groupId, pageSize, offset);
+            if (generation != _generation || groupId != _currentGroupId) return ([], null);
+            if (rows.Count == 0) return (logs, null);
+
+            var before = seen.Count;
+            foreach (var row in rows)
+            {
+                // Preserve normal first-page behavior. Never treat the historical
+                // tail of an extra page as live events, even on a sparse cache.
+                if (seen.Add(row.Id) && (page == 0 || row.CreatedAt >= since))
+                    logs.Add(row);
+            }
+            if (rows.Count == pageSize && before == seen.Count)
+                throw new AuditLogFetchException("VRChat repeated a full audit page. Catch-up will retry.");
+
+            // Without a prior checkpoint, seed from the first page only. Include
+            // timestamp ties across pages because several actions can share a second.
+            if (since == DateTime.MinValue || rows.Count < pageSize ||
+                rows.Any(r => r.CreatedAt != DateTime.MinValue && r.CreatedAt < since) ||
+                (page == 0 && pending == null && rows.All(r => existingIds.Contains(r.Id))))
+                return (logs, null);
+
+            var headIndex = pending == null ? -1 : rows.FindIndex(r => r.Id == pending.HeadId);
+            offset += headIndex < 0 ? rows.Count : Math.Max(rows.Count, headIndex + pending!.NextOffset);
+            if (headIndex >= 0) pending = null;
+        }
+        return (logs, new CatchUp(logs[0].Id, offset, since));
+    }
+
     private async Task PollForNewLogsAsync(int generation)
     {
         var groupId = _currentGroupId;
@@ -208,7 +254,13 @@ public class AuditLogService : IAuditLogService, IDisposable
             var existingIds = new HashSet<string>(existingLogs.Select(l => l.Id));
             if (generation != _generation) return;
 
-            var newLogs = (await FetchLogsFromApiAsync(groupId, 100)).DistinctBy(l => l.Id).ToList();
+            var started = DateTime.UtcNow;
+            if (!_liveWatermarks.TryGetValue(groupId, out var since))
+                since = existingLogs.Where(l => l.CreatedAt <= started).Select(l => l.CreatedAt).DefaultIfEmpty().Max();
+            var cursorKey = $"audit_live_cursor_v1_{groupId}";
+            var stored = await _cacheService.LoadAsync<JsonElement?>(cursorKey);
+            var pending = stored?.Deserialize<CatchUp>();
+            var (newLogs, next) = await FetchLiveBatchAsync(groupId, generation, since, existingIds, pending);
             if (generation != _generation || groupId != _currentGroupId) return;
             LastCheckUtc = DateTime.UtcNow;
             CheckFailed = false;
@@ -223,7 +275,15 @@ public class AuditLogService : IAuditLogService, IDisposable
                 var trulyNewLogs = newLogs.Where(l => l.CreatedAt >= cutoffTime && !existingIds.Contains(l.Id)).ToList();
                 Console.WriteLine($"[AUDIT-SVC] Found {trulyNewLogs.Count} new logs within last {maxAgeMinutes} minutes");
                 
+                // SQLite stores events and settings separately. Preserve the original
+                // watermark before the first partial append so even a crash between
+                // writes restarts at a safe overlap, never beyond an unsaved page.
+                if (next != null && pending == null)
+                    await _cacheService.SaveAsync(cursorKey, JsonSerializer.SerializeToElement(new CatchUp("", 0, since)));
+                if (generation != _generation || groupId != _currentGroupId) return;
                 var savedCount = await _cacheService.AppendAuditLogsAsync(groupId, newLogs);
+                var newest = newLogs.Where(l => l.CreatedAt <= started).Select(l => l.CreatedAt).DefaultIfEmpty().Max();
+                _liveWatermarks[groupId] = newest > since ? newest : since;
                 var updatedCount = await _cacheService.GetAuditLogCountAsync(groupId);
                 if (generation != _generation) return;
                 _totalLogCount = updatedCount;
@@ -233,7 +293,7 @@ public class AuditLogService : IAuditLogService, IDisposable
                 // Parsing/history must have no moderation side effects. Security has its own
                 // persistent event-ID deduplication and action-specific time windows; Discord's
                 // max notification age must not control security monitoring.
-                foreach (var log in newLogs.OrderBy(l => l.CreatedAt))
+                foreach (var log in newLogs.Where(l => !existingIds.Contains(l.Id)).OrderBy(l => l.CreatedAt))
                 {
                     if (!_isPolling || generation != _generation || groupId != _currentGroupId) break;
                     await TrackSecurityActionAsync(log, groupId, generation);
@@ -249,12 +309,21 @@ public class AuditLogService : IAuditLogService, IDisposable
                 }
 
                 if (generation != _generation || groupId != _currentGroupId) return;
+                // Only advance after the batch is durable. Re-reading an overlap on
+                // restart is harmless because cached IDs are excluded from dispatch.
+                if (next != null)
+                    await _cacheService.SaveAsync(cursorKey, JsonSerializer.SerializeToElement(next));
+                else if (pending != null)
+                    await _cacheService.DeleteAsync(cursorKey);
+
                 // Reload from database and notify
                 var allLogs = await _cacheService.LoadAuditLogsAsync(groupId);
                 if (generation != _generation || groupId != _currentGroupId) return;
                 NewLogsReceived?.Invoke(this, allLogs);
                 
-                if (savedCount > 0)
+                if (next != null)
+                    StatusChanged?.Invoke(this, $"Catching up on audit events. More pages pending | Total: {_totalLogCount} logs");
+                else if (savedCount > 0)
                 {
                     StatusChanged?.Invoke(this, $"✓ Found {savedCount} new entries | Total: {_totalLogCount} logs");
                 }
@@ -265,6 +334,7 @@ public class AuditLogService : IAuditLogService, IDisposable
             }
             else
             {
+                if (since == DateTime.MinValue) _liveWatermarks[groupId] = started;
                 Console.WriteLine("[AUDIT-SVC] Audit check succeeded with an empty results array");
                 StatusChanged?.Invoke(this, $"✓ No new logs from API | Total: {_totalLogCount} logs");
             }

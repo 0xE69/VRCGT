@@ -228,7 +228,13 @@ internal static class Program
         try { RulesDeskTests.Run(main, services, output); }
         catch (Exception ex) { failed++; Console.WriteLine("FAIL rules " + ex); }
         SynchronizationContext.SetSynchronizationContext(previousDispatcher);
-        try { SnapshotRestoreTests.Run(main, services, output); }
+        try
+        {
+            SnapshotRestoreTests.Run(main, services, output);
+            KillSafetyTests.Run(main, services);
+            BadgeSafetyTests.Run();
+            ReviewSafetyTests.Run(main, services);
+        }
         catch (Exception ex) { failed++; Console.WriteLine("FAIL snapshot restore " + ex); }
         try { MemberReviewTests.Run(main, services, output); }
         catch (Exception ex) { failed++; Console.WriteLine("FAIL member review " + ex); }
@@ -362,6 +368,14 @@ internal static class Program
                     }
                     if (label == "compact" && view.DataContext is GroupPostsViewModel posts)
                     {
+                        var sample = new GroupPostItem { Id = "sample", Title = "Community update" };
+                        posts.Posts.Add(sample);
+                        view.UpdateLayout();
+                        Pump();
+                        if (!Descendants(view).OfType<Button>().Any(button =>
+                            button.Command == posts.DeletePostCommand && button.CommandParameter == sample))
+                            throw new Exception("Delete binding does not target the displayed post.");
+                        posts.Posts.Remove(sample);
                         posts.ShowCreatePanel = true;
                         Render(frame, width, height, Path.Combine(output, "GroupPosts-editor-compact.png"));
                         posts.ShowCreatePanel = false;
@@ -632,9 +646,15 @@ internal static class Program
             var row = centre.Services.Single(r => r.Key == "bulk");
             if (!row.Active || !row.CanControl || !services.Polling || !joins.IsLoading)
                 throw new Exception("Live automation did not appear in Activity centre.");
+            int companionStops = 0;
+            void ClosedCompanion() => companionStops++;
+            centre.StopCompanion += ClosedCompanion;
             centre.ConfirmStop(() => false);
+            if (companionStops != 0) throw new Exception("Cancelled stop closed Companion.");
             if (!bulk.IsRunning || !joins.IsMonitoring || !services.Polling) throw new Exception("Declining stop changed a job.");
             centre.ConfirmStop(() => true);
+            centre.StopCompanion -= ClosedCompanion;
+            if (companionStops != 1) throw new Exception("Stop all skipped Companion.");
             services.PendingRequests.SetResult([new GroupJoinRequest { UserId = "sample", DisplayName = "Sample" }]);
             Wait(run);
             WaitFor(() => !joins.IsLoading);

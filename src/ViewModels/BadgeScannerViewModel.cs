@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.IO;
-using System.Net.Http;
+using System.Windows;
+using System.Windows.Controls;
 using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -132,137 +133,136 @@ public partial class BadgeScannerViewModel : ObservableObject
         if (row.IsAgeVerified == false) UnverifiedCount--;
     }
 
+    private sealed record ScanScope(string Group, string? Actor, long Session, long Generation);
+    private long _generation;
+    private ScanScope? _ready;
+    private DateTimeOffset RetryUntil => (_apiService as VRChatApiService)?.BadgeRetryUntil ?? default;
+
+    partial void OnGroupIdChanged(string value) => InvalidateScan();
+
+    public void InvalidateScan()
+    {
+        Interlocked.Increment(ref _generation);
+        _ready = null;
+        _cancellationTokenSource?.Cancel();
+        ResetResults();
+        VerifiedCount = UnverifiedCount = KickedCount = ScannedMembers = TotalMembers = 0;
+        ProgressPercent = 0;
+        StatusMessage = "Ready to scan";
+    }
+
+    private ScanScope? BeginScan()
+    {
+        if (!CanChangeScan) return null;
+        InvalidateScan();
+        var group = NormalizeGroupId(GroupId);
+        if (!ApprovalPublisher.Id(group, "grp"))
+        {
+            StatusMessage = "Enter a valid group ID or group URL";
+            return null;
+        }
+        return new(group, _apiService.CurrentUserId, _apiService.InvitationSession, _generation);
+    }
+
+    private bool Current(ScanScope scope) =>
+        scope.Generation == Interlocked.Read(ref _generation) && scope.Actor == _apiService.CurrentUserId &&
+        scope.Session == _apiService.InvitationSession && scope.Group == NormalizeGroupId(GroupId);
+
+    private bool CanModerate(ScanScope scope) => Current(scope) && scope == _ready &&
+        _apiService.IsLoggedIn && ApprovalPublisher.Id(scope.Actor, "usr") &&
+        scope.Group == _apiService.CurrentGroupId;
+
+    private static string CacheKey(ScanScope scope) => $"badge_scan_v2_{scope.Group}";
+
+    private async Task<UserDetails?> ReadProfileAsync(ScanScope scope, string id, CancellationToken token)
+    {
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            while (RetryUntil > DateTimeOffset.UtcNow)
+            {
+                StatusMessage = $"Rate limited · waiting until {RetryUntil.ToLocalTime():g} · {ScannedMembers:N0} scanned";
+                await Task.Delay(TimeSpan.FromMilliseconds(Math.Clamp((RetryUntil - DateTimeOffset.UtcNow).TotalMilliseconds, 1, 60000)), token);
+            }
+            token.ThrowIfCancellationRequested();
+            if (!Current(scope)) return null;
+            var user = await _apiService.GetUserAsync(id);
+            token.ThrowIfCancellationRequested();
+            if (user != null || RetryUntil <= DateTimeOffset.UtcNow)
+                return user?.UserId == id ? user : null;
+        }
+        throw new InvalidOperationException("Repeated rate limits. Scan stopped and previous cache retained.");
+    }
+
     [RelayCommand]
     private async Task StartScanAsync()
     {
-        if (string.IsNullOrWhiteSpace(GroupId))
-        {
-            StatusMessage = "Please enter a Group ID";
-            return;
-        }
-
-        var cleanGroupId = NormalizeGroupId(GroupId);
-
+        if (BeginScan() is not { } scope) return;
         IsScanning = true;
-        _cancellationTokenSource = new CancellationTokenSource();
-        ResetResults();
-        VerifiedCount = 0;
-        UnverifiedCount = 0;
-        KickedCount = 0;
-        ScannedMembers = 0;
-        TotalMembers = 0;
-        ProgressPercent = 0;
-
+        using var cancellation = new CancellationTokenSource();
+        _cancellationTokenSource = cancellation;
+        var token = cancellation.Token;
         StatusMessage = "Fetching group members...";
-
         try
         {
-            var members = await _apiService.GetGroupMembersAsync(cleanGroupId, (count, _) =>
+            var members = await _apiService.GetGroupMembersAsync(scope.Group, (count, _) =>
             {
-                System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                {
+                if (Current(scope) && !token.IsCancellationRequested)
                     StatusMessage = $"Found {count} members...";
-                });
-            });
-
-            if (members.Count == 0)
+            }, requireComplete: true);
+            token.ThrowIfCancellationRequested();
+            if (!Current(scope)) return;
+            if (members.Count == 0 || members.Any(m => !ApprovalPublisher.Id(m.UserId, "usr")) ||
+                members.Select(m => m.UserId).Distinct(StringComparer.OrdinalIgnoreCase).Count() != members.Count)
             {
-                StatusMessage = "No members found or invalid Group ID";
-                IsScanning = false;
+                StatusMessage = "Empty or inconsistent member list. Previous cache retained.";
                 return;
             }
-
             TotalMembers = members.Count;
-            StatusMessage = $"Scanning {TotalMembers} members for 18+ badge...";
-
-            int verified = 0, unverified = 0;
-            int batchCount = 0;
-
+            var missing = 0;
             foreach (var member in members)
             {
-                if (_cancellationTokenSource.Token.IsCancellationRequested)
-                    break;
-
-                // Add delay every 100 members to avoid rate limiting
-                batchCount++;
-                if (batchCount >= 100)
-                {
-                    System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                    {
-                        StatusMessage = $"Scanned {ScannedMembers}/{TotalMembers} - Pausing to avoid rate limit...";
-                    });
-                    await Task.Delay(3000, _cancellationTokenSource.Token);
-                    batchCount = 0;
-                }
-
-                UserDetails? userDetails = null;
-                try
-                {
-                    userDetails = await _apiService.GetUserAsync(member.UserId);
-                }
-                catch (HttpRequestException ex) when (ex.Message.Contains("429") || ex.Message.Contains("TooManyRequests"))
-                {
-                    // Rate limited - wait and retry
-                    System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                    {
-                        StatusMessage = $"Rate Limited! Please wait... (Scanned {ScannedMembers}/{TotalMembers})";
-                    });
-                    await Task.Delay(30000, _cancellationTokenSource.Token); // Wait 30 seconds
-                    
-                    try
-                    {
-                        userDetails = await _apiService.GetUserAsync(member.UserId);
-                    }
-                    catch
-                    {
-                        // Skip this user if still failing
-                    }
-                }
-
-                ScannedMembers++;
-                ProgressPercent = (double)ScannedMembers / TotalMembers * 100;
-
-                var result = new MemberScanResult
+                if (ScannedMembers > 0 && ScannedMembers % 100 == 0)
+                    await Task.Delay(3000, token);
+                var user = await ReadProfileAsync(scope, member.UserId, token);
+                if (!Current(scope)) return;
+                if (user == null) missing++;
+                AddResult(new MemberScanResult
                 {
                     UserId = member.UserId,
-                    DisplayName = userDetails?.DisplayName ?? member.DisplayName,
-                    IsAgeVerified = userDetails?.IsAgeVerified,
-                    Badges = userDetails?.Badges ?? new List<string>()
-                };
-
-                if (result.IsAgeVerified == true)
-                    verified++;
-                else if (result.IsAgeVerified == false)
-                    unverified++;
-
-                System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                {
-                    AddResult(result);
-                    VerifiedCount = verified;
-                    UnverifiedCount = unverified;
-                    StatusMessage = $"Scanned {ScannedMembers:N0} of {TotalMembers:N0} members";
+                    DisplayName = user?.DisplayName ?? member.DisplayName,
+                    IsAgeVerified = user?.VerificationEvidence,
+                    Badges = user?.Badges ?? new()
                 });
+                if (user?.VerificationEvidence == true) VerifiedCount++;
+                if (user?.VerificationEvidence == false) UnverifiedCount++;
+                ScannedMembers++;
+                ProgressPercent = (double)ScannedMembers / TotalMembers * 100;
+                StatusMessage = $"Scanned {ScannedMembers:N0} of {TotalMembers:N0} members";
             }
 
-            if (!_cancellationTokenSource.Token.IsCancellationRequested)
+            if (missing > 0)
             {
-                await _cacheService.SaveAsync($"badge_scan_{cleanGroupId}", AllResults.ToList());
-                StatusMessage = $"Scan complete · {ScannedMembers:N0} members";
+                StatusMessage = $"{missing:N0} profiles unavailable · previous cache retained · rescan before moderation";
+                return;
             }
+            await _cacheService.SaveAsync(CacheKey(scope), AllResults.ToList());
+            token.ThrowIfCancellationRequested();
+            if (!Current(scope)) return;
+            _ready = scope;
+            StatusMessage = $"Scan complete · {ScannedMembers:N0} members";
         }
-        catch (OperationCanceledException) when (_cancellationTokenSource.IsCancellationRequested)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            StatusMessage = "Scan cancelled";
+            if (Current(scope)) StatusMessage = "Scan cancelled";
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error: {ex.Message}";
+            if (Current(scope)) StatusMessage = $"Scan stopped: {ex.Message}";
         }
         finally
         {
-            IsScanning = false;
-            _cancellationTokenSource?.Dispose();
             _cancellationTokenSource = null;
+            IsScanning = false;
         }
     }
 
@@ -276,38 +276,39 @@ public partial class BadgeScannerViewModel : ObservableObject
     [RelayCommand]
     private async Task LoadFromCacheAsync()
     {
-        if (string.IsNullOrWhiteSpace(GroupId))
-        {
-            StatusMessage = "Please enter a Group ID";
-            return;
-        }
-
-        var cleanGroupId = NormalizeGroupId(GroupId);
+        if (BeginScan() is not { } scope) return;
         StatusMessage = "Loading cached scan results...";
         IsLoading = true;
         try
         {
-            var cached = await _cacheService.LoadAsync<List<MemberScanResult>>($"badge_scan_{cleanGroupId}");
+            var cached = await _cacheService.LoadAsync<List<MemberScanResult>>(CacheKey(scope));
+            if (!Current(scope)) return;
+            var legacy = cached == null;
+            if (legacy)
+                cached = await _cacheService.LoadAsync<List<MemberScanResult>>($"badge_scan_{scope.Group}");
+            if (!Current(scope)) return;
             if (cached == null || cached.Count == 0)
             {
                 StatusMessage = "No cached scan results found";
                 return;
             }
-
-            ResetResults();
             foreach (var item in cached)
+            {
+                // Older versions stored missing evidence as false.
+                if (legacy && item.IsAgeVerified == false) item.IsAgeVerified = null;
                 AddResult(item);
-
+            }
             TotalMembers = ScannedMembers = AllResults.Count;
             VerifiedCount = AllResults.Count(r => !r.WasKicked && r.IsAgeVerified == true);
             UnverifiedCount = AllResults.Count(r => !r.WasKicked && r.IsAgeVerified == false);
             KickedCount = AllResults.Count(r => r.WasKicked);
             ProgressPercent = 100;
-            StatusMessage = $"Loaded {AllResults.Count:N0} cached results";
+            if (!legacy) _ready = scope;
+            StatusMessage = legacy ? "Legacy results · scan again before moderation" : $"Loaded {AllResults.Count:N0} cached results";
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Could not load cached results. {ex.Message}";
+            if (Current(scope)) StatusMessage = $"Could not load cached results. {ex.Message}";
         }
         finally
         {
@@ -317,7 +318,7 @@ public partial class BadgeScannerViewModel : ObservableObject
 
     private static string NormalizeGroupId(string groupId)
     {
-        var cleanGroupId = groupId;
+        var cleanGroupId = groupId.Trim();
         if (groupId.Contains("vrchat.com"))
         {
             var match = System.Text.RegularExpressions.Regex.Match(groupId, @"grp_[a-f0-9-]+");
@@ -409,115 +410,114 @@ public partial class BadgeScannerViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task KickSelectedAsync()
-    {
-        if (string.IsNullOrWhiteSpace(GroupId))
-        {
-            StatusMessage = "Please enter a Group ID";
-            return;
-        }
-
-        var selected = AllResults.Where(r => r.IsSelected && !r.WasKicked).ToList();
-        if (selected.Count == 0)
-        {
-            StatusMessage = "No members selected to kick";
-            return;
-        }
-
-        var cleanGroupId = NormalizeGroupId(GroupId);
-
-        IsKicking = true;
-        StatusMessage = $"Kicking {selected.Count} selected members...";
-
-        int kicked = 0;
-        int failed = 0;
-
-        foreach (var member in selected)
-        {
-            try
-            {
-                var success = await _apiService.KickGroupMemberAsync(cleanGroupId, member.UserId);
-                if (success)
-                {
-                    MarkKicked(member);
-                    kicked++;
-                    Console.WriteLine($"[BADGE-SCAN] Kicked: {member.DisplayName} ({member.UserId})");
-                }
-                else
-                {
-                    failed++;
-                    Console.WriteLine($"[BADGE-SCAN] Failed to kick: {member.DisplayName} ({member.UserId})");
-                }
-            }
-            catch (Exception ex)
-            {
-                failed++;
-                Console.WriteLine($"[BADGE-SCAN] Kick error for {member.DisplayName}: {ex.Message}");
-            }
-
-            StatusMessage = $"Kicking... {kicked} kicked, {failed} failed";
-            await Task.Delay(500); // Rate limiting
-        }
-
-        IsKicking = false;
-        StatusMessage = $"Kick complete! {kicked} kicked, {failed} failed";
-        ApplyFilter();
-    }
+    private Task KickSelectedAsync() => KickAsync(selectedOnly: true);
 
     [RelayCommand]
-    private async Task KickAllUnverifiedAsync()
+    private Task KickAllUnverifiedAsync() => KickAsync(selectedOnly: false);
+
+    private static bool ConfirmKicks(string group, string[] targets)
     {
-        if (string.IsNullOrWhiteSpace(GroupId))
+        var dialog = new Window
         {
-            StatusMessage = "Please enter a Group ID";
+            Owner = Application.Current.MainWindow, Title = "Review member removals",
+            Width = 630, Height = 480, MinWidth = 440, MinHeight = 300,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        dialog.SetResourceReference(Window.BackgroundProperty, "VrcSurface");
+        dialog.SetResourceReference(Window.ForegroundProperty, "VrcText");
+        var panel = new DockPanel { Margin = new Thickness(20) };
+        dialog.Content = panel;
+        var heading = new TextBlock
+        {
+            Text = $"Kick up to {targets.Length:N0} members from {group}?\n" +
+                "This includes members hidden by filters. Each profile will be checked again. Removed members must rejoin.",
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14)
+        };
+        DockPanel.SetDock(heading, Dock.Top);
+        panel.Children.Add(heading);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 14, 0, 0) };
+        DockPanel.SetDock(actions, Dock.Bottom);
+        panel.Children.Add(actions);
+        var cancel = new Button { Content = "Cancel", IsCancel = true, IsDefault = true, MinWidth = 92 };
+        var confirm = new Button { Content = $"Kick {targets.Length:N0} members", Margin = new Thickness(10, 0, 0, 0) };
+        confirm.SetResourceReference(Button.StyleProperty, "VrcDangerButton");
+        confirm.Click += (_, _) => dialog.DialogResult = true;
+        actions.Children.Add(cancel);
+        actions.Children.Add(confirm);
+        var list = new ListBox { ItemsSource = targets };
+        list.SetResourceReference(ListBox.BackgroundProperty, "VrcInput");
+        list.SetResourceReference(ListBox.ForegroundProperty, "VrcText");
+        panel.Children.Add(list);
+        return dialog.ShowDialog() == true;
+    }
+
+    private async Task KickAsync(bool selectedOnly)
+    {
+        if (!CanChangeScan) return;
+        if (_ready is not { } scope || !CanModerate(scope))
+        {
+            StatusMessage = "Complete a scan or load current results for the active group before moderation.";
             return;
         }
-
-        var unverified = AllResults.Where(r => r.IsAgeVerified == false && !r.WasKicked).ToList();
-        if (unverified.Count == 0)
+        var targets = AllResults.Where(r => r.CanSelect && (!selectedOnly || r.IsSelected) &&
+                !string.Equals(r.UserId, scope.Actor, StringComparison.OrdinalIgnoreCase) && ApprovalPublisher.Id(r.UserId, "usr"))
+            .DistinctBy(r => r.UserId, StringComparer.OrdinalIgnoreCase)
+            .Select(r => (Row: r, Id: r.UserId, Name: r.DisplayName)).ToArray();
+        if (targets.Length == 0)
         {
-            StatusMessage = "No unverified members to kick";
+            StatusMessage = "No eligible members. Only explicitly unverified members can be removed.";
             return;
         }
-
-        var cleanGroupId = NormalizeGroupId(GroupId);
 
         IsKicking = true;
-        StatusMessage = $"Kicking {unverified.Count} unverified members...";
-
-        int kicked = 0;
-        int failed = 0;
-
-        foreach (var member in unverified)
+        int kicked = 0, skipped = 0;
+        try
         {
-            try
+            if (!ConfirmKicks(scope.Group, targets.Select(t => $"{t.Id}   ·   {t.Name}").ToArray()))
             {
-                var success = await _apiService.KickGroupMemberAsync(cleanGroupId, member.UserId);
-                if (success)
-                {
-                    MarkKicked(member);
-                    kicked++;
-                    Console.WriteLine($"[BADGE-SCAN] Kicked: {member.DisplayName} ({member.UserId})");
-                }
-                else
-                {
-                    failed++;
-                    Console.WriteLine($"[BADGE-SCAN] Failed to kick: {member.DisplayName} ({member.UserId})");
-                }
+                if (Current(scope)) StatusMessage = "Removal cancelled";
+                return;
             }
-            catch (Exception ex)
+            foreach (var target in targets)
             {
-                failed++;
-                Console.WriteLine($"[BADGE-SCAN] Kick error for {member.DisplayName}: {ex.Message}");
+                bool Valid() => CanModerate(scope) && target.Row.UserId == target.Id &&
+                    target.Row.CanSelect && (!selectedOnly || target.Row.IsSelected) &&
+                    RetryUntil <= DateTimeOffset.UtcNow;
+                if (!Valid()) break;
+                StatusMessage = $"Rechecking profiles · {kicked} kicked · {skipped} skipped";
+                var user = await _apiService.GetUserAsync(target.Id);
+                if (!Valid()) break;
+                if (user?.UserId != target.Id || user.VerificationEvidence != false)
+                {
+                    skipped++;
+                    continue;
+                }
+                var success = await _apiService.KickGroupMemberGuardedAsync(scope.Group, target.Id, Valid);
+                if (!Current(scope)) return;
+                if (!success) break;
+                MarkKicked(target.Row);
+                kicked++;
+                await Task.Delay(500);
             }
-
-            StatusMessage = $"Kicking... {kicked} kicked, {failed} failed";
-            await Task.Delay(500); // Rate limiting
+            if (!Current(scope)) return;
+            if (kicked > 0)
+            {
+                ApplyFilter();
+                await _cacheService.SaveAsync(CacheKey(scope), AllResults.ToList());
+            }
+            if (Current(scope))
+            {
+                var outcome = kicked + skipped == targets.Length ? "Complete" :
+                    RetryUntil > DateTimeOffset.UtcNow ? "Stopped · rate limited" : "Stopped · review before retrying";
+                StatusMessage = $"{outcome} · {kicked} kicked · {skipped} skipped";
+            }
         }
-
-        IsKicking = false;
-        StatusMessage = $"Kick complete! {kicked} kicked, {failed} failed";
-        ApplyFilter();
+        catch (Exception ex)
+        {
+            if (Current(scope)) StatusMessage = $"Stopped · {kicked} kicked · {ex.Message}";
+        }
+        finally { IsKicking = false; }
     }
 
     [RelayCommand]
@@ -582,7 +582,10 @@ public partial class MemberScanResult : ObservableObject
     
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VerificationStatus))]
+    [NotifyPropertyChangedFor(nameof(CanSelect))]
     private bool _wasKicked;
+
+    public bool CanSelect => !WasKicked && IsAgeVerified == false;
 
     public string VerificationStatus => WasKicked ? "Kicked" : IsAgeVerified switch
     {

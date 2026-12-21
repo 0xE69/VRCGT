@@ -24,7 +24,7 @@ public partial class MemberWithRoles : ObservableObject
         : "No roles";
         
     [ObservableProperty]
-    private bool _isSelected = true;
+    private bool _isSelected;
 }
 
 public partial class RoleSelectionItem : ObservableObject
@@ -33,7 +33,7 @@ public partial class RoleSelectionItem : ObservableObject
     public string Name { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isSelected = true;
+    private bool _isSelected;
 }
 
 public partial class KillSwitchViewModel : ObservableObject
@@ -64,8 +64,9 @@ public partial class KillSwitchViewModel : ObservableObject
     private readonly Func<AppDbContext> _openDatabase;
 
     public KillSwitchViewModel(IVRChatApiService api, MainViewModel main, ICacheService cache,
-        Func<AppDbContext>? openDatabase = null)
+        Func<AppDbContext>? openDatabase = null, Action? backup = null)
     {
+        _backup = backup ?? (() => RecoveryService.Current.Run(beforeRemoval: true));
         _apiService = api;
         _mainViewModel = main;
         _cacheService = cache;
@@ -74,208 +75,149 @@ public partial class KillSwitchViewModel : ObservableObject
 
     public IEnumerable<MemberWithRoles> SelectedMembers => MembersWithRoles.Where(m => m.IsSelected);
 
-    [RelayCommand]
-    private async Task LoadMembersFromCacheAsync()
-    {
-        var groupId = _mainViewModel.GroupId;
-        if (string.IsNullOrWhiteSpace(groupId))
-        {
-            Status = "Set a Group ID first.";
-            return;
-        }
+    private readonly Action _backup;
+    private sealed record RemovalScope(string Group, string Actor, long Session, int Generation);
+    private sealed record Target(string UserId, string DisplayName, string RoleId, string RoleName);
+    private RemovalScope? _roster;
+    private int _generation;
+    private Target[] _review = [];
+    private bool _changingSelection;
+    [ObservableProperty] private string _removalPreview = "";
+    [ObservableProperty] private string _removalGroup = "";
 
-        IsBusy = true;
-        Status = "Loading cached roles and members...";
+    private bool CurrentRemoval(RemovalScope scope) =>
+        scope.Generation == _generation && scope.Group == _mainViewModel.GroupId &&
+        _apiService.IsLoggedIn && scope.Group == _apiService.CurrentGroupId &&
+        scope.Actor == _apiService.CurrentUserId && scope.Session == _apiService.InvitationSession;
+
+    public void ResetRemoval()
+    {
+        ++_generation;
+        _roster = null;
         MembersWithRoles.Clear();
         AllRoles.Clear();
         RoleSelections.Clear();
-
-        var cachedRoles = await _cacheService.LoadAsync<List<GroupRole>>($"group_roles_{groupId}") ?? new List<GroupRole>();
-        foreach (var role in cachedRoles)
-        {
-            var roleName = role.Name ?? "Unknown";
-            AllRoles.Add(new GroupRoleDisplay { RoleId = role.RoleId, Name = roleName });
-            var roleSelection = new RoleSelectionItem { RoleId = role.RoleId, Name = roleName, IsSelected = true };
-            roleSelection.PropertyChanged += (_, args) =>
-            {
-                if (args.PropertyName == nameof(RoleSelectionItem.IsSelected))
-                {
-                    UpdateSelectionStats();
-                }
-            };
-            RoleSelections.Add(roleSelection);
-        }
-
-        var cachedMembers = await _cacheService.LoadAsync<List<GroupMember>>($"group_members_{groupId}");
-        if (cachedMembers == null || cachedMembers.Count == 0)
-        {
-            Status = "No cached members found. Use Refresh to fetch from API.";
-            IsBusy = false;
-            return;
-        }
-
-        int totalAssignments = 0;
-        foreach (var member in cachedMembers)
-        {
-            if (member.RoleIds == null || member.RoleIds.Count == 0)
-                continue;
-
-            var memberRoles = new ObservableCollection<GroupRoleDisplay>();
-            foreach (var roleId in member.RoleIds)
-            {
-                var role = AllRoles.FirstOrDefault(r => r.RoleId == roleId);
-                if (role != null)
-                {
-                    if (role.Name?.Equals("Member", StringComparison.OrdinalIgnoreCase) == true)
-                        continue;
-                    memberRoles.Add(new GroupRoleDisplay { RoleId = role.RoleId, Name = role.Name ?? "Unknown" });
-                }
-            }
-
-            if (memberRoles.Count > 0)
-            {
-                var newMember = new MemberWithRoles
-                {
-                    UserId = member.UserId ?? string.Empty,
-                    DisplayName = member.DisplayName ?? "Unknown",
-                    Roles = memberRoles
-                };
-                newMember.PropertyChanged += (_, args) =>
-                {
-                    if (args.PropertyName == nameof(MemberWithRoles.IsSelected))
-                    {
-                        UpdateSelectionStats();
-                    }
-                };
-                MembersWithRoles.Add(newMember);
-                totalAssignments += memberRoles.Count;
-            }
-        }
-
-        TotalMembersWithRoles = MembersWithRoles.Count;
-        TotalRoleAssignments = totalAssignments;
+        TotalMembersWithRoles = TotalRoleAssignments = ProgressCurrent = ProgressTotal = 0;
+        ProgressText = Status = "";
         UpdateSelectionStats();
-        Status = MembersWithRoles.Count == 0
-            ? "No members with special roles found in cache."
-            : $"Loaded {MembersWithRoles.Count} members with {totalAssignments} role assignments from cache.";
-
-        IsBusy = false;
     }
 
     [RelayCommand]
-    private async Task LoadMembersWithRolesAsync()
+    private Task LoadMembersFromCacheAsync() => LoadRosterAsync(true);
+
+    [RelayCommand]
+    private Task LoadMembersWithRolesAsync() => LoadRosterAsync(false);
+
+    private async Task LoadRosterAsync(bool cached)
     {
-        var groupId = _mainViewModel.GroupId;
-        if (string.IsNullOrWhiteSpace(groupId))
+        if (IsBusy) return;
+        ResetRemoval();
+        var scope = new RemovalScope(_mainViewModel.GroupId, _apiService.CurrentUserId ?? "",
+            _apiService.InvitationSession, _generation);
+        var group = scope.Group;
+        if (string.IsNullOrWhiteSpace(group) || string.IsNullOrWhiteSpace(scope.Actor) || !CurrentRemoval(scope))
         {
-            Status = "Set a Group ID first.";
+            Status = "Sign in and select a group first.";
             return;
         }
 
         IsBusy = true;
-        Status = "Loading group roles...";
-        MembersWithRoles.Clear();
-        AllRoles.Clear();
-        RoleSelections.Clear();
-
+        Status = "Loading roles and members…";
         try
         {
-            // Load all roles for the group
-            var roles = await _apiService.GetGroupRolesAsync(groupId);
-            foreach (var role in roles)
-            {
-                var roleName = role.Name ?? "Unknown";
-                AllRoles.Add(new GroupRoleDisplay { RoleId = role.RoleId, Name = roleName });
-                var roleSelection = new RoleSelectionItem { RoleId = role.RoleId, Name = roleName, IsSelected = true };
-                roleSelection.PropertyChanged += (_, args) =>
+            var roles = cached ? await _cacheService.LoadAsync<List<GroupRole>>($"group_roles_{group}")
+                : await _apiService.GetGroupRolesAsync(group);
+            if (!CurrentRemoval(scope)) return;
+            var members = cached ? await _cacheService.LoadAsync<List<GroupMember>>($"group_members_{group}")
+                : await _apiService.GetGroupMembersAsync(group, (count, _) =>
                 {
-                    if (args.PropertyName == nameof(RoleSelectionItem.IsSelected))
-                    {
-                        UpdateSelectionStats();
-                    }
-                };
-                RoleSelections.Add(roleSelection);
+                    if (CurrentRemoval(scope)) Status = $"Loaded {count} members…";
+                }, requireComplete: true);
+            if (!CurrentRemoval(scope)) return;
+            if (roles is not { Count: > 0 } || members is not { Count: > 0 })
+            {
+                Status = "No roles or members available. Refresh the group and try again.";
+                return;
+            }
+            if (!cached)
+            {
+                await _cacheService.SaveAsync($"group_roles_{group}", roles);
+                if (!CurrentRemoval(scope)) return;
+                await _cacheService.SaveAsync($"group_members_{group}", members);
+                if (!CurrentRemoval(scope)) return;
             }
 
-            await _cacheService.SaveAsync($"group_roles_{groupId}", roles);
-            
-            Status = "Loading members...";
-            
-            // Load all members
-            var members = await _apiService.GetGroupMembersAsync(groupId, (count, _) =>
+            var map = roles.Where(r => !string.IsNullOrWhiteSpace(r.RoleId) && !string.IsNullOrWhiteSpace(r.Name)
+                    && !r.Name.Equals("Member", StringComparison.OrdinalIgnoreCase))
+                .ToDictionary(r => r.RoleId, r => new GroupRoleDisplay { RoleId = r.RoleId, Name = r.Name });
+            foreach (var role in map.Values)
             {
-                Status = $"Loaded {count} members...";
-            }, requireComplete: true);
-
-            await _cacheService.SaveAsync($"group_members_{groupId}", members);
-
-            // Filter to only members with roles (excluding the default "member" role if it's the only one)
-            int totalAssignments = 0;
-            foreach (var member in members)
-            {
-                if (member.RoleIds == null || member.RoleIds.Count == 0)
-                    continue;
-
-                // Get role details for this member
-                var memberRoles = new ObservableCollection<GroupRoleDisplay>();
-                foreach (var roleId in member.RoleIds)
-                {
-                    var role = AllRoles.FirstOrDefault(r => r.RoleId == roleId);
-                    if (role != null)
-                    {
-                        // Skip the default member role (usually the last one or named "Member")
-                        if (role.Name?.Equals("Member", StringComparison.OrdinalIgnoreCase) == true)
-                            continue;
-                            
-                        memberRoles.Add(new GroupRoleDisplay { RoleId = role.RoleId, Name = role.Name ?? "Unknown" });
-                    }
-                }
-
-                if (memberRoles.Count > 0)
-                {
-                    MembersWithRoles.Add(new MemberWithRoles
-                    {
-                        UserId = member.UserId ?? string.Empty,
-                        DisplayName = member.DisplayName ?? "Unknown",
-                        Roles = memberRoles
-                    });
-                    MembersWithRoles.Last().PropertyChanged += (_, args) =>
-                    {
-                        if (args.PropertyName == nameof(MemberWithRoles.IsSelected))
-                        {
-                            UpdateSelectionStats();
-                        }
-                    };
-                    totalAssignments += memberRoles.Count;
-                }
+                AllRoles.Add(role);
+                var choice = new RoleSelectionItem { RoleId = role.RoleId, Name = role.Name };
+                choice.PropertyChanged += (_, _) => UpdateSelectionStats();
+                RoleSelections.Add(choice);
             }
-
+            foreach (var member in members.DistinctBy(m => m.UserId))
+            {
+                if (string.IsNullOrWhiteSpace(member.UserId) || member.RoleIds == null) continue;
+                var row = new MemberWithRoles { UserId = member.UserId, DisplayName = member.DisplayName };
+                foreach (var id in member.RoleIds.Distinct())
+                    if (map.TryGetValue(id, out var role)) row.Roles.Add(role);
+                if (row.Roles.Count == 0) continue;
+                row.PropertyChanged += (_, _) => UpdateSelectionStats();
+                MembersWithRoles.Add(row);
+            }
+            _roster = scope;
             TotalMembersWithRoles = MembersWithRoles.Count;
-            TotalRoleAssignments = totalAssignments;
-            UpdateSelectionStats();
-            Status = MembersWithRoles.Count == 0 
-                ? "No members with special roles found." 
-                : $"Found {MembersWithRoles.Count} members with {totalAssignments} role assignments.";
+            TotalRoleAssignments = MembersWithRoles.Sum(m => m.Roles.Count);
+            Status = "Check members and roles to review changes.";
         }
         catch (Exception ex)
         {
-            Status = $"Error: {ex.Message}";
+            if (CurrentRemoval(scope))
+            {
+                ResetRemoval();
+                Status = $"Could not load roles. {ex.Message}";
+            }
         }
         finally
         {
+            if (_generation == scope.Generation && !CurrentRemoval(scope)) ResetRemoval();
             IsBusy = false;
         }
+    }
+
+    private IEnumerable<Target> Targets()
+    {
+        var roles = RoleSelections.Where(r => r.IsSelected).Select(r => r.RoleId).ToHashSet();
+        if (roles.Count == 0) yield break;
+        foreach (var member in SelectedMembers)
+            foreach (var role in member.Roles)
+                if (roles.Contains(role.RoleId))
+                    yield return new(member.UserId, member.DisplayName, role.RoleId, role.Name);
     }
 
     [RelayCommand]
     private void ShowConfirm()
     {
-        if (MembersWithRoles.Count == 0)
+        if (IsBusy) return;
+        CancelConfirm();
+        if (_roster is not { } scope || !CurrentRemoval(scope))
         {
-            Status = "No members with roles to remove. Load members first.";
+            ResetRemoval();
+            Status = "Load members for the current group and account first.";
             return;
         }
-        
+        _review = Targets().ToArray();
+        if (_review.Length == 0)
+        {
+            Status = "Select at least one member and a role they hold.";
+            return;
+        }
+        var selected = _mainViewModel.SelectedGroup;
+        RemovalGroup = (selected?.GroupId == scope.Group ? selected.GroupName + " · " : "") + scope.Group;
+        RemovalPreview = string.Join(Environment.NewLine, _review.Select(t =>
+            $"{t.DisplayName}  ·  {t.UserId}\n    Remove {t.RoleName}  ·  {t.RoleId}\n"));
         ShowConfirmPanel = true;
     }
 
@@ -283,192 +225,119 @@ public partial class KillSwitchViewModel : ObservableObject
     private void CancelConfirm()
     {
         ShowConfirmPanel = false;
+        _review = [];
+        RemovalPreview = RemovalGroup = "";
     }
 
     [RelayCommand]
     private async Task ExecuteKillSwitchAsync()
     {
-        var groupId = _mainViewModel.GroupId;
-        if (string.IsNullOrWhiteSpace(groupId))
+        if (IsBusy || !ShowConfirmPanel) return;
+        var plan = _review;
+        CancelConfirm();
+        if (_roster is not { } scope || !CurrentRemoval(scope) || plan.Length == 0 || !plan.SequenceEqual(Targets()))
         {
-            Status = "Set a Group ID first.";
+            ResetRemoval();
+            Status = "Group, account or selection changed. Reload and review again.";
             return;
         }
 
-        var selectedMembers = SelectedMembers.ToList();
-        if (selectedMembers.Count == 0)
-        {
-            Status = "No members selected.";
-            return;
-        }
-
-        var selectedRoleIds = RoleSelections.Where(r => r.IsSelected).Select(r => r.RoleId).ToHashSet();
-        var hasRoleFilter = selectedRoleIds.Count > 0;
-
-        ShowConfirmPanel = false;
-        IsRemoving = true;
-        IsBusy = true;
-
-        // Generate a unique snapshot ID
-        var snapshotId = $"snapshot_{DateTime.UtcNow:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}".Substring(0, 50);
-        
+        bool Current() => CurrentRemoval(scope);
+        IsRemoving = IsBusy = true;
+        ProgressTotal = plan.Length;
+        ProgressCurrent = 0;
+        var removed = 0;
+        var snapshot = $"snapshot_{Guid.NewGuid():N}";
+        var created = DateTime.UtcNow;
         try
         {
-            await Task.Run(() => RecoveryService.Current.Run(beforeRemoval: true));
-            if (_mainViewModel.GroupId != groupId || !_apiService.IsLoggedIn || _apiService.CurrentGroupId != groupId)
+            Status = "Preparing backup…";
+            await Task.Run(_backup);
+            foreach (var target in plan)
             {
-                Status = "Group or login changed. No roles removed.";
-                return;
-            }
-            // First, save all current role assignments to the database
-            Status = "Creating role snapshot...";
-            using (var db = _openDatabase())
-            {
-                foreach (var member in selectedMembers)
+                if (!Current()) return;
+                Status = ProgressText = $"Checking assignment {++ProgressCurrent} of {ProgressTotal}…";
+                var member = await _apiService.GetGroupMemberAsync(scope.Group, target.UserId);
+                if (!Current()) return;
+                if (member is not { IsVerifiedMember: true, HasVerifiedRoles: true } ||
+                    member.UserId != target.UserId || !member.RoleIds.Contains(target.RoleId)) continue;
+
+                // Persist only this verified assignment before issuing its guarded request.
+                using var db = _openDatabase();
+                var row = new RoleSnapshotEntity
                 {
-                    foreach (var role in member.Roles)
-                    {
-                        db.RoleSnapshots.Add(new RoleSnapshotEntity
-                        {
-                            SnapshotId = snapshotId,
-                            GroupId = groupId,
-                            UserId = member.UserId,
-                            DisplayName = member.DisplayName,
-                            RoleId = role.RoleId,
-                            RoleName = role.Name ?? "Unknown",
-                            CreatedAt = DateTime.UtcNow,
-                            IsRestored = false
-                        });
-                    }
-                }
+                    SnapshotId = snapshot, GroupId = scope.Group, UserId = target.UserId,
+                    DisplayName = target.DisplayName, RoleId = target.RoleId, RoleName = target.RoleName,
+                    CreatedAt = created, IsRestored = false
+                };
+                db.RoleSnapshots.Add(row);
                 await db.SaveChangesAsync();
-            }
-            
-            Status = "Snapshot saved. Removing roles...";
-            
-            // Now remove all roles
-            int totalRoles = selectedMembers.Sum(m => hasRoleFilter
-                ? m.Roles.Count(r => selectedRoleIds.Contains(r.RoleId))
-                : m.Roles.Count);
-            ProgressTotal = totalRoles;
-            ProgressCurrent = 0;
-            
-            int successCount = 0;
-            int failCount = 0;
-            
-            foreach (var member in selectedMembers)
-            {
-                var rolesToRemove = hasRoleFilter
-                    ? member.Roles.Where(r => selectedRoleIds.Contains(r.RoleId)).ToList()
-                    : member.Roles.ToList();
-
-                foreach (var role in rolesToRemove)
+                // Discard the entry if the rate-limit wait ended in cancellation before dispatch.
+                // Keep it after an ambiguous network failure so recovery remains possible.
+                var dispatched = false;
+                bool Guard() => dispatched = Current();
+                if (Current() && await _apiService.ChangeIncidentRoleAsync(scope.Group, target.UserId, target.RoleId, false, Guard))
+                    removed++;
+                else if (!dispatched)
                 {
-                    ProgressText = $"Removing {role.Name} from {member.DisplayName}...";
-                    
-                    var success = await _apiService.RemoveGroupRoleAsync(groupId, member.UserId, role.RoleId);
-                    
-                    if (success)
-                    {
-                        successCount++;
-                        member.Roles.Remove(role);
-                    }
-                    else
-                    {
-                        failCount++;
-                    }
-                    
-                    ProgressCurrent++;
-                    Status = $"Progress: {ProgressCurrent}/{ProgressTotal} ({successCount} success, {failCount} failed)";
-                    
-                    // Small delay to avoid rate limiting
-                    await Task.Delay(100);
+                    db.RoleSnapshots.Remove(row);
+                    await db.SaveChangesAsync();
                 }
+                if (!Current()) return;
+                if (ProgressCurrent < ProgressTotal) await Task.Delay(100);
             }
-
-            // Remove members with no more roles from the list
-            var emptyMembers = MembersWithRoles.Where(m => m.Roles.Count == 0).ToList();
-            foreach (var member in emptyMembers)
-            {
-                MembersWithRoles.Remove(member);
-            }
-
-            TotalMembersWithRoles = MembersWithRoles.Count;
-            TotalRoleAssignments = MembersWithRoles.Sum(m => m.Roles.Count);
-            UpdateSelectionStats();
-            
-            Status = $"Kill Switch complete! Removed {successCount} roles. {failCount} failed. Snapshot saved for restoration.";
-            ProgressText = string.Empty;
-            
-            // Refresh snapshots list
+            if (!Current()) return;
             ResetRestore();
             await LoadSnapshotsAsync();
+            if (!Current()) return;
+            ResetRemoval();
+            Status = $"Removed {removed} of {plan.Length} assignments. Reload members to verify.";
         }
         catch (Exception ex)
         {
-            Status = $"Error during kill switch: {ex.Message}";
+            if (Current())
+            {
+                ResetRemoval();
+                Status = $"Stopped after {removed} confirmed removals. Reload to verify. {ex.Message}";
+            }
         }
         finally
         {
-            IsRemoving = false;
-            IsBusy = false;
-            ProgressCurrent = 0;
-            ProgressTotal = 0;
+            if (_generation == scope.Generation && !Current()) ResetRemoval();
+            IsRemoving = IsBusy = false;
         }
     }
 
-    [RelayCommand]
-    private void SelectAllRoles()
-    {
-        foreach (var role in RoleSelections)
-        {
-            role.IsSelected = true;
-        }
-        UpdateSelectionStats();
-    }
+    [RelayCommand] private void SelectAllRoles() => SelectMany(true, true);
+    [RelayCommand] private void DeselectAllRoles() => SelectMany(true, false);
+    [RelayCommand] private void SelectAllMembers() => SelectMany(false, true);
+    [RelayCommand] private void DeselectAllMembers() => SelectMany(false, false);
 
-    [RelayCommand]
-    private void DeselectAllRoles()
+    private void SelectMany(bool roles, bool value)
     {
-        foreach (var role in RoleSelections)
+        if (IsBusy) return;
+        _changingSelection = true;
+        try
         {
-            role.IsSelected = false;
+            if (roles)
+                foreach (var role in RoleSelections) role.IsSelected = value;
+            else
+                foreach (var member in MembersWithRoles) member.IsSelected = value;
         }
-        UpdateSelectionStats();
+        finally
+        {
+            _changingSelection = false;
+            UpdateSelectionStats();
+        }
     }
 
     private void UpdateSelectionStats()
     {
-        SelectedMembersCount = MembersWithRoles.Count(m => m.IsSelected);
-
-        var selectedRoleIds = RoleSelections.Where(r => r.IsSelected).Select(r => r.RoleId).ToHashSet();
-        SelectedRolesCount = selectedRoleIds.Count;
-
-        var hasRoleFilter = selectedRoleIds.Count > 0;
-        SelectedRoleAssignmentsToRemove = MembersWithRoles
-            .Where(m => m.IsSelected)
-            .Sum(m => hasRoleFilter
-                ? m.Roles.Count(r => selectedRoleIds.Contains(r.RoleId))
-                : m.Roles.Count);
-    }
-
-    [RelayCommand]
-    private void SelectAllMembers()
-    {
-        foreach (var member in MembersWithRoles)
-        {
-            member.IsSelected = true;
-        }
-        UpdateSelectionStats();
-    }
-
-    [RelayCommand]
-    private void DeselectAllMembers()
-    {
-        foreach (var member in MembersWithRoles)
-        {
-            member.IsSelected = false;
-        }
-        UpdateSelectionStats();
+        if (_changingSelection) return;
+        CancelConfirm();
+        SelectedRolesCount = RoleSelections.Count(r => r.IsSelected);
+        var targets = Targets().ToArray();
+        SelectedMembersCount = targets.Select(t => t.UserId).Distinct().Count();
+        SelectedRoleAssignmentsToRemove = targets.Length;
     }
 }

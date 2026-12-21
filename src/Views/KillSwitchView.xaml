@@ -13,11 +13,11 @@
                 <TextBlock Text="Review staff roles before removal or restore a saved snapshot." Style="{StaticResource VrcDescription}"/>
             </StackPanel>
         </DockPanel>
-        <TabControl Grid.Row="1" Background="Transparent" BorderThickness="0">
+        <TabControl Grid.Row="1" Background="Transparent" BorderThickness="0" IsEnabled="{Binding ShowConfirmPanel, Converter={StaticResource InverseBooleanConverter}}">
 
             <!-- Tab 1: Kill Switch -->
             <TabItem Header="Remove roles" IsEnabled="{Binding IsRestoring, Converter={StaticResource InverseBooleanConverter}}" Foreground="{DynamicResource VrcText}">
-                <Grid Margin="0,15,0,0">
+                <Grid Margin="0,15,0,0" IsEnabled="{Binding IsRemoving, Converter={StaticResource InverseBooleanConverter}}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
@@ -308,15 +308,16 @@
 
         <!-- Confirmation Overlay -->
         <Border Grid.RowSpan="2" Background="#80000000" Visibility="{Binding ShowConfirmPanel, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <Border Background="{DynamicResource VrcCanvas}" CornerRadius="12" Padding="30" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="500">
+            <Border Background="{DynamicResource VrcCanvas}" CornerRadius="12" Padding="22" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="660">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
                     <TextBlock Text="Confirm role removal" Foreground="{DynamicResource VrcDanger}" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,20"/>
 
-                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource VrcText}" FontSize="14" Margin="0,0,0,20">
-                        VRCGT will save a snapshot of current assignments, then remove the selected roles from the selected members.
-                        <LineBreak/><LineBreak/>
-                        You can restore assignments from the saved snapshot.
-                    </TextBlock>
+                    <TextBlock Text="{Binding RemovalGroup}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource VrcText}" Margin="0,0,0,8"/>
+                    <TextBlock Text="Only verified assignments below will be saved before removal. Review each member and role." TextWrapping="Wrap" Foreground="{DynamicResource VrcMuted}" Margin="0,0,0,10"/>
+                    <TextBox Text="{Binding RemovalPreview, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Height="150"
+                             VerticalScrollBarVisibility="Auto" Foreground="{DynamicResource VrcText}" Background="{DynamicResource VrcSurface}"
+                             AutomationProperties.Name="Proposed role removals" Margin="0,0,0,12"/>
 
                     <Border Background="{DynamicResource VrcSurface}" CornerRadius="12" Padding="15" Margin="0,0,0,20" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="1">
                         <StackPanel>
@@ -340,6 +341,7 @@
                         <Button Content="Remove selected roles" Command="{Binding ExecuteKillSwitchCommand}" Background="{DynamicResource VrcDangerFill}" Foreground="{DynamicResource VrcOnAccent}" Style="{StaticResource VrcPrimaryButton}" MinWidth="172" Height="34" FontWeight="Bold"/>
                     </StackPanel>
                 </StackPanel>
+                </ScrollViewer>
             </Border>
         </Border>
 

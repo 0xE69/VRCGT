@@ -279,7 +279,7 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                  IsEnabled="{Binding WasKicked, Converter={StaticResource InverseBooleanConverter}}"
+                                                  IsEnabled="{Binding CanSelect}"
                                                   AutomationProperties.Name="{Binding DisplayName, StringFormat='Select {0}'}"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </DataTemplate>
@@ -365,7 +365,7 @@
                             <Button Command="{Binding KickSelectedCommand}" Content="Kick selected"
                                     Style="{StaticResource Action}" Foreground="{DynamicResource VrcDanger}"
                                     BorderBrush="{DynamicResource VrcDangerFill}" BorderThickness="1"
-                                    ToolTip="Kick selected members across all filters"
+                                    ToolTip="Review selected unverified members across all filters before removal"
                                     IsEnabled="{Binding SelectedCount, Converter={StaticResource PositiveCountConverter}}"/>
                             <md:PopupBox Margin="6,0,0,0" ToolTip="More actions for unverified members"
                                          AutomationProperties.Name="More actions for unverified members"

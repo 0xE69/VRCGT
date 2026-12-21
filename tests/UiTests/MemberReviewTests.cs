@@ -128,15 +128,19 @@ internal static class MemberReviewTests
             var snapshots = new[] { "Winter meetup", "Before role changes", "Community night", "November archive" };
             for (var i = 0; i < snapshots.Length; i++)
             {
-                db.MemberBackups.AddRange(rows.Take(i == 0 ? 10000 : 12 - i).Select((row, j) => new MemberBackupEntity
+                foreach (var batch in rows.Take(i == 0 ? 10000 : 12 - i).Select((row, j) => new MemberBackupEntity
                 {
                     GroupId = group, BackupId = $"saved-{i}", BackupCreatedAt = time.AddDays(-i * 7),
                     BackupDescription = snapshots[i], UserId = row.UserId, DisplayName = row.DisplayName,
                     JoinedAt = new DateTime(2025, 3, 22).AddDays(j % 360), RoleIds = string.Join(",", row.RoleIds),
                     RoleNames = (j % 4) switch { 0 => $"Moderator, {Host}", 1 => "Original host", 2 => "Moderator", _ => "" }
-                }));
+                }).Chunk(250))
+                {
+                    db.MemberBackups.AddRange(batch);
+                    db.SaveChanges();
+                    db.ChangeTracker.Clear();
+                }
             }
-            db.SaveChanges();
         }
         var settings = (ISettingsService)services.GetService(typeof(ISettingsService))!;
         var backup = new MemberBackupViewModel(service, settings, cache);

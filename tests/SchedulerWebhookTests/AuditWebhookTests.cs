@@ -55,6 +55,7 @@ public static class AuditWebhookTests
         Check(handler.Paths.SequenceEqual(["/member", "/invite", "/member"]), "audit poll misrouted or repeated events");
         Check(db.Sent.SequenceEqual(["join", "accepted"]), "wrong success markers for failed or skipped events");
 
+        await CheckLivePagingAsync(settings, discord);
         handler.FailRole = false;
         a.DiscordWebhookRoleEvents = "https://offline.invalid/role";
         a.DiscordWebhookInstanceEvents = "https://offline.invalid/instance";
@@ -84,6 +85,59 @@ public static class AuditWebhookTests
             "category, group and global precedence");
     }
 
+    private static async Task CheckLivePagingAsync(ISettingsService settings, IDiscordWebhookService discord)
+    {
+        var api = DispatchProxy.Create<IVRChatApiService, AuditFixture>();
+        var cache = DispatchProxy.Create<ICacheService, AuditFixture>();
+        var security = DispatchProxy.Create<ISecurityMonitorService, AuditFixture>();
+        var requests = (AuditFixture)(object)api;
+        var db = (AuditFixture)(object)cache;
+        var tracked = ((AuditFixture)(object)security).Tracked;
+        var offsets = new List<int>();
+        var anchor = DateTimeOffset.UtcNow.AddSeconds(-30);
+        object Row(string id, int seconds, string type = "group.member.leave") =>
+            new { id, eventType = type, created_at = anchor.AddSeconds(seconds), actorId = "actor" };
+        var rows = Enumerable.Range(0, 110).Select(i => Row($"base-{i}", -i)).ToList();
+        var fail = false;
+        requests.Page = (count, offset) =>
+        {
+            offsets.Add(offset);
+            if (fail && offset == 100) throw new AuditLogFetchException("Page two unavailable");
+            return JsonSerializer.SerializeToElement(new { results = rows.Skip(offset).Take(count) });
+        };
+        using var audit = new AuditLogService(api, cache, discord, settings, security);
+        await audit.StartPollingAsync("a");
+        Check(offsets.SequenceEqual([0]) && audit.TotalLogCount == 100, "bootstrap fetched unrequested history");
+        rows.Insert(1, Row("historic", -1, "group.user.ban"));
+        rows.Insert(0, Row("tie", 0, "group.user.ban"));
+        rows.Insert(0, Row("late-join", 1, "group.member.join"));
+        rows.InsertRange(0, Enumerable.Range(0, 505).Select(i => Row($"new-{i}", 2)));
+        rows.Insert(0, Row("live", 3, "group.user.ban"));
+        rows.Insert(100, rows[0]);
+
+        offsets.Clear();
+        fail = true;
+        await audit.RefreshLogsAsync();
+        Check(audit.CheckFailed && offsets.SequenceEqual([0, 100]) && audit.TotalLogCount == 100 &&
+            tracked.Count == 0 && db.Sent.Count == 0, "failed live batch advanced checkpoint or dispatched events");
+        fail = false;
+        offsets.Clear();
+        await audit.RefreshLogsAsync();
+        Check(!audit.CheckFailed && offsets.SequenceEqual([0, 100, 200, 300, 400]) && tracked.SequenceEqual(["live"]),
+            "live retry exceeded its bound or double-counted an overlapping event");
+        audit.StopPolling();
+        Check(db.Cursors.Count == 1 && db.Cursors.ContainsKey("audit_live_cursor_v1_a"), "missing per-group SQLite cursor");
+        rows.Insert(0, Row("head", 4));
+        offsets.Clear();
+        using var restarted = new AuditLogService(api, cache, discord, settings, security);
+        await restarted.StartPollingAsync("a");
+        Check(offsets.SequenceEqual([0, 501]) && restarted.TotalLogCount == 609 && db.Cursors.Count == 0,
+            "missed shifted continuation after restart, retained stale cursor or imported older history");
+        await restarted.RefreshLogsAsync();
+        Check(tracked.SequenceEqual(["live", "tie"]) && db.Sent.SequenceEqual(["late-join"]),
+            "catch-up repeated an action, moderated history or lost a notification");
+    }
+
     private sealed class Recorder : HttpMessageHandler
     {
         public List<string> Paths { get; } = new();
@@ -106,6 +160,9 @@ public class AuditFixture : DispatchProxy
     public AppSettings Global = new();
     public List<string> Sent = new();
     public JsonElement? Results;
+    public Func<int, int, JsonElement>? Page;
+    public List<string> Tracked = new();
+    public Dictionary<string, string> Cursors = new();
     public int Saves;
     public bool SaveSucceeds = true;
     private readonly List<AuditLogEntry> _logs = new();
@@ -125,12 +182,26 @@ public class AuditFixture : DispatchProxy
             case "AppendAuditLogsAsync":
                 var logs = (List<AuditLogEntry>)args![1]!;
                 if (logs.DistinctBy(l => l.Id).Count() != logs.Count) throw new Exception("Duplicate cache insert");
-                _logs.AddRange(logs);
-                return Task.FromResult(logs.Count);
+                var fresh = logs.Where(l => _logs.All(old => old.Id != l.Id)).ToList();
+                _logs.AddRange(fresh);
+                return Task.FromResult(fresh.Count);
             case "MarkLogsAsSentToDiscordAsync":
                 Sent.AddRange((IEnumerable<string>)args![0]!);
                 return Task.CompletedTask;
+            case "SaveAsync":
+                Cursors[(string)args![0]!] = JsonSerializer.Serialize(args[1]);
+                return Task.CompletedTask;
+            case "LoadAsync" when method.ReturnType == typeof(Task<JsonElement?>):
+                return Task.FromResult<JsonElement?>(Cursors.TryGetValue((string)args![0]!, out var json)
+                    ? JsonSerializer.Deserialize<JsonElement>(json) : null);
+            case "DeleteAsync":
+                Cursors.Remove((string)args![0]!);
+                return Task.CompletedTask;
+            case "TrackActionAsync":
+                Tracked.Add((string)args![4]!);
+                return Task.FromResult(true);
             case "GetGroupAuditLogsAsync":
+                if (Page != null) return Task.FromResult<JsonElement?>(Page((int)args![1]!, (int)args[2]!));
                 if (Results.HasValue) return Task.FromResult(Results);
                 var now = DateTimeOffset.UtcNow;
                 object Event(string id, string eventType, int minutes = 0) =>

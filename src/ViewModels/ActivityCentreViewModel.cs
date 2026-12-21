@@ -253,15 +253,19 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
         }
     }
 
+    public event Action? StopCompanion;
+
     [RelayCommand]
     private void StopAll() => ConfirmStop(() => MessageBox.Show(
-        "Stop background automation for this session? This includes audits, security checks, webhook delivery, invitations and scheduled checks. Manual actions and requests already sent may still finish. Saved settings stay unchanged.",
+        "Stop background automation for this session? This includes audits, security checks, webhook delivery, invitations and scheduled checks. Companion will close, stopping photo monitoring, app launches and crash recovery. Manual actions and requests already sent may still finish. Saved settings stay unchanged.",
         "Stop all automation", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);
 
     public void ConfirmStop(Func<bool> confirm)
     {
         if (!HasGroup || !confirm()) return;
         var failures = 0;
+        try { StopCompanion?.Invoke(); }
+        catch (Exception e) { failures++; LoggingService.Warn("ACTIVITY", $"Closing Companion failed ({e.GetType().Name})."); }
         foreach (var row in Services)
         {
             try { Stop(row.Key); }

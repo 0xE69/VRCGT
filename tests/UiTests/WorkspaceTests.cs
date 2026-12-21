@@ -183,6 +183,7 @@ internal static class WorkspaceTests
         var recovery = new RecoveryService(clean);
         Check(recovery.Run() == null && recovery.Run(beforeRemoval:true) == null, "New schedules must be off");
         recovery.Configure(1,true);
+        Check(!recovery.Read().Rotate, "Backup pruning must be opt-in");
         var encrypted = recovery.Run()!;
         Check(recovery.Run() == null && recovery.List().Length == 1, "Duplicate scheduled backup");
         Check(recovery.Compare(encrypted).Contains("Verified"), "Encrypted comparison failed");
@@ -195,6 +196,14 @@ internal static class WorkspaceTests
         try { recovery.Recover(encrypted); throw new Exception("Damaged backup accepted"); }
         catch (System.Security.Cryptography.CryptographicException) { }
         WorkspaceDatabase.Verify(clean.DatabasePath);
+        var manual = recovery.Run(manual:true)!;
+        for (int i = 0; i < 11; i++)
+            File.Copy(manual, Path.Combine(clean.Backups, $"Scheduled-20260101-000000-000-{Guid.NewGuid():N}.vrcgt-backup"));
+        recovery.Configure(1, true, rotate:true);
+        Query(clean.DatabasePath, "UPDATE LocalRecovery SET LastUtc=NULL");
+        var latest = recovery.Run()!;
+        Check(recovery.List().Length == 12 && File.Exists(manual) && recovery.Compare(latest).Contains("Verified") &&
+            recovery.List().Any(c => Path.GetFileName(c.File).StartsWith("Before-roles")), "Unsafe retention");
         Console.WriteLine("PASS encrypted recovery, schedule, comparison, damaged copy and role protection");
     }
 

@@ -78,92 +78,76 @@ public partial class BansListViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
-    private async Task RefreshAsync()
+    private long _generation;
+    private ReviewScope? _source;
+    private ReviewScope Current => new(_mainViewModel.GroupId, _apiService.CurrentUserId, _apiService.InvitationSession, _generation);
+    private bool Valid(ReviewScope scope) => scope.Matches(_mainViewModel, _apiService, _generation);
+    internal Func<string, bool> Confirm { get; set; } = ReviewScope.Confirm;
+
+    public void ResetGroup()
     {
-        var groupId = _mainViewModel.GroupId;
-        if (string.IsNullOrWhiteSpace(groupId))
-        {
-            Status = "Set a Group ID first.";
-            return;
-        }
-
-        IsBusy = true;
-        Status = "Loading bans...";
-        Bans.Clear();
-
-        var list = await _apiService.GetGroupBansAsync(groupId, (count, _) =>
-        {
-            Status = $"Loaded {count} bans...";
-        });
-
-        foreach (var ban in list)
-        {
-            Bans.Add(ban);
-        }
-
-        await _cacheService.SaveAsync($"group_bans_{groupId}", list);
-
-        Status = list.Count == 0 ? "No bans found." : $"Loaded {list.Count} bans.";
+        _generation++;
+        _source = null;
         IsBusy = false;
+        _searchScope = null;
+        IsSearching = false;
+        ClearSearch();
+        Filter = "";
+        Bans.Clear();
         OnPropertyChanged(nameof(FilteredBans));
     }
 
-    [RelayCommand]
-    private async Task LoadFromCacheAsync()
+    private ReviewScope? _searchScope;
+    [RelayCommand] private Task RefreshAsync() => LoadAsync(false);
+    [RelayCommand] private Task LoadFromCacheAsync() => LoadAsync(true);
+
+    private async Task LoadAsync(bool cached)
     {
-        var groupId = _mainViewModel.GroupId;
-        if (string.IsNullOrWhiteSpace(groupId))
+        var scope = Current;
+        if (IsBusy || !Valid(scope)) return;
+        IsBusy = true;
+        Status = "Loading bans…";
+        try
         {
-            Status = "Set a Group ID first.";
-            return;
+            var key = $"group_bans_{scope.Group}";
+            var rows = cached ? await _cacheService.LoadAsync<List<GroupBanEntry>>(key)
+                : await _apiService.GetGroupBansAsync(scope.Group);
+            if (!Valid(scope)) return;
+            if (rows == null) { Status = "No cached bans found."; return; }
+            if (!cached) await _cacheService.SaveAsync(key, rows);
+            if (!Valid(scope)) return;
+            Bans = new(rows);
+            _source = scope;
+            OnPropertyChanged(nameof(FilteredBans));
+            Status = cached ? $"Loaded {rows.Count} cached bans." : $"Synced {rows.Count} bans at {DateTime.Now:t}.";
         }
-
-        Status = "Loading cached bans...";
-        var cached = await _cacheService.LoadAsync<List<GroupBanEntry>>($"group_bans_{groupId}");
-        if (cached == null || cached.Count == 0)
-        {
-            Status = "No cached bans found.";
-            return;
-        }
-
-        Bans.Clear();
-        foreach (var ban in cached)
-        {
-            Bans.Add(ban);
-        }
-
-        Status = $"Loaded {cached.Count} cached bans.";
-        OnPropertyChanged(nameof(FilteredBans));
+        catch { if (Valid(scope)) Status = "Unable to load bans. Previous results retained."; }
+        finally { if (_generation == scope.Generation) IsBusy = false; }
     }
 
     [RelayCommand]
     private async Task UnbanAsync(GroupBanEntry? entry)
     {
-        if (entry == null)
+        var scope = Current;
+        if (entry == null || IsBusy  || string.IsNullOrWhiteSpace(entry.UserId)) return;
+        var id = entry.UserId;
+        bool Ready() => Valid(scope) && _source == scope && Bans.Contains(entry) && entry.UserId == id;
+        if (!Ready()) return;
+        IsBusy = true;
+        try
         {
-            return;
-        }
-
-        var groupId = _mainViewModel.GroupId;
-        if (string.IsNullOrWhiteSpace(groupId))
-        {
-            Status = "Set a Group ID first.";
-            return;
-        }
-
-        Status = $"Unbanning {entry.DisplayName}...";
-        var success = await _apiService.UnbanGroupMemberAsync(groupId, entry.UserId);
-        if (success)
-        {
+            if (!Confirm($"Unban {entry.DisplayName} ({id})?\n{_mainViewModel.SelectedGroup?.GroupName} ({scope.Group})") || !Ready()) return;
+            var accepted = await _apiService.UnbanGroupMemberGuardedAsync(scope.Group, id, Ready);
+            if (!Ready()) return;
+            if (!accepted) { Status = "Action failed. Refresh to verify."; return; }
             Bans.Remove(entry);
-            Status = "User unbanned.";
             OnPropertyChanged(nameof(FilteredBans));
+            Status = "User unbanned.";
+            try { await _cacheService.SaveAsync($"group_bans_{scope.Group}", Bans.ToList()); }
+            catch { if (Valid(scope)) Status = "User unbanned. Cache update failed."; }
         }
-        else
-        {
-            Status = "Failed to unban user.";
-        }
+        catch { if (Valid(scope)) Status = "Action unconfirmed. Refresh to verify."; }
+        finally { if (_generation == scope.Generation) IsBusy = false; }
     }
 
     partial void OnFilterChanged(string value)
@@ -200,6 +184,10 @@ public partial class BansListViewModel : ObservableObject
             return;
         }
 
+        var scope = Current;
+        if (!Valid(scope)) return;
+        _searchScope = null;
+        SelectedSearchResult = null;
         IsSearching = true;
         Status = $"Searching for '{SearchQuery}'...";
         SearchResults.Clear();
@@ -207,12 +195,14 @@ public partial class BansListViewModel : ObservableObject
         try
         {
             var results = await ModerationUserSearch.SearchAsync(SearchQuery, _apiService.LookupUserByIdAsync, _apiService.SearchUsersAsync);
+            if (!Valid(scope)) return;
+            _searchScope = scope;
             foreach (var user in results) SearchResults.Add(user);
             Status = results.Count == 0 ? "User not found (or no name matches)." : $"Found {results.Count} users. Verify exact User ID and selected group before banning.";
         }
         catch (ArgumentException ex) { Status = ex.Message; }
         catch (Exception ex) { Status = $"User lookup API error (not a not-found result): {ex.Message}"; }
-        finally { IsSearching = false; }
+        finally { if (_generation == scope.Generation) IsSearching = false; }
     }
 
     [RelayCommand]
@@ -231,14 +221,15 @@ public partial class BansListViewModel : ObservableObject
             return;
         }
 
-        if (IsBusy) return;
+        var scope = Current;
+        if (IsBusy || !Valid(scope) || _searchScope != scope || !SearchResults.Contains(SelectedSearchResult)) return;
         var selected = SelectedSearchResult;
         var target = new GroupBanTarget(groupId, selected.UserId, selected.DisplayName, _apiService.CurrentUserId ?? "");
         IsBusy = true;
         try
         {
             Status = await GroupBanWorkflow.RunAsync(target,
-                () => SelectedSearchResult == null ? null : new GroupBanTarget(_mainViewModel.GroupId ?? "", SelectedSearchResult.UserId, SelectedSearchResult.DisplayName, _apiService.CurrentUserId ?? ""),
+                () => !Valid(scope) || SelectedSearchResult != selected || SelectedSearchResult == null ? null : new GroupBanTarget(_mainViewModel.GroupId ?? "", SelectedSearchResult.UserId, SelectedSearchResult.DisplayName, _apiService.CurrentUserId ?? ""),
                 t => GroupBanWorkflow.CanBanAsync(_apiService, t),
                 async t =>
                 {
@@ -248,7 +239,7 @@ public partial class BansListViewModel : ObservableObject
                 (t, request) => ModerationDialogHelper.ExecuteModerationActionAsync(t.GroupId, request, _apiService, _moderationService));
         }
         catch (Exception ex) { Status = $"Ban not confirmed: {ex.Message}"; }
-        finally { IsBusy = false; }
+        finally { if (_generation == scope.Generation) IsBusy = false; }
     }
 
     [RelayCommand]

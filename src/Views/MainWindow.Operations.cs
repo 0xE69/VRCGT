@@ -39,6 +39,8 @@ public partial class MainWindow
             if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control)
             { e.Handled = true; QuickSearch(); }
         };
+        void CloseCompanion() => _companion?.Close();
+        _viewModel.ActivityCentreVM!.StopCompanion += CloseCompanion;
         void OpenLocalChecks() => ShowOperations(2);
         _viewModel.ActivityCentreVM!.OpenOperations += OpenLocalChecks;
         _viewModel.PropertyChanged += GroupChanged;
@@ -57,6 +59,7 @@ public partial class MainWindow
             _backups.Stop();
             LocalRuleMonitor.Stop(_viewModel);
             LocalRuleMonitor.Notified -= OnNotice;
+            _viewModel.ActivityCentreVM!.StopCompanion -= CloseCompanion;
             _viewModel.ActivityCentreVM!.OpenOperations -= OpenLocalChecks;
             _viewModel.PropertyChanged -= GroupChanged;
         };

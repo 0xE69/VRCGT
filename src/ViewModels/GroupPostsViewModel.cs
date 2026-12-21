@@ -41,102 +41,67 @@ public partial class GroupPostsViewModel : ObservableObject
         _cacheService = App.Services.GetRequiredService<ICacheService>();
     }
 
-    [RelayCommand]
-    private async Task LoadPostsAsync()
-    {
-        var groupId = _mainViewModel.GroupId;
-        if (string.IsNullOrWhiteSpace(groupId))
-        {
-            Status = "Please set a Group ID first";
-            return;
-        }
+    private long _generation;
+    private ReviewScope? _source;
+    private ReviewScope Current => new(_mainViewModel.GroupId, _apiService.CurrentUserId, _apiService.InvitationSession, _generation);
+    private bool Valid(ReviewScope scope) => scope.Matches(_mainViewModel, _apiService, _generation);
+    internal Func<string, bool> Confirm { get; set; } = ReviewScope.Confirm;
 
-        IsLoading = true;
-        Status = "Loading posts...";
+    public void ResetGroup()
+    {
+        _generation++;
+        _source = null;
+        IsBusy = false;
+        CancelEdit();
+        _publicationDraftKey = Guid.NewGuid().ToString();
         Posts.Clear();
+        IsLoading = false;
+        CanLoadMore = false;
+        Status = "Refresh to load posts";
         _offset = 0;
-
-        try
-        {
-            var posts = await _apiService.GetGroupPostsAsync(groupId, PageSize, 0);
-            foreach (var p in posts)
-            {
-                Posts.Add(new GroupPostItem(p));
-            }
-            _offset = posts.Count;
-            CanLoadMore = posts.Count >= PageSize;
-            await _cacheService.SaveAsync($"group_posts_{groupId}", Posts.ToList());
-            Status = posts.Count == 0 ? "No posts found" : $"Loaded {posts.Count} posts";
-        }
-        catch (Exception ex)
-        {
-            Status = $"Error: {ex.Message}";
-        }
-        finally
-        {
-            IsLoading = false;
-        }
     }
 
-    [RelayCommand]
-    private async Task LoadMoreAsync()
+    [RelayCommand] private Task LoadPostsAsync() => LoadAsync();
+    [RelayCommand] private Task LoadMoreAsync() => LoadAsync(more: true);
+    [RelayCommand] private Task LoadFromCacheAsync() => LoadAsync(cached: true);
+
+    private async Task LoadAsync(bool cached = false, bool more = false)
     {
-        if (!CanLoadMore || IsLoading) return;
-
-        var groupId = _mainViewModel.GroupId;
-        if (string.IsNullOrWhiteSpace(groupId)) return;
-
+        var scope = Current;
+        if (IsLoading || IsBusy || !Valid(scope) || (more && (!CanLoadMore || _source != scope))) return;
         IsLoading = true;
-
+        Status = "Loading posts…";
         try
         {
-            var posts = await _apiService.GetGroupPostsAsync(groupId, PageSize, _offset);
-            foreach (var p in posts)
+            var key = $"group_posts_{scope.Group}";
+            List<GroupPostItem> rows;
+            bool hasMore;
+            if (cached)
             {
-                Posts.Add(new GroupPostItem(p));
+                var saved = await _cacheService.LoadAsync<List<GroupPostItem>>(key);
+                if (!Valid(scope)) return;
+                if (saved == null) { Status = "No cached posts found."; return; }
+                rows = saved;
+                hasMore = rows.Count >= PageSize;
             }
-            _offset += posts.Count;
-            CanLoadMore = posts.Count >= PageSize;
-            await _cacheService.SaveAsync($"group_posts_{groupId}", Posts.ToList());
-            Status = $"Loaded {Posts.Count} posts total";
+            else
+            {
+                var page = await _apiService.GetGroupPostsAsync(scope.Group, PageSize, more ? _offset : 0);
+                if (!Valid(scope)) return;
+                rows = more ? Posts.ToList() : new();
+                rows.AddRange(page.Select(p => new GroupPostItem(p)));
+                hasMore = page.Count >= PageSize;
+                await _cacheService.SaveAsync(key, rows);
+                if (!Valid(scope)) return;
+            }
+            Posts = new(rows);
+            _offset = rows.Count;
+            CanLoadMore = hasMore;
+            _source = scope;
+            Status = cached ? $"Loaded {rows.Count} cached posts." : $"Synced {rows.Count} posts at {DateTime.Now:t}.";
         }
-        catch (Exception ex)
-        {
-            Status = $"Error: {ex.Message}";
-        }
-        finally
-        {
-            IsLoading = false;
-        }
-    }
-
-    [RelayCommand]
-    private async Task LoadFromCacheAsync()
-    {
-        var groupId = _mainViewModel.GroupId;
-        if (string.IsNullOrWhiteSpace(groupId))
-        {
-            Status = "Please set a Group ID first";
-            return;
-        }
-
-        Status = "Loading cached posts...";
-        var cached = await _cacheService.LoadAsync<List<GroupPostItem>>($"group_posts_{groupId}");
-        if (cached == null || cached.Count == 0)
-        {
-            Status = "No cached posts found";
-            return;
-        }
-
-        Posts.Clear();
-        foreach (var item in cached)
-        {
-            Posts.Add(item);
-        }
-
-        _offset = Posts.Count;
-        CanLoadMore = Posts.Count >= PageSize;
-        Status = $"Loaded {Posts.Count} cached posts";
+        catch { if (Valid(scope)) Status = "Unable to load posts. Previous results retained."; }
+        finally { if (_generation == scope.Generation) IsLoading = false; }
     }
 
     [RelayCommand]
@@ -164,7 +129,9 @@ public partial class GroupPostsViewModel : ObservableObject
     [RelayCommand]
     private async Task CreatePostAsync()
     {
-        var groupId = _mainViewModel.GroupId;
+        var scope = Current;
+        if (IsBusy || IsLoading || !Valid(scope) || (IsEditMode && _source != scope)) return;
+        var groupId = scope.Group;
         if (string.IsNullOrWhiteSpace(groupId))
         {
             Status = "Set a Group ID first";
@@ -189,6 +156,7 @@ public partial class GroupPostsViewModel : ObservableObject
                 PostTitle, PostText, PostVisibility, SendNotification, ExistingPostId: IsEditMode ? EditingPostId : null);
             var report = await new ApprovalPublisher(transport).PublishAsync(Current,
                 preview => Task.FromResult(VRCGroupTools.Views.PublicationApprovalWindow.Confirm(preview)));
+            if (!Valid(scope)) return;
             Status = report.ToString();
             if (report.Publication.State != "Confirmed") return;
             _publicationDraftKey = Guid.NewGuid().ToString();
@@ -199,21 +167,23 @@ public partial class GroupPostsViewModel : ObservableObject
             PostTitle = string.Empty;
             PostText = string.Empty;
 
+            IsBusy = false;
             await LoadPostsAsync();
         }
         catch (Exception ex)
         {
-            Status = $"Error: {ex.Message}";
+            if (Valid(scope)) Status = $"Error: {ex.Message}";
         }
         finally
         {
-            IsBusy = false;
+            if (_generation == scope.Generation) IsBusy = false;
         }
     }
 
     [RelayCommand]
     private void EditPost(GroupPostItem post)
     {
+        if (IsBusy || IsLoading || _source != Current || !Valid(Current) || !Posts.Contains(post)) return;
         PostTitle = post.Title;
         PostText = post.Text;
         PostVisibility = post.Visibility;
@@ -233,28 +203,29 @@ public partial class GroupPostsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task DeletePostAsync(string postId)
+    private async Task DeletePostAsync(GroupPostItem? post)
     {
-        var groupId = _mainViewModel.GroupId;
-        if (string.IsNullOrWhiteSpace(groupId) || string.IsNullOrWhiteSpace(postId)) return;
-
+        var scope = Current;
+        if (post == null || IsBusy || IsLoading || string.IsNullOrWhiteSpace(post.Id)) return;
+        var id = post.Id;
+        bool Ready() => Valid(scope) && _source == scope && Posts.Contains(post) && post.Id == id;
+        if (!Ready()) return;
         IsBusy = true;
-        Status = "Deleting post...";
-
         try
         {
-            await _apiService.DeleteGroupPostAsync(groupId, postId);
-            Status = "Post deleted!";
-            await LoadPostsAsync();
+            if (!Confirm($"Delete “{post.Title}” ({id})?\n{_mainViewModel.SelectedGroup?.GroupName} ({scope.Group})") || !Ready()) return;
+            var accepted = await _apiService.DeleteGroupPostGuardedAsync(scope.Group, id, Ready);
+            if (!Ready()) return;
+            if (!accepted) { Status = "Action failed. Refresh to verify."; return; }
+            Posts.Remove(post);
+            _offset = Posts.Count;
+            if (EditingPostId == id) CancelEdit();
+            Status = "Post deleted.";
+            try { await _cacheService.SaveAsync($"group_posts_{scope.Group}", Posts.ToList()); }
+            catch { if (Valid(scope)) Status = "Post deleted. Cache update failed."; }
         }
-        catch (Exception ex)
-        {
-            Status = $"Error: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        catch { if (Valid(scope)) Status = "Action unconfirmed. Refresh to verify."; }
+        finally { if (_generation == scope.Generation) IsBusy = false; }
     }
 }
 

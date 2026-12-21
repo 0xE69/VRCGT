@@ -249,6 +249,7 @@ public class Stub : DispatchProxy
         {
             case "get_Settings": return State.Settings;
             case "TrySave": return State.CanSave;
+            case "LoadAsync" when method.ReturnType == typeof(Task<JsonElement?>): return Task.FromResult<JsonElement?>(null);
             case "LoadAsync" when method.ReturnType == typeof(Task<List<GroupMember>>): return Task.FromResult(State.Roster);
             case "SearchAuditLogsAsync": return Task.FromResult(State.Cached.ToList());
             case "get_CurrentUserId": return State.Account;

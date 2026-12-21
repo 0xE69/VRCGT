@@ -98,8 +98,9 @@ public partial class OperationsWindow : Window
             {
                 Frequency.SelectedIndex = policy.Days switch { 1 => 1, 7 => 2, _ => 0 };
                 Before.IsChecked = policy.BeforeRemoval;
+                Rotate.IsChecked = policy.Rotate;
             }
-            Last.Text = $"Database {size / 1048576d:N1} MB   ·   Last regular backup {policy.LastUtc?.ToLocalTime().ToString("g") ?? "never"}   ·   {copies.Length} saved copies";
+            Last.Text = $"Database {size / 1048576d:N1} MB   ·   Last regular backup {policy.LastUtc?.ToLocalTime().ToString("g") ?? "never"}   ·   {copies.Length} saved copies ({copies.Sum(c => c.Bytes) / 1048576d:N1} MB)";
             Last.ToolTip = _db.Backups;
             Copies.ItemsSource = copies;
             Copies.SelectedItem = copies.FirstOrDefault(c => c.File == selected) ?? copies.FirstOrDefault();
@@ -113,7 +114,8 @@ public partial class OperationsWindow : Window
     {
         var days = Frequency.SelectedIndex switch { 1 => 1, 2 => 7, _ => 0 };
         var before = Before.IsChecked == true;
-        await Storage(() => { _recovery.Configure(days, before); return "Schedule saved. Due backups run within five minutes."; });
+        var rotate = Rotate.IsChecked == true;
+        await Storage(() => { _recovery.Configure(days, before, rotate); return "Schedule saved. Due backups run within five minutes."; });
     }
     private async void Backup_Click(object sender, RoutedEventArgs e) =>
         await Storage(() => "Verified and encrypted   ·   " + Path.GetFileName(_recovery.Run(manual:true)));

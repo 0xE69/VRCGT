@@ -66,9 +66,13 @@ public interface IVRChatApiService
     Task<bool> ChangeIncidentRoleAsync(string groupId, string userId, string roleId, bool assign, Func<bool> canChange)
         => Task.FromResult(false);
     Task<bool> KickGroupMemberAsync(string groupId, string userId, string? reason = null, string? description = null);
+    Task<bool> KickGroupMemberGuardedAsync(string groupId, string userId, Func<bool> valid) =>
+        valid() ? KickGroupMemberAsync(groupId, userId) : Task.FromResult(false);
     Task<bool> BanGroupMemberAsync(string groupId, string userId, string? reason = null, string? description = null);
     Task<bool> WarnUserAsync(string groupId, string userId, string reason, string? description = null);
     Task<bool> UnbanGroupMemberAsync(string groupId, string oderId);
+    Task<bool> UnbanGroupMemberGuardedAsync(string groupId, string userId, Func<bool> valid) =>
+        valid() ? UnbanGroupMemberAsync(groupId, userId) : Task.FromResult(false);
     // Failed HTTP requests and invalid response envelopes throw AuditLogFetchException.
     Task<JsonElement?> GetGroupAuditLogsAsync(string groupId, int count = 100, int offset = 0);
     Task<JsonElement?> GetInstanceCreationsAsync(string groupId) => GetGroupAuditLogsAsync(groupId);
@@ -80,6 +84,8 @@ public interface IVRChatApiService
     Task<bool> DeleteGroupEventAsync(string groupId, string eventId);
     Task<List<GroupPost>> GetGroupPostsAsync(string groupId, int n = 60, int offset = 0, bool publicOnly = false);
     Task<bool> DeleteGroupPostAsync(string groupId, string postId);
+    Task<bool> DeleteGroupPostGuardedAsync(string groupId, string postId, Func<bool> valid) =>
+        valid() ? DeleteGroupPostAsync(groupId, postId) : Task.FromResult(false);
     Task<GroupPost?> UpdateGroupPostAsync(string groupId, string postId, string title, string text, string visibility = "public", bool sendNotification = false);
     Task<List<FriendInfo>> GetFriendsAsync(bool onlineOnly = false, int n = 100, int offset = 0);
     Task<InstanceDetails?> GetInstanceAsync(string worldId, string instanceId);
@@ -191,7 +197,6 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
 
     private readonly HttpClient _httpClient;
     private readonly CookieContainer _cookieContainer;
-    private const int LogBodyLimit = 2000; // avoid flooding logs
     private readonly JsonSerializerOptions _jsonOptions = new() { PropertyNameCaseInsensitive = true };
     private string? _authToken;
     private string? _twoFactorToken;
@@ -303,13 +308,6 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
 
         LoggingService.Debug(tag, prefix);
 
-        if (content != null)
-        {
-            var truncated = content.Length > LogBodyLimit
-                ? content.Substring(0, LogBodyLimit) + " ... [truncated]"
-                : content;
-            LoggingService.Debug(tag, $"Body {Math.Min(content.Length, LogBodyLimit)}/{content.Length} chars: {truncated}");
-        }
     }
 
     private static string SanitizeUrl(string url)
@@ -344,7 +342,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             
             var request = new HttpRequestMessage(HttpMethod.Get, $"auth/user?apiKey={ApiKey}");
             request.Headers.Authorization = new AuthenticationHeaderValue("Basic", credentials);
-            Console.WriteLine($"[API] Sending request to: {_httpClient.BaseAddress}auth/user?apiKey={ApiKey}");
+            Console.WriteLine("[API] Requesting user authentication");
 
             var response = await _httpClient.SendAsync(request);
             var content = await response.Content.ReadAsStringAsync();
@@ -394,7 +392,6 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             }
             IsLoggedIn = true;
             Console.WriteLine($"[API] Login successful! User: {CurrentUserDisplayName} ({CurrentUserId})");
-            Console.WriteLine($"[API] Profile pic: {CurrentUserProfilePicUrl}");
 
             // Store auth cookie
             var cookies = _cookieContainer.GetCookies(new Uri(BaseUrl));
@@ -532,8 +529,11 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
 
                 if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
                 {
-                    var retryAfter = response.Headers.RetryAfter?.Delta?.TotalSeconds;
-                    var delaySeconds = retryAfter.HasValue ? Math.Max(1, (int)retryAfter.Value) : 30;
+                    ObserveBadgeThrottle(response);
+                    var retry = response.Headers.RetryAfter;
+                    var seconds = (retry?.Delta ?? (retry?.Date - DateTimeOffset.UtcNow))?.TotalSeconds ?? 30;
+                    if (++transientFailures >= 3 || seconds > 120) break;
+                    var delaySeconds = Math.Max(1, (int)Math.Ceiling(seconds));
                     Console.WriteLine($"[MEMBERS] Rate limited. Waiting {delaySeconds}s before retry...");
                     await Task.Delay(TimeSpan.FromSeconds(delaySeconds));
                     continue; // retry same offset
@@ -612,20 +612,19 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
 
                 if (!response.IsSuccessStatusCode)
                 {
-                    System.Diagnostics.Debug.WriteLine($"[BANS] Error: {response.StatusCode}");
-                    break;
+                    response.EnsureSuccessStatusCode();
                 }
 
                 var content = await response.Content.ReadAsStringAsync();
                 var data = JsonConvert.DeserializeObject<List<JObject>>(content);
 
-                if (data == null || data.Count == 0)
-                {
-                    break;
-                }
-
+                if (data == null) throw new Newtonsoft.Json.JsonException("Missing ban list.");
+                if (data.Count == 0) break;
                 foreach (var banData in data)
                 {
+                    if (!ApprovalPublisher.Id((string?)banData["userId"] ?? "", "usr") ||
+                        ((string?)banData["groupId"] is string group && group != groupId))
+                        throw new Newtonsoft.Json.JsonException("Invalid ban row.");
                     // Determine if it's an instance ban by checking for instanceId
                     var isInstanceBan = banData["instanceId"] != null && !string.IsNullOrEmpty(banData["instanceId"]?.ToString());
                     
@@ -659,7 +658,8 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"[BANS] Exception: {ex.Message}");
+            LoggingService.Warn("BANS", ex.GetType().Name);
+            throw;
         }
 
         return bans;
@@ -952,13 +952,11 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
 
             Console.WriteLine($"[API] Making request: users/{userId}");
             var response = await _httpClient.GetAsync($"users/{userId}?apiKey={ApiKey}");
-            Console.WriteLine($"[API] Response status: {response.StatusCode}");
-            
+            if (response.StatusCode == HttpStatusCode.TooManyRequests) { ObserveBadgeThrottle(response); return null; }
             if (!response.IsSuccessStatusCode)
             {
                 Console.WriteLine($"[API] GetUserAsync failed: {response.StatusCode}");
                 var errorContent = await response.Content.ReadAsStringAsync();
-                Console.WriteLine($"[API] Error content: {errorContent}");
                 return null;
             }
 
@@ -988,7 +986,6 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                 badgeNames.Any(b => b.Contains("age_verification", StringComparison.OrdinalIgnoreCase)) ||
                 tags.Any(t => t.Contains("age_verified", StringComparison.OrdinalIgnoreCase));
             
-            Console.WriteLine($"[USER] {data["displayName"]} - ageVerificationStatus: {ageVerificationStatus}, ageVerified: {ageVerified}, IsAgeVerified18+: {isAgeVerified18Plus}");
 
             // Get profile picture - prefer userIcon, fallback to avatar thumbnail
             var profilePicUrl = data["userIcon"]?.ToString();
@@ -996,7 +993,6 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             {
                 profilePicUrl = data["currentAvatarThumbnailImageUrl"]?.ToString();
             }
-            Console.WriteLine($"[USER] Profile pic URL: {profilePicUrl}");
 
             // New-user detection signals: friendCount (reliable) + account creation date (best-effort).
             int friendCount = -1;
@@ -1023,6 +1019,10 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                 ProfilePicUrl = profilePicUrl,
                 Badges = badgeNames,
                 Tags = tags,
+                VerificationEvidence = data["id"]?.ToString() != userId ? null :
+                    isAgeVerified18Plus ? true :
+                    data["ageVerified"]?.Type == JTokenType.Boolean && !ageVerified &&
+                    ageVerificationStatus is "unverified" or "not_verified" ? false : null,
                 IsAgeVerified = isAgeVerified18Plus,
                 FriendCount = friendCount,
                 CreatedUtc = createdUtc
@@ -1263,7 +1263,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             Console.WriteLine($"[GROUP-POST] Status: {response.StatusCode}");
             if (!response.IsSuccessStatusCode)
             {
-                Console.WriteLine($"[GROUP-POST] Error: {content}");
+                Console.WriteLine($"[GROUP-POST] Request failed (response omitted).");
                 return null;
             }
 
@@ -1376,13 +1376,21 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         return await RemoveGroupRoleAsync(groupId, userId, roleId);
     }
 
-    public async Task<bool> KickGroupMemberAsync(string groupId, string userId, string? reason = null, string? description = null)
+    public Task<bool> KickGroupMemberAsync(string groupId, string userId, string? reason = null, string? description = null)
+        => KickGroupMemberCoreAsync(groupId, userId, () => true, reason, description);
+
+    public Task<bool> KickGroupMemberGuardedAsync(string groupId, string userId, Func<bool> valid)
+        => KickGroupMemberCoreAsync(groupId, userId, valid, null, null);
+
+    private async Task<bool> KickGroupMemberCoreAsync(string groupId, string userId, Func<bool> valid, string? reason, string? description)
     {
         try
         {
             await RateLimitAsync();
             var request = new HttpRequestMessage(HttpMethod.Delete, $"groups/{groupId}/members/{userId}?apiKey={ApiKey}");
+            if (!valid()) return false;
             var response = await _httpClient.SendAsync(request);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests) ObserveBadgeThrottle(response);
             
             Console.WriteLine($"[KICK] User: {userId}, Reason: {reason ?? "N/A"}, Status: {response.StatusCode}");
             
@@ -1501,12 +1509,19 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         }
     }
 
-    public async Task<bool> UnbanGroupMemberAsync(string groupId, string userId)
+    public Task<bool> UnbanGroupMemberAsync(string groupId, string userId)
+        => UnbanGroupMemberCoreAsync(groupId, userId, () => true);
+
+    public Task<bool> UnbanGroupMemberGuardedAsync(string groupId, string userId, Func<bool> valid)
+        => UnbanGroupMemberCoreAsync(groupId, userId, valid);
+
+    private async Task<bool> UnbanGroupMemberCoreAsync(string groupId, string userId, Func<bool> valid)
     {
         try
         {
             await RateLimitAsync();
             var request = new HttpRequestMessage(HttpMethod.Delete, $"groups/{groupId}/bans/{userId}?apiKey={ApiKey}");
+            if (!valid()) return false;
             var response = await _httpClient.SendAsync(request);
             
             Console.WriteLine($"[UNBAN] User: {userId}, Status: {response.StatusCode}");
@@ -1661,7 +1676,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             Console.WriteLine($"[EVENT-API] Create status: {response.StatusCode}");
             if (!response.IsSuccessStatusCode)
             {
-                Console.WriteLine($"[EVENT-API] Error: {content}");
+                Console.WriteLine($"[EVENT-API] Request failed (response omitted).");
                 throw new InvalidOperationException($"VRChat create failed ({response.StatusCode}): {content}");
             }
             return System.Text.Json.JsonSerializer.Deserialize<GroupCalendarEvent>(content, _jsonOptions);
@@ -1696,14 +1711,14 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                 }
                 if (!altResp.IsSuccessStatusCode)
                 {
-                    Console.WriteLine($"[EVENT-API] Alt delete error: {altContent}");
+                    Console.WriteLine($"[EVENT-API] Request failed (response omitted).");
                     return false;
                 }
                 return true;
             }
             if (!response.IsSuccessStatusCode)
             {
-                Console.WriteLine($"[EVENT-API] Delete error: {content}");
+                Console.WriteLine($"[EVENT-API] Request failed (response omitted).");
                 return false;
             }
             return true;
@@ -1724,21 +1739,14 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             var url = $"groups/{groupId}/posts?apiKey={ApiKey}&n={n}&offset={offset}&publicOnly={publicOnly.ToString().ToLower()}";
             var response = await _httpClient.GetAsync(url);
             var content = await response.Content.ReadAsStringAsync();
-            LogHttp("GROUP-POSTS", url, response, content);
-            if (!response.IsSuccessStatusCode)
-            {
-                return posts;
-            }
-
-            var json = JObject.Parse(content);
-            var postsArray = json["posts"] as JArray;
-            if (postsArray == null)
-            {
-                return posts;
-            }
-
+            response.EnsureSuccessStatusCode();
+            if (JObject.Parse(content)["posts"] is not JArray postsArray)
+                throw new Newtonsoft.Json.JsonException("Missing posts.");
             foreach (var p in postsArray)
             {
+                if (string.IsNullOrWhiteSpace((string?)p["id"]) ||
+                    ((string?)p["groupId"] is string group && group != groupId))
+                    throw new Newtonsoft.Json.JsonException("Invalid post row.");
                 var post = new GroupPost
                 {
                     Id = p["id"]?.ToString() ?? string.Empty,
@@ -1771,18 +1779,26 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[GROUP-POSTS] Exception: {ex.Message}");
+            LoggingService.Warn("GROUP-POSTS",ex.GetType().Name);
+            throw;
         }
         return posts;
     }
 
-    public async Task<bool> DeleteGroupPostAsync(string groupId, string postId)
+    public Task<bool> DeleteGroupPostAsync(string groupId, string postId)
+        => DeleteGroupPostCoreAsync(groupId, postId, () => true);
+
+    public Task<bool> DeleteGroupPostGuardedAsync(string groupId, string postId, Func<bool> valid)
+        => DeleteGroupPostCoreAsync(groupId, postId, valid);
+
+    private async Task<bool> DeleteGroupPostCoreAsync(string groupId, string postId, Func<bool> valid)
     {
         try
         {
             await RateLimitAsync();
             var url = $"groups/{groupId}/posts/{postId}?apiKey={ApiKey}";
             var request = new HttpRequestMessage(HttpMethod.Delete, url);
+            if (!valid()) return false;
             var response = await _httpClient.SendAsync(request);
             var content = await response.Content.ReadAsStringAsync();
             LogHttp("GROUP-POST-DELETE", url, response, content);
@@ -1814,7 +1830,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             Console.WriteLine($"[GROUP-POST-UPDATE] Status: {response.StatusCode}");
             if (!response.IsSuccessStatusCode)
             {
-                Console.WriteLine($"[GROUP-POST-UPDATE] Error: {content}");
+                Console.WriteLine($"[GROUP-POST-UPDATE] Request failed (response omitted).");
                 return null;
             }
 
@@ -1920,7 +1936,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             Console.WriteLine($"[WORLD-API] GetWorld status: {response.StatusCode}");
             if (!response.IsSuccessStatusCode)
             {
-                Console.WriteLine($"[WORLD-API] Error: {content}");
+                Console.WriteLine($"[WORLD-API] Request failed (response omitted).");
                 return null;
             }
             return JsonConvert.DeserializeObject<WorldInfo>(content);
@@ -1944,7 +1960,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             Console.WriteLine($"[WORLD-API] Search status: {response.StatusCode}");
             if (!response.IsSuccessStatusCode)
             {
-                Console.WriteLine($"[WORLD-API] Error: {content}");
+                Console.WriteLine($"[WORLD-API] Request failed (response omitted).");
                 return results;
             }
             var parsed = JsonConvert.DeserializeObject<List<WorldInfo>>(content);
@@ -1975,7 +1991,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             Console.WriteLine($"[INVITE-API] SelfInvite status: {response.StatusCode}");
             if (!response.IsSuccessStatusCode)
             {
-                Console.WriteLine($"[INVITE-API] Error: {content}");
+                Console.WriteLine($"[INVITE-API] Request failed (response omitted).");
                 return false;
             }
             return true;
@@ -2043,7 +2059,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             Console.WriteLine($"[INSTANCE-API] Create status: {response.StatusCode}");
             if (!response.IsSuccessStatusCode)
             {
-                Console.WriteLine($"[INSTANCE-API] Error: {content}");
+                Console.WriteLine($"[INSTANCE-API] Request failed (response omitted).");
                 return null;
             }
 
@@ -2155,7 +2171,6 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             IsLoggedIn = true;
             
             Console.WriteLine($"[API] Session restored for: {CurrentUserDisplayName}");
-            Console.WriteLine($"[API] Profile pic: {CurrentUserProfilePicUrl}");
             
             return new LoginResult
             {
@@ -2353,7 +2368,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             
             if (!response.IsSuccessStatusCode)
             {
-                Console.WriteLine($"[INVITE-API] Error: {content}");
+                Console.WriteLine($"[INVITE-API] Request failed (response omitted).");
                 return false;
             }
             
@@ -2732,6 +2747,7 @@ public class GroupRole
 
 public class UserDetails
 {
+    public bool? VerificationEvidence { get; set; }
     public string UserId { get; set; } = "";
     public string DisplayName { get; set; } = "";
     public string? Bio { get; set; }

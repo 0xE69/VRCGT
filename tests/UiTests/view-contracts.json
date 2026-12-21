@@ -587,7 +587,7 @@
     [
       "Button",
       "Command",
-      "{Binding DataContext.DeletePostAsyncCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+      "{Binding DataContext.DeletePostCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
     ],
     [
       "Button",

@@ -5,7 +5,7 @@ using VRCGroupTools.Data;
 
 namespace VRCGroupTools.Services;
 
-public sealed record RecoveryPolicy(int Days = 0, bool BeforeRemoval = false, DateTime? LastUtc = null);
+public sealed record RecoveryPolicy(int Days = 0, bool BeforeRemoval = false, DateTime? LastUtc = null, bool Rotate = false);
 public sealed record RecoveryCopy(string File, DateTime Created, long Bytes)
 {
     public string Label => $"{Created:dd MMM yyyy  HH:mm:ss}    ·    {Bytes / 1048576d:N1} MB    ·    {(Path.GetFileName(File).StartsWith("Before-roles") ? "Before role removal" : Path.GetFileName(File).Split('-')[0])}";
@@ -32,17 +32,24 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
         using var cmd = db.CreateCommand();
         cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='LocalRecovery'";
         if ((long)cmd.ExecuteScalar()! == 0) return new();
+        cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='ScheduledRetention'";
+        bool rotate = false;
+        if ((long)cmd.ExecuteScalar()! != 0)
+        {
+            cmd.CommandText = "SELECT Enabled FROM ScheduledRetention WHERE Id=1";
+            rotate = cmd.ExecuteScalar() is 1L;
+        }
         cmd.CommandText = "SELECT Days, BeforeRemoval, LastUtc FROM LocalRecovery WHERE Id=1";
         using var row = cmd.ExecuteReader();
         if (!row.Read()) return new();
         var days = row.GetInt32(0);
         return new(days is 1 or 7 ? days : 0, row.GetBoolean(1),
-            row.IsDBNull(2) ? null : new DateTime(row.GetInt64(2), DateTimeKind.Utc));
+            row.IsDBNull(2) ? null : new DateTime(row.GetInt64(2), DateTimeKind.Utc), rotate);
     }
 
-    public void Configure(int days, bool before)
+    public void Configure(int days, bool before, bool rotate = false)
     {
-        lock (_gate) Save(new(days, before, Read().LastUtc));
+        lock (_gate) Save(new(days, before, Read().LastUtc, rotate));
     }
 
     private void Save(RecoveryPolicy policy)
@@ -52,8 +59,11 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
             CREATE TABLE IF NOT EXISTS LocalRecovery(Id INTEGER PRIMARY KEY, Days INTEGER, BeforeRemoval INTEGER, LastUtc INTEGER);
+            CREATE TABLE IF NOT EXISTS ScheduledRetention(Id INTEGER PRIMARY KEY, Enabled INTEGER);
+            INSERT OR REPLACE INTO ScheduledRetention VALUES(1,$rotate);
             INSERT OR REPLACE INTO LocalRecovery VALUES(1,$days,$before,$last);
             """;
+        cmd.Parameters.AddWithValue("$rotate", policy.Rotate);
         cmd.Parameters.AddWithValue("$days", policy.Days);
         cmd.Parameters.AddWithValue("$before", policy.BeforeRemoval);
         cmd.Parameters.AddWithValue("$last", (object?)policy.LastUtc?.Ticks ?? DBNull.Value);
@@ -92,6 +102,18 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
                 var check = Unpack(target);
                 File.Delete(check);
                 if (!beforeRemoval) Save(settings with { LastUtc = DateTime.UtcNow });
+                // Rotate only after verification. Never delete manual or pre-removal backups.
+                if (settings.Rotate && !manual && !beforeRemoval)
+                {
+                    try
+                    {
+                        foreach (var old in List().Where(c => c.File != target &&
+                            System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(c.File),
+                                @"^Scheduled-[0-9]{8}-[0-9]{6}-[0-9]{3}-[a-f0-9]{32}\.vrcgt-backup$")).Skip(9))
+                            File.Delete(old.File);
+                    }
+                    catch (Exception e) { System.Diagnostics.Trace.TraceWarning($"Backup rotation skipped ({e.GetType().Name})."); }
+                }
                 return target;
             }
             catch { File.Delete(target); throw; }

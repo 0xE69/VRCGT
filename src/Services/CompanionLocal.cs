@@ -8,6 +8,22 @@ namespace VRCGroupTools.Services;
 
 public static class CompanionLocal
 {
+    // Commit only complete UTF-8 lines so the next poll can reread a split URL.
+    public static (long Offset, bool Clear, string Text) ReadRoomMedia(Stream stream, long offset, bool reset)
+    {
+        const int limit = 256000;
+        reset |= offset > stream.Length || stream.Length - offset > limit;
+        long start = reset ? Math.Max(0, stream.Length - limit) : offset;
+        stream.Position = start;
+        var buffer = new byte[(int)Math.Clamp(stream.Length - start, 0, limit)];
+        var count = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+        var end = Array.LastIndexOf(buffer, (byte)'\n', count - 1, count) + 1;
+        var text = Encoding.UTF8.GetString(buffer, 0, end);
+        var join = Math.Max(text.LastIndexOf("[Behaviour] OnJoinedRoom", StringComparison.Ordinal),
+            text.LastIndexOf("[Behaviour] Successfully joined room", StringComparison.Ordinal));
+        return (start + end, reset || join >= 0, join >= 0 ? text[join..] : reset ? "" : text);
+    }
+
     private static byte[] AppList(IEnumerable<string> paths,string account) =>
         Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(new {account,paths}));
     public static string Approval(IEnumerable<string> paths,string account) =>

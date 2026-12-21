@@ -13,6 +13,7 @@ public sealed class PreviewServices : IServiceProvider, IDisposable
     public AppSettings Settings = new();
     public List<GroupConfiguration> Groups = new() { new GroupConfiguration { GroupId = "grp_11111111-1111-1111-1111-111111111111", GroupName = "Aurora Collective" } };
     public PreviewServices() { Directory.CreateDirectory(Root); }
+    public Func<string,object?[]?,object?>? OverrideCall;
     public bool DenyRequests;
     public System.Net.HttpStatusCode? GroupFailure;
     public bool FailSettingsSave;
@@ -59,6 +60,7 @@ public class PreviewProxy : DispatchProxy
     protected override object? Invoke(MethodInfo? method, object?[]? args)
     {
         var name = method!.Name;
+        if (Owner.OverrideCall?.Invoke(name,args) is {} response) return response;
         if (name.StartsWith("add_") || name.StartsWith("remove_") || name.StartsWith("set_")) return null;
         if (name == "get_Settings") return Owner.Settings;
         if (name == "get_ManagedGroups") return Owner.Groups;

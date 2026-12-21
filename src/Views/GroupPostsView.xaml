@@ -85,7 +85,7 @@
                                                 <Button ToolTip="Edit" Command="{Binding DataContext.EditPostCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" Style="{StaticResource VrcIconButton}" Foreground="{DynamicResource VrcAccent}" Width="36" Height="36" AutomationProperties.Name="Edit">
                                                     <materialDesign:PackIcon Kind="PencilOutline" Foreground="{DynamicResource VrcSubtle}" Width="18" Height="18" />
                                                 </Button>
-                                                <Button ToolTip="Delete" Command="{Binding DataContext.DeletePostAsyncCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}" Style="{StaticResource VrcIconButton}" Foreground="{DynamicResource VrcDanger}" Width="36" Height="36" AutomationProperties.Name="Delete">
+                                                <Button ToolTip="Delete" Command="{Binding DataContext.DeletePostCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" Style="{StaticResource VrcIconButton}" Foreground="{DynamicResource VrcDanger}" Width="36" Height="36" AutomationProperties.Name="Delete">
                                                     <materialDesign:PackIcon Kind="DeleteOutline" Foreground="{DynamicResource VrcSubtle}" Width="18" Height="18" />
                                                 </Button>
                                             </StackPanel>
