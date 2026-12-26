@@ -62,33 +62,21 @@ public static class ModerationDialogHelper
         string groupId,
         ModerationActionRequest request,
         IVRChatApiService apiService,
-        IModerationService moderationService)
+        IModerationService moderationService, Func<bool>? valid = null)
     {
+        var target = request.TargetUserId;
+        var action = request.ActionType;
+        var actor = apiService.CurrentUserId;
+        var session = apiService.InvitationSession;
+        var name = apiService.CurrentUserDisplayName ?? "Unknown";
+        bool Current() => request.TargetUserId == target && request.ActionType == action && apiService.IsLoggedIn && apiService.CurrentGroupId == groupId &&
+            actor == apiService.CurrentUserId && session == apiService.InvitationSession && (valid?.Invoke() ?? true);
+        if (!Current() || string.IsNullOrEmpty(actor)) return false;
         try
         {
-            // Log the action first
-            await moderationService.LogModerationActionAsync(
-                groupId,
-                request,
-                apiService.CurrentUserId ?? "unknown",
-                apiService.CurrentUserDisplayName ?? "Unknown"
-            );
-            
-            // Execute the VRChat API action
-            bool success = request.ActionType.ToLower() switch
-            {
-                "kick" => await apiService.KickGroupMemberAsync(groupId, request.TargetUserId, request.Reason, request.Description),
-                "ban" => await apiService.BanGroupMemberAsync(groupId, request.TargetUserId, request.Reason, request.Description),
-                "warning" => await apiService.WarnUserAsync(groupId, request.TargetUserId, request.Reason, request.Description),
-                _ => false
-            };
-            
-            if (success)
-            {
-                LoggingService.Info("MODERATION", $"{request.ActionType} executed successfully for {request.TargetDisplayName}");
-            }
-            
-            return success;
+            var result = await moderationService.ExecuteAsync(groupId, request, actor, name,
+                () => apiService.DispatchModerationAsync(groupId, target, action, Current));
+            return result == ModerationOutcome.Confirmed;
         }
         catch (Exception ex)
         {

@@ -97,6 +97,34 @@ public sealed partial class PeopleRecords
         var used = links.Values.ToHashSet();
         var merged = new HashSet<string>();
         var timeline = new List<PeopleEvent>();
+        var review = new PendingActions(open, group);
+        foreach(var archived in new[]{false,true})
+            foreach(var item in (await review.ReadAsync(archived)).Where(x=>x.User==user))
+                timeline.Add(new(item.At,archived?"Reviewed reminder":"Pending action",item.Details+"\n"+item.LastCheck)
+                    { Moderation=true });
+        string receiptPrefix = $"moderation.v1.{group}.{user}.";
+        var receiptsForMember = await db.AppSettings.AsNoTracking().Where(x=>x.Key.StartsWith(receiptPrefix))
+            .OrderByDescending(x=>x.LastUpdated).Take(500).ToListAsync();
+        var confirmed = new HashSet<string>();
+        foreach (var row in receiptsForMember)
+        {
+            ModerationReceipt? entry;
+            try { entry = JsonSerializer.Deserialize<ModerationReceipt>(row.Value); }
+            catch (JsonException) { continue; }
+            if (entry == null || entry.Key != row.Key || entry.Target != user || entry.Group != group) continue;
+            if (entry.Outcome == ModerationOutcome.Confirmed) confirmed.Add(entry.Id);
+            else timeline.Add(new(entry.At, entry.Outcome.ToString(),
+                $"{entry.Action} · {entry.Outcome} · excluded from totals\nReceipt {entry.Id}\nModerator {entry.Actor}\nMember {entry.Target}") { Moderation = true });
+        }
+        string Summary(ModerationActionEntity d)
+        {
+            var state = confirmed.Contains(d.ActionId) ? d.ActionType == "warning" ? "Recorded locally" : "Confirmed" :
+                byPair[(d.ActorUserId,d.TargetUserId)].Any(other => other.ActionId != d.ActionId &&
+                    other.ActionType == d.ActionType && other.Reason == d.Reason &&
+                    Math.Abs((other.ActionTime-d.ActionTime).TotalSeconds)<10)
+                ? "Possible duplicate · review audit" : "Local record";
+            return Decision(d) + "\nOutcome · " + state;
+        }
         var auditIds = audits.Select(a => a.AuditLogId).ToArray();
         var delivery = await new DeliveryHistory(open).ForEventsAsync(group, auditIds);
         var removals = await db.SecurityActions.AsNoTracking().Where(s => s.GroupId == group &&
@@ -132,7 +160,7 @@ public sealed partial class PeopleRecords
             if (decision != null)
             {
                 merged.Add(decision.ActionId);
-                detail += "\n\n" + Decision(decision);
+                detail += "\n\n" + Summary(decision);
             }
             foreach (var incident in related) detail += "\n\n" + Receipt(incident);
             timeline.Add(new(a.CreatedAt, decision != null ? "Linked decision" : related.Count > 0 ? "Incident audit" :
@@ -145,7 +173,7 @@ public sealed partial class PeopleRecords
             });
         }
         foreach (var d in decisions.Where(d => !merged.Contains(d.ActionId)))
-            timeline.Add(new(d.ActionTime, "Decision", Decision(d)) { Moderation = true, DecisionId = d.ActionId });
+            timeline.Add(new(d.ActionTime, "Decision", Summary(d)) { Moderation = true, DecisionId = d.ActionId });
         foreach (var d in decisions.Where(d => d.RevokedAt.HasValue))
             timeline.Add(new(d.RevokedAt!.Value, "Revoked", Decision(d)) { Moderation = true });
         foreach (var i in incidents.Where(i => i.ActorUserId == user))

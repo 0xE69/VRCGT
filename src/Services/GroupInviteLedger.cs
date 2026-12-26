@@ -75,31 +75,88 @@ public sealed partial class GroupInviteLedger
         return state == null ? GroupInviteState.None : Enum.Parse<GroupInviteState>(state);
     }
     private static readonly SemaphoreSlim MembershipGate = new(1, 1);
-    public async Task MarkIncompleteAsync(string groupId, string reason, HashSet<string> partial)
+    public async Task MarkIncompleteAsync(string groupId, string reason, HashSet<string> partial, DateTime? started = null)
     {
         await MembershipGate.WaitAsync();
         try
         {
             var previous = await ReadMembershipAsync(groupId);
+            if (started.HasValue && (previous?.AttemptUtc ?? previous?.CapturedUtc) > started.Value) return;
             var snapshot = previous ?? new GroupMembershipSnapshot(groupId, partial, default, false);
-            await WriteMembershipAsync(snapshot with { IsComplete = false, FailedUtc = DateTime.UtcNow, Failure = reason });
+            await WriteMembershipAsync(snapshot with { IsComplete = false, FailedUtc = DateTime.UtcNow, Failure = reason, AttemptUtc = started ?? DateTime.UtcNow });
         }
         finally { MembershipGate.Release(); }
     }
+    internal async Task CommitRosterAsync(GroupMembershipSnapshot snapshot, SavedRoster members)
+    {
+        await MembershipGate.WaitAsync();
+        try
+        {
+            var previous = await ReadMembershipAsync(snapshot.GroupId);
+            if ((previous?.AttemptUtc ?? previous?.CapturedUtc) > snapshot.CapturedUtc)
+                throw new InvalidOperationException("A newer refresh superseded these members.");
+            await CacheService.RosterWrites.WaitAsync();
+            try { await WriteMembershipAsync(snapshot with { RolesComplete=true, AttemptUtc=snapshot.CapturedUtc }, members); }
+            finally { CacheService.RosterWrites.Release(); }
+        }
+        finally { MembershipGate.Release(); }
+    }
+
     public async Task SaveMembershipAsync(GroupMembershipSnapshot snapshot)
     {
         await MembershipGate.WaitAsync();
-        try { await WriteMembershipAsync(snapshot); }
+        try
+        {
+            if ((await ReadMembershipAsync(snapshot.GroupId))?.CapturedUtc > snapshot.CapturedUtc) return;
+            await WriteMembershipAsync(snapshot);
+        }
         finally { MembershipGate.Release(); }
     }
-    private async Task WriteMembershipAsync(GroupMembershipSnapshot snapshot)
+    private async Task WriteMembershipAsync(GroupMembershipSnapshot snapshot, SavedRoster? members = null)
     {
         using var connection = await OpenAsync();
         using var command = connection.CreateCommand();
+        using var transaction = connection.BeginTransaction();
+        command.Transaction = transaction;
+        if (members != null)
+        {
+            command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='AppSettings'";
+            if (Convert.ToInt64(await command.ExecuteScalarAsync()) == 1)
+            {
+                command.CommandText = "SELECT Value FROM AppSettings WHERE Key=$key";
+                command.Parameters.AddWithValue("$key","group_members_"+snapshot.GroupId);
+                if (await command.ExecuteScalarAsync() is string json)
+                {
+                    try
+                    {
+                        var old = System.Text.Json.JsonSerializer.Deserialize<List<GroupMember>>(json);
+                        if (old != null && old.All(m=>m?.UserId != null && m.RoleIds != null))
+                        {
+                            var prior = old.GroupBy(m=>m.UserId).ToDictionary(x=>x.Key,x=>x.First().RoleIds);
+                            snapshot=snapshot with
+                            {
+                                Added=members.Count(m=>!prior.ContainsKey(m.UserId)),
+                                Removed=prior.Keys.Count(id=>!snapshot.MemberIds.Contains(id)),
+                                RoleChanges=members.Count(m=>prior.TryGetValue(m.UserId,out var roles) &&
+                                    !roles.ToHashSet().SetEquals(m.RoleIds))
+                            };
+                        }
+                    }
+                    catch (System.Text.Json.JsonException) { /* Never invent a delta from damaged data. */ }
+                }
+                command.CommandText = "INSERT INTO AppSettings(Key,Value,LastUpdated) VALUES ($key,$json,$now) ON CONFLICT(Key) DO UPDATE SET Value=$json, LastUpdated=$now";
+                command.Parameters.AddWithValue("$json",System.Text.Json.JsonSerializer.Serialize(members));
+                command.Parameters.AddWithValue("$now",DateTime.UtcNow);
+                await command.ExecuteNonQueryAsync();
+                command.Parameters.Clear();
+            }
+        }
         command.CommandText = "CREATE TABLE IF NOT EXISTS GroupMembershipSnapshots (GroupId TEXT PRIMARY KEY, Snapshot TEXT NOT NULL); INSERT INTO GroupMembershipSnapshots VALUES ($g,$s) ON CONFLICT(GroupId) DO UPDATE SET Snapshot=$s";
         command.Parameters.AddWithValue("$g", snapshot.GroupId);
         command.Parameters.AddWithValue("$s", System.Text.Json.JsonSerializer.Serialize(snapshot));
         await command.ExecuteNonQueryAsync();
+        transaction.Commit();
+        if (members != null) members.Persisted = true;
         MembershipChanged?.Invoke(snapshot.GroupId);
     }
     public async Task<GroupMembershipSnapshot?> ReadMembershipAsync(string groupId)

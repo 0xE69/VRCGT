@@ -35,6 +35,7 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
 
     public void ResetGroup()
     {
+        _paused = false;
         _results.Clear();
         _rosterGroup = null;
         IsMonitoring = false;
@@ -45,6 +46,7 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
         JoinRequests.Clear();
         FilteredJoinRequests.Clear();
         TotalRequests = SelectedCount = 0;
+        OnPropertyChanged(nameof(ReviewSummary));
         StatusMessage = "";
     }
 
@@ -86,8 +88,27 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
         _settingsService = settingsService;
     }
 
+    private int _filterVersion;
+    private bool _paused;
+    public string ReviewSummary => (_paused ? "Paused after filter change" :
+        AutoAcceptEnabled && IsMonitoring ? "Auto-accept" : "Manual review") +
+        $" · {FilteredJoinRequests.Count:N0} visible · {JoinRequests.Count(x=>!x.Is18Plus):N0} without 18+ proof";
+    partial void OnAutoAcceptEnabledChanged(bool value)
+    {
+        _filterVersion++;
+        if (value) _paused = false;
+        OnPropertyChanged(nameof(ReviewSummary));
+    }
+
     partial void OnOnly18PlusChanged(bool value)
     {
+        _filterVersion++;
+        if (AutoAcceptEnabled)
+        {
+            _paused = true;
+            AutoAcceptEnabled = false;
+            StatusMessage = "Auto-accept paused. Review the new filter before enabling it again.";
+        }
         ApplyFilters();
     }
 
@@ -100,6 +121,7 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
         }
         else
         {
+            AutoAcceptEnabled = false;
             StopMonitoring();
         }
     }
@@ -171,6 +193,7 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
                 return;
             }
 
+            var filter = _filterVersion;
             var login = _apiService.InvitationSession;
             var actor = _apiService.CurrentUserId;
             var requests = await _apiService.GetGroupJoinRequestsAsync(groupId);
@@ -211,13 +234,14 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
                 ApplyFilters();
             });
 
-            StatusMessage = $"Loaded {TotalRequests} join requests";
+            StatusMessage = $"All pages loaded · {TotalRequests} requests";
 
             // Trigger enrichment in background
-            _ = EnrichRequestsAsync(session);
+            if (Only18Plus && AutoAcceptEnabled) await EnrichRequestsAsync(session);
+            else _ = EnrichRequestsAsync(session);
 
             // Auto-accept if enabled
-            if (AutoAcceptEnabled && IsMonitoring)
+            if (filter == _filterVersion && AutoAcceptEnabled && IsMonitoring)
             {
                 await AutoAcceptPendingAsync(session, groupId);
             }
@@ -243,12 +267,12 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
 
         foreach (var req in requestsToEnrich)
         {
-            if (!JoinRequests.Contains(req) || session != _session) return;
+            if (!JoinRequests.Contains(req) || session != _session || !Current(ActiveGroup)) return;
 
             try 
             {
-                var user = await _apiService.GetUserAsync(req.Request.UserId);
-                if (session != _session || !JoinRequests.Contains(req)) return;
+                var user = await _apiService.GetExactUserIdentityAsync(req.Request.UserId);
+                if (session != _session || !JoinRequests.Contains(req) || !Current(ActiveGroup)) return;
                 if (user != null)
                 {
                     req.UpdatedUserDetails(user);
@@ -274,7 +298,7 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
         var filtered = JoinRequests.Where(r =>
         {
             // Apply 18+ filter
-            if (Only18Plus && !r.Request.IsAgeVerified)
+            if (Only18Plus && !r.Is18Plus)
                 return false;
 
             return true;
@@ -284,6 +308,10 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
         {
             FilteredJoinRequests.Add(request);
         }
+        foreach (var row in JoinRequests.Where(r => r.IsSelected && Only18Plus && !r.Is18Plus))
+            row.IsSelected = false;
+        UpdateSelectedCount();
+        OnPropertyChanged(nameof(ReviewSummary));
     }
 
     private async Task AutoAcceptPendingAsync(int session, string groupId)
@@ -294,12 +322,13 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
             return;
 
         StatusMessage = $"Auto-accepting {requestsToAccept.Count} requests...";
-        bool CanSend() => session == _session && IsMonitoring && AutoAcceptEnabled && Current(groupId);
+        var version = _filterVersion;
+        bool CanSend() => version == _filterVersion && session == _session && IsMonitoring && AutoAcceptEnabled && Current(groupId);
 
         foreach (var request in requestsToAccept)
         {
             if (!CanSend()) return;
-            if (await Decide(request, groupId, "accept", CanSend) != JoinDecision.Confirmed) break;
+            if (await Decide(request, groupId, "accept", () => CanSend() && (!Only18Plus || request.IsEnriched && request.Request.IsAgeVerified)) != JoinDecision.Confirmed) break;
             await Task.Delay(500); // Rate limiting
         }
 
@@ -328,7 +357,7 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
 
     public void UpdateSelectedCount()
     {
-        SelectedCount = JoinRequests.Count(r => r.IsSelected);
+        SelectedCount = FilteredJoinRequests.Count(r => r.IsSelected);
     }
 
     [RelayCommand]
@@ -350,7 +379,7 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
         var group = ActiveGroup;
         var session = _session;
         bool Valid() => session == _session && Current(group);
-        if (IsLoading || !Valid()) return;
+        if (IsLoading || LastCheckFailed || !Valid()) return;
         var rows = FilteredJoinRequests.Where(r => r.IsSelected && !r.IsProcessing).ToArray();
         if (rows.Length == 0) return;
         IsLoading = true;
@@ -394,7 +423,7 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
     private async Task<JoinDecision> Decide(JoinRequestItemViewModel row, string group, string action, Func<bool> valid)
     {
         var key = (row.Request.UserId, row.Request.Identity);
-        bool Ready() => valid() && JoinRequests.Contains(row) && key == (row.Request.UserId, row.Request.Identity);
+        bool Ready() => valid() && FilteredJoinRequests.Contains(row) && (!Only18Plus || row.Is18Plus) && key == (row.Request.UserId, row.Request.Identity);
         if (!Ready() || (_results.TryGetValue(key, out var prior) && prior.Decision != JoinDecision.Rejected))
             return JoinDecision.Stopped;
         row.IsProcessing = true;
@@ -466,7 +495,8 @@ public partial class JoinRequestItemViewModel : ObservableObject
         IsEnriched = true;
         
         Request.Tags = user.Tags;
-        Request.IsAgeVerified = user.IsAgeVerified; // Sync
+        Request.IsAgeVerified = user.UserId == Request.UserId && user.IsAgeVerified && !Request.ConflictingAge;
+        OnPropertyChanged(nameof(Eligibility));
         
         OnPropertyChanged(nameof(TrustLevel));
         OnPropertyChanged(nameof(TrustLevelBrush));
@@ -480,15 +510,11 @@ public partial class JoinRequestItemViewModel : ObservableObject
         OnPropertyChanged(nameof(TrustLevelBrush));
     }
 
-    public bool Is18Plus
-    {
-        get
-        {
-            if (Request.IsAgeVerified) return true;
-            if (Request.Tags != null && Request.Tags.Contains("system_age_verified_adult")) return true;
-            return false;
-        }
-    }
+    public bool Is18Plus => IsEnriched && Request.IsAgeVerified && !Request.ConflictingAge;
+    public string Eligibility => Request.ConflictingAge ? "Conflicting or negative age evidence" :
+        !IsEnriched ? "Awaiting verified profile" : Is18Plus ? "Verified adult profile" :
+        _cachedUser?.UserId != Request.UserId ? "Profile identity mismatch" :
+        _cachedUser?.AgeCheckReason ?? "No verified adult evidence";
 
     public string? TrustLevel
     {

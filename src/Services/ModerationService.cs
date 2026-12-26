@@ -9,9 +9,12 @@ using VRCGroupTools.Models;
 
 namespace VRCGroupTools.Services;
 
+public enum ModerationOutcome { Uncertain, Confirmed, Refused, Cancelled }
+
 public interface IModerationService
 {
-    Task<string> LogModerationActionAsync(string groupId, ModerationActionRequest request, string actorUserId, string actorDisplayName);
+    Task<ModerationOutcome> ExecuteAsync(string groupId, ModerationActionRequest request, string actorUserId,
+        string actorDisplayName, Func<Task<ModerationOutcome>> dispatch);
     Task<InfractionHistory> GetInfractionHistoryAsync(string groupId, string userId, string? specificReason = null);
     Task<List<ModerationActionSummary>> GetUserModerationHistoryAsync(string groupId, string userId, int limit = 10);
     Task<bool> RevokeActionAsync(string actionId, string revokedByUserId, string revokeReason);
@@ -20,17 +23,13 @@ public interface IModerationService
 
 public class ModerationService : IModerationService
 {
-    private readonly IDatabaseService _databaseService;
+    internal Func<AppDbContext> Open { get; init; } = () => new();
+    public ModerationService(IDatabaseService databaseService) { }
 
-    public ModerationService(IDatabaseService databaseService)
+    public async Task<ModerationOutcome> ExecuteAsync(string groupId, ModerationActionRequest request,
+        string actorUserId, string actorDisplayName, Func<Task<ModerationOutcome>> dispatch)
     {
-        _databaseService = databaseService;
-    }
-
-    public async Task<string> LogModerationActionAsync(string groupId, ModerationActionRequest request, string actorUserId, string actorDisplayName)
-    {
-        using var context = new AppDbContext();
-        
+        using var context = Open();
         var actionId = Guid.NewGuid().ToString();
         var actionTime = DateTime.UtcNow;
         
@@ -60,17 +59,25 @@ public class ModerationService : IModerationService
             IsActive = true
         };
         
-        context.ModerationActions.Add(entity);
+        // The intent survives a lost response. Only the final transaction can count an infraction.
+        var evidence = new ModerationReceipt(actionId, groupId, actorUserId, entity.TargetUserId,
+            entity.ActionType, actionTime, ModerationOutcome.Uncertain);
+        var row = new AppSettingEntity { Key = evidence.Key, Value = evidence.Json(), LastUpdated = actionTime };
+        context.AppSettings.Add(row);
         await context.SaveChangesAsync();
-        
-        LoggingService.Info("MODERATION", $"Logged {request.ActionType} action: {request.TargetDisplayName} ({request.TargetUserId}) - Reason: {request.Reason}");
-        
-        return actionId;
+        ModerationOutcome outcome;
+        try { outcome = await dispatch(); }
+        catch { return ModerationOutcome.Uncertain; }
+        row.Value = (evidence with { Outcome = outcome }).Json();
+        row.LastUpdated = DateTime.UtcNow;
+        if (outcome == ModerationOutcome.Confirmed) context.ModerationActions.Add(entity);
+        await context.SaveChangesAsync();
+        return outcome;
     }
 
     public async Task<InfractionHistory> GetInfractionHistoryAsync(string groupId, string userId, string? specificReason = null)
     {
-        using var context = new AppDbContext();
+        using var context = Open();
         
         var allActions = await context.ModerationActions
             .Where(a => a.GroupId == groupId && a.TargetUserId == userId)
@@ -117,7 +124,7 @@ public class ModerationService : IModerationService
 
     public async Task<List<ModerationActionSummary>> GetUserModerationHistoryAsync(string groupId, string userId, int limit = 10)
     {
-        using var context = new AppDbContext();
+        using var context = Open();
         
         var actions = await context.ModerationActions
             .Where(a => a.GroupId == groupId && a.TargetUserId == userId)
@@ -140,7 +147,7 @@ public class ModerationService : IModerationService
 
     public async Task<bool> RevokeActionAsync(string actionId, string revokedByUserId, string revokeReason)
     {
-        using var context = new AppDbContext();
+        using var context = Open();
         
         var action = await context.ModerationActions
             .FirstOrDefaultAsync(a => a.ActionId == actionId);
@@ -164,7 +171,7 @@ public class ModerationService : IModerationService
 
     public async Task<int> GetActiveWarningsCountAsync(string groupId, string userId, int daysBack = 30)
     {
-        using var context = new AppDbContext();
+        using var context = Open();
         
         var cutoffDate = DateTime.UtcNow.AddDays(-daysBack);
         
@@ -178,4 +185,11 @@ public class ModerationService : IModerationService
         
         return count;
     }
+}
+
+internal sealed record ModerationReceipt(string Id,string Group,string Actor,string Target,string Action,
+    DateTime At,ModerationOutcome Outcome)
+{
+    internal string Key => $"moderation.v1.{Group}.{Target}.{Id}";
+    internal string Json() => System.Text.Json.JsonSerializer.Serialize(this);
 }

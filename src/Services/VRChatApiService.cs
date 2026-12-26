@@ -72,7 +72,7 @@ public interface IVRChatApiService
     Task<bool> KickGroupMemberGuardedAsync(string groupId, string userId, Func<bool> valid) =>
         valid() ? KickGroupMemberAsync(groupId, userId) : Task.FromResult(false);
     Task<bool> BanGroupMemberAsync(string groupId, string userId, string? reason = null, string? description = null);
-    Task<bool> WarnUserAsync(string groupId, string userId, string reason, string? description = null);
+    Task<ModerationOutcome> DispatchModerationAsync(string group, string user, string action, Func<bool> current);
     Task<bool> UnbanGroupMemberAsync(string groupId, string oderId);
     Task<bool> UnbanGroupMemberGuardedAsync(string groupId, string userId, Func<bool> valid) =>
         valid() ? UnbanGroupMemberAsync(groupId, userId) : Task.FromResult(false);
@@ -521,14 +521,18 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         }
     }
 
+    private static bool ValidRoles(JToken? roles) => roles is JArray array &&
+        array.All(id => id.Type == JTokenType.String && ApprovalPublisher.Id(id.ToString(), "grol"));
+
     public async Task<List<GroupMember>> GetGroupMembersAsync(string groupId, Action<int, int>? progressCallback = null, bool requireComplete = false)
     {
-        var members = new List<GroupMember>();
+        var members = new SavedRoster();
         int offset = 0;
         const int limit = 100;
         int total = 0;
         int transientFailures = 0;
         bool complete = false;
+        var started = DateTime.UtcNow;
         var snapshotAccountId = CurrentUserId;
         var snapshotSession = InvitationSession;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -584,6 +588,13 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
 
                 foreach (var memberData in data)
                 {
+                    if (memberData["user"]?["id"] is { } nested && nested.ToString() != memberData["userId"]?.ToString())
+                        throw new InvalidDataException("Roster identity conflict");
+                    if (!ValidRoles(memberData["roleIds"]))
+                    {
+                        failure = "Role data unavailable";
+                        throw new InvalidDataException(failure);
+                    }
                     var member = new GroupMember
                     {
                         UserId = memberData["userId"]?.ToString() ?? "",
@@ -616,8 +627,8 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             if (requireComplete) throw new InvalidOperationException("Account changed during refresh.");
             return [];
         }
-        if (complete) await _groupInviteLedger.SaveMembershipAsync(new(groupId, seen, DateTime.UtcNow, true, snapshotAccountId));
-        else await _groupInviteLedger.MarkIncompleteAsync(groupId, failure, seen);
+        if (complete) await _groupInviteLedger.CommitRosterAsync(new(groupId, seen, started, true, snapshotAccountId),members);
+        else await _groupInviteLedger.MarkIncompleteAsync(groupId, failure, seen, started);
         if (requireComplete && !complete)
             throw new InvalidOperationException("The member refresh was interrupted. Saved members are still available.");
         return members;
@@ -1008,13 +1019,9 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             var ageVerificationStatus = data["ageVerificationStatus"]?.ToString();
             var ageVerified = data["ageVerified"]?.Value<bool>() ?? false;
             
-            bool isAgeVerified18Plus = 
-                (ageVerificationStatus == "18+" && ageVerified) ||
-                badgeNames.Any(b => b.Contains("age_verification", StringComparison.OrdinalIgnoreCase)) ||
-                tags.Any(t => t.Contains("age_verified", StringComparison.OrdinalIgnoreCase));
-            
+            bool isAgeVerified18Plus = data["id"]?.ToString() == userId &&
+                ageVerificationStatus == "18+" && data["ageVerified"]?.Type == JTokenType.Boolean && ageVerified;
 
-            // Get profile picture - prefer userIcon, fallback to avatar thumbnail
             var profilePicUrl = data["userIcon"]?.ToString();
             if (string.IsNullOrEmpty(profilePicUrl))
             {
@@ -1132,7 +1139,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             {
                 UserId = data["userId"]?.ToString() ?? userId,
                 IsVerifiedMember = verifiedMember,
-                HasVerifiedRoles = verifiedMember && data["roleIds"] is JArray,
+                HasVerifiedRoles = verifiedMember && ValidRoles(data["roleIds"]),
                 DisplayName = data["user"]?["displayName"]?.ToString() ?? "Unknown",
                 JoinedAt = data["joinedAt"]?.ToString(),
                 RoleIds = data["roleIds"]?.ToObject<List<string>>() ?? new List<string>(),
@@ -1422,32 +1429,6 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             
             Console.WriteLine($"[KICK] User: {userId}, Reason: {reason ?? "N/A"}, Status: {response.StatusCode}");
             
-            // Log to moderation database if reason provided
-            if (response.IsSuccessStatusCode && !string.IsNullOrEmpty(reason))
-            {
-                try
-                {
-                    var moderationService = App.Services.GetService(typeof(IModerationService)) as IModerationService;
-                    if (moderationService != null)
-                    {
-                        var moderationRequest = new Models.ModerationActionRequest
-                        {
-                            ActionType = "kick",
-                            TargetUserId = userId,
-                            TargetDisplayName = userId, // Will be updated by caller
-                            Reason = reason,
-                            Description = description,
-                            DurationDays = -1
-                        };
-                        await moderationService.LogModerationActionAsync(groupId, moderationRequest, CurrentUserId ?? "unknown", CurrentUserDisplayName ?? "Unknown");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"[KICK] Failed to log moderation action: {ex.Message}");
-                }
-            }
-            
             return response.IsSuccessStatusCode;
         }
         catch (Exception ex)
@@ -1457,84 +1438,29 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         }
     }
 
-    public async Task<bool> BanGroupMemberAsync(string groupId, string userId, string? reason = null, string? description = null)
-    {
-        try
-        {
-            await RateLimitAsync();
-            var payload = JsonConvert.SerializeObject(new { userId });
-            var request = new HttpRequestMessage(HttpMethod.Post, $"groups/{groupId}/bans?apiKey={ApiKey}")
-            {
-                Content = new StringContent(payload, Encoding.UTF8, "application/json")
-            };
-            var response = await _httpClient.SendAsync(request);
-            
-            Console.WriteLine($"[BAN] User: {userId}, Reason: {reason ?? "N/A"}, Status: {response.StatusCode}");
-            
-            // Log to moderation database if reason provided
-            if (response.IsSuccessStatusCode && !string.IsNullOrEmpty(reason))
-            {
-                try
-                {
-                    var moderationService = App.Services.GetService(typeof(IModerationService)) as IModerationService;
-                    if (moderationService != null)
-                    {
-                        var moderationRequest = new Models.ModerationActionRequest
-                        {
-                            ActionType = "ban",
-                            TargetUserId = userId,
-                            TargetDisplayName = userId, // Will be updated by caller
-                            Reason = reason,
-                            Description = description,
-                            DurationDays = 0, // Permanent by default
-                            AllowsAppeal = true
-                        };
-                        await moderationService.LogModerationActionAsync(groupId, moderationRequest, CurrentUserId ?? "unknown", CurrentUserDisplayName ?? "Unknown");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"[BAN] Failed to log moderation action: {ex.Message}");
-                }
-            }
-            
-            return response.IsSuccessStatusCode;
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[BAN] Exception: {ex.Message}");
-            return false;
-        }
-    }
+    public async Task<bool> BanGroupMemberAsync(string groupId, string userId, string? reason = null, string? description = null) =>
+        await DispatchModerationAsync(groupId, userId, "ban", () => true) == ModerationOutcome.Confirmed;
 
-    public async Task<bool> WarnUserAsync(string groupId, string userId, string reason, string? description = null)
+    public async Task<ModerationOutcome> DispatchModerationAsync(string group, string user, string action, Func<bool> current)
     {
+        if (!ApprovalPublisher.Id(user,"usr") || !ApprovalPublisher.Id(group,"grp") ||
+            action is not ("kick" or "ban" or "warning") || !current()) return ModerationOutcome.Cancelled;
+        if (action == "warning") return ModerationOutcome.Confirmed; // A warning is local only.
+        var session = InvitationSession;
+        await Schedule.WaitAsync(CancellationToken.None);
+        using var request = action == "kick"
+            ? new HttpRequestMessage(HttpMethod.Delete, $"groups/{group}/members/{user}?apiKey={ApiKey}")
+            : new HttpRequestMessage(HttpMethod.Post, $"groups/{group}/bans?apiKey={ApiKey}")
+              { Content = new StringContent(JsonConvert.SerializeObject(new { userId = user }), Encoding.UTF8, "application/json") };
+        if (session != InvitationSession || !current()) return ModerationOutcome.Cancelled;
         try
         {
-            // Warnings are not a VRChat API action, only local logging
-            var moderationService = App.Services.GetService(typeof(IModerationService)) as IModerationService;
-            if (moderationService != null)
-            {
-                var moderationRequest = new Models.ModerationActionRequest
-                {
-                    ActionType = "warning",
-                    TargetUserId = userId,
-                    TargetDisplayName = userId, // Will be updated by caller
-                    Reason = reason,
-                    Description = description,
-                    DurationDays = -1
-                };
-                await moderationService.LogModerationActionAsync(groupId, moderationRequest, CurrentUserId ?? "unknown", CurrentUserDisplayName ?? "Unknown");
-                LoggingService.Info("API", $"Warning issued to {userId}: {reason}");
-                return true;
-            }
-            return false;
+            using var response = await _httpClient.SendAsync(request);
+            if (response.IsSuccessStatusCode) return ModerationOutcome.Confirmed;
+            return (int)response.StatusCode is >= 400 and < 500 and not 408 ? ModerationOutcome.Refused : ModerationOutcome.Uncertain;
         }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[WARN] Exception: {ex.Message}");
-            return false;
-        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException)
+        { return ModerationOutcome.Uncertain; }
     }
 
     public Task<bool> UnbanGroupMemberAsync(string groupId, string userId)
@@ -2414,48 +2340,65 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
     {
         try
         {
-            await RateLimitAsync();
-            var url = $"groups/{groupId}/requests?apiKey={ApiKey}";
-            var response = await _httpClient.GetAsync(url);
-            var content = await response.Content.ReadAsStringAsync();
-            
-            LogHttp("GROUP-REQUESTS", url, response, content);
-
-            if (!response.IsSuccessStatusCode)
-            {
-                Console.WriteLine($"[GROUP-REQUESTS] Failed to get join requests: {response.StatusCode}");
-                response.EnsureSuccessStatusCode();
-            }
-
-            var json = JsonConvert.DeserializeObject<JArray>(content);
-            if (json == null)
-            {
-                throw new Newtonsoft.Json.JsonException("No request list returned.");
-            }
-
             var requests = new List<GroupJoinRequest>();
-            foreach (var item in json)
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var session = InvitationSession;
+            for (var offset = 0; ; offset += 100)
             {
-                var userObj = item["user"] as JObject;
-                if (userObj == null || string.IsNullOrWhiteSpace(userObj["id"]?.ToString()))
-                    throw new Newtonsoft.Json.JsonException("Incomplete join request.");
+                if (session != InvitationSession) throw new OperationCanceledException();
+                await RateLimitAsync();
+                var url = $"groups/{groupId}/requests?apiKey={ApiKey}&n=100&offset={offset}";
+                using var response = await _httpClient.GetAsync(url);
+                var content = await response.Content.ReadAsStringAsync();
 
-                var tags = userObj["tags"]?.ToObject<List<string>>() ?? new List<string>();
-                var isAgeVerified = tags.Any(t => t.Contains("system_age_verified") || t.Contains("age_verified"));
+                LogHttp("GROUP-REQUESTS", url, response, content);
 
-                requests.Add(new GroupJoinRequest
+                if (!response.IsSuccessStatusCode)
                 {
-                    RequestId = item["id"]?.ToString(),
-                    UserId = userObj["id"]?.ToString() ?? "",
-                    DisplayName = userObj["displayName"]?.ToString() ?? "",
-                    ProfilePicUrl = userObj["currentAvatarImageUrl"]?.ToString() ?? userObj["profilePicOverride"]?.ToString(),
-                    CreatedAt = item["createdAt"]?.Type == JTokenType.Date
-                        ? item["createdAt"]!.Value<DateTime>().ToString("O") : item["createdAt"]?.ToString(),
-                    IsAgeVerified = isAgeVerified,
-                    Tags = tags
-                });
-            }
+                    Console.WriteLine($"[GROUP-REQUESTS] Failed to get join requests: {response.StatusCode}");
+                    response.EnsureSuccessStatusCode();
+                }
 
+                var json = JsonConvert.DeserializeObject<JArray>(content);
+                if (json == null)
+                {
+                    throw new Newtonsoft.Json.JsonException("No request list returned.");
+                }
+
+
+                foreach (var item in json)
+                {
+                    var userObj = item["user"] as JObject;
+                    if (userObj == null || string.IsNullOrWhiteSpace(userObj["id"]?.ToString()))
+                        throw new Newtonsoft.Json.JsonException("Incomplete join request.");
+
+                    var tags = userObj["tags"]?.ToObject<List<string>>() ?? new List<string>();
+                    var id = userObj["id"]!.ToString();
+                    if (!ApprovalPublisher.Id(id,"usr") || !seen.Add(id) ||
+                        item["userId"] is { } user && user.ToString() != id ||
+                        item["groupId"] is { } owner && owner.ToString() != groupId)
+                        throw new InvalidDataException("Invalid or duplicate request identity.");
+                    var isAgeVerified = userObj["ageVerified"]?.Type == JTokenType.Boolean &&
+                        userObj["ageVerified"]!.Value<bool>() && userObj["ageVerificationStatus"]?.ToString()=="18+";
+
+                    requests.Add(new GroupJoinRequest
+                    {
+                        ConflictingAge = userObj["ageVerified"]?.Type == JTokenType.Boolean && !userObj["ageVerified"]!.Value<bool>() ||
+                            userObj["ageVerificationStatus"]?.ToString() is "unverified" or "not_verified",
+                        RequestId = item["id"]?.ToString(),
+                        UserId = userObj["id"]?.ToString() ?? "",
+                        DisplayName = userObj["displayName"]?.ToString() ?? "",
+                        ProfilePicUrl = userObj["currentAvatarImageUrl"]?.ToString() ?? userObj["profilePicOverride"]?.ToString(),
+                        CreatedAt = item["createdAt"]?.Type == JTokenType.Date
+                            ? item["createdAt"]!.Value<DateTime>().ToString("O") : item["createdAt"]?.ToString(),
+                        IsAgeVerified = isAgeVerified,
+                        Tags = tags
+                    });
+                }
+
+                if (session != InvitationSession) throw new OperationCanceledException();
+                if (json.Count < 100) break;
+            }
             return requests;
         }
         catch (Exception ex)
@@ -2754,6 +2697,7 @@ public enum JoinDecision { Confirmed, Rejected, Unknown, Stopped }
 
 public class GroupJoinRequest
 {
+    public bool ConflictingAge { get; set; }
     public string? RequestId { get; set; }
     public string? Identity => !string.IsNullOrWhiteSpace(CreatedAt) ? CreatedAt :
         !string.IsNullOrWhiteSpace(RequestId) ? "request:" + RequestId : null;
@@ -2775,6 +2719,7 @@ public class GroupRole
 
 public class UserDetails
 {
+    public string? AgeCheckReason { get; set; }
     public bool? VerificationEvidence { get; set; }
     public string UserId { get; set; } = "";
     public string DisplayName { get; set; } = "";

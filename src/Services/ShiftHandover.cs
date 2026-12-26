@@ -21,6 +21,21 @@ internal sealed record ShiftHandover(string Events, string Coverage, string Case
         public string Label => $"{Start:ddd dd MMM HH:mm}   {Name}   ·   {Status}   ·   {Available} without recorded leave";
     }
 
+    internal static bool Overlaps(Slot a,Slot b) => a.Id != b.Id &&
+        a.Start.ToUniversalTime() < b.End.ToUniversalTime() && b.Start.ToUniversalTime() < a.End.ToUniversalTime();
+
+    internal static string Observation(Slot slot,List<StaffVisit>? visits,DateTime now,DateTime? reset)
+    {
+        var from = slot.Start.ToUniversalTime();
+        var until = slot.End.ToUniversalTime();
+        var planned = StaffActivityReport.Clock(until-from);
+        if (from>now) return $"Planned {planned} · Future event";
+        if (slot.Host=="" || visits==null || reset>=until) return $"Planned {planned} · No observation data";
+        var report=StaffActivityReport.Build("",new Dictionary<string,string>{{slot.Host,"Host"}},visits,[],
+            reset>from ? reset.Value : from,until>now ? now : until);
+        return $"Planned {planned} · Host observed {report.CoverageText} in group rooms during this window";
+    }
+
     internal static List<Slot> Plan(IEnumerable<CalendarEvent> events, string group, DateTime now,
         Dictionary<string,string> staff, Dictionary<string,StaffLeave> leave, Dictionary<Guid,string> hosts)
     {
@@ -38,11 +53,13 @@ internal sealed record ShiftHandover(string Events, string Coverage, string Case
                 Away(id) ? $"On leave · {name}" : $"Host · {name}";
             result.Add(new(e.Id,e.Name.ReplaceLineEndings(" "),local,until,id,status,staff.Keys.Count(user => !Away(user))));
         }
-        return result.OrderBy(e => e.Start).ToList();
+        return result.Select(slot => slot.Host.Length > 0 && result.Any(other =>
+                other.Host == slot.Host && Overlaps(slot,other))
+            ? slot with { Status = "Overlap · " + slot.Status } : slot).OrderBy(e => e.Start.ToUniversalTime()).ToList();
     }
 
     internal static async Task<(List<Slot> Slots, Dictionary<string,string> Staff, Dictionary<string,StaffLeave> Leave)> PlanningAsync(
-        GroupConfiguration config, ICacheService cache, ICalendarEventService calendar, PeopleRecords store)
+        GroupConfiguration config, ICacheService cache, ICalendarEventService calendar, PeopleRecords store, bool recent = false)
     {
         var staff = new Dictionary<string,string>(config.StaffMembers);
         if (config.StaffRoles.Count > 0)
@@ -54,7 +71,7 @@ internal sealed record ShiftHandover(string Events, string Coverage, string Case
         }
         var leave = await store.GetAsync("leave", new Dictionary<string,StaffLeave>());
         var hosts = await store.GetAsync("event-hosts",new Dictionary<Guid,string>());
-        return (Plan(await calendar.GetEventsAsync(),config.GroupId,DateTime.UtcNow,staff,leave,hosts),staff,leave);
+        return (Plan(await calendar.GetEventsAsync(),config.GroupId,recent ? DateTime.UtcNow.AddDays(-7) : DateTime.UtcNow,staff,leave,hosts),staff,leave);
     }
 
     internal static string OpenCases(IEnumerable<PeopleRecord> entries) =>

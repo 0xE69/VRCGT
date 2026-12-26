@@ -60,7 +60,7 @@ internal sealed class RoleChangeJournal(Func<AppDbContext> open)
             if (!valid()) return null;
             var live = await api.GetGroupMemberAsync(group, user);
             if (!valid() || live is not { IsVerifiedMember: true, HasVerifiedRoles: true } || live.UserId != user ||
-                live.RoleIds == null || live.RoleIds.Any(string.IsNullOrWhiteSpace)) return null;
+                live.RoleIds == null || live.RoleIds.Any(id => !ApprovalPublisher.Id(id,"grol"))) return null;
             await using var tx = await db.Database.BeginTransactionAsync();
             foreach (var row in rows)
                 await db.AppSettings.Where(x => x.Key == row.Key && x.Value == row.Value).ExecuteDeleteAsync();

@@ -51,7 +51,9 @@ public sealed class RosterHealthText : TextBlock
         var age = minutes < 60 ? $"{minutes} min ago" : minutes < 1440 ? $"{minutes/60} h ago" : $"{minutes/1440} d ago";
         var stale = !snapshot.IsComplete || last == default;
         var failure = snapshot.FailedUtc is DateTime at ? $" · {snapshot.Failure} at {at.ToLocalTime():dd MMM HH:mm}" : "";
-        return $"Roster · {(stale ? "Stale or incomplete" : "Complete")} · {snapshot.MemberIds.Count:N0} IDs · " +
+        var roles = snapshot.RolesComplete == true ? "roles checked" : "role coverage unknown";
+        var delta = snapshot.Added.HasValue ? $" · +{snapshot.Added} / −{snapshot.Removed} · {snapshot.RoleChanges} role changes" : "";
+        return $"Roster · {(stale ? "Stale or incomplete" : "Complete")} · {snapshot.MemberIds.Count:N0} IDs · {roles}{delta} · " +
             (last == default ? "No successful refresh" : $"Last success {last.ToLocalTime():dd MMM HH:mm} ({age})") + failure;
     }
     private async void Refresh()
@@ -71,6 +73,6 @@ public sealed class RosterHealthText : TextBlock
         catch { summary = "Roster · Local snapshot unavailable"; }
         if (version != _generation || group != _main?.GroupId) return;
         Text = summary;
-        ToolTip = summary + "\nRefresh in Members. Cached absence alone does not confirm eligibility.";
+        ToolTip = summary + $"\nGroup {group} · VRChat member list compared with previous local cache.\nRefresh in Members. Cached absence alone does not confirm eligibility.";
     }
 }

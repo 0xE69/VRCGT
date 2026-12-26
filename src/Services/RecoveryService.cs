@@ -144,7 +144,7 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
     public string Recover(string file) => Unpack(file);
 
     private sealed record Snapshot(Dictionary<string,string> Schema, Dictionary<string,long> Rows,
-        Dictionary<(string Group, string User), HashSet<string>> Roles, long Pending, long Unresolved, long UncertainInvites);
+        Dictionary<(string Group, string User), HashSet<string>> Roles, long Pending, long Unresolved, long UncertainInvites, long Reviewed, long Checks);
 
     private static Snapshot Inspect(string path)
     {
@@ -200,7 +200,9 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
         var unresolved = Count("SELECT COUNT(*) FROM SecurityIncidents WHERE IsResolved=0");
         var invites = tables.Contains("GroupInviteLedger") ?
             Count("SELECT COUNT(*) FROM GroupInviteLedger WHERE State IN ('Unknown','InFlight')") : 0;
-        return new(schema, counts, roles, pending, unresolved, invites);
+        return new(schema, counts, roles, pending, unresolved, invites,
+            Count("SELECT COUNT(*) FROM AppSettings WHERE Key GLOB 'reviewed.*'"),
+            Count("SELECT COUNT(*) FROM AppSettings WHERE Key GLOB 'proof.*'"));
     }
 
     public string Forecast(int frequency, bool rotate)
@@ -242,7 +244,7 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
         var latest = List().FirstOrDefault();
         if (latest != null) return $"Last encrypted backup {latest.Created:g} → current\n" + Compare(latest.File);
         var live = Inspect(workspace.DatabasePath);
-        return $"Current database verified · {live.Pending} pending actions · {live.Unresolved} open incidents · {live.UncertainInvites} uncertain invitations.\n" +
+        return $"Current database verified · {live.Pending} pending actions · {live.Unresolved} open incidents · {live.UncertainInvites} uncertain invitations · {live.Reviewed} reviewed · {live.Checks} checks.\n" +
             "No encrypted recovery copy found. Use Operations → Recovery to back up before updating.";
     }
 
@@ -254,6 +256,7 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
         {
             label + " · Active workspace unchanged",
             $"Pending actions   {saved.Pending} → {live.Pending}    ·    Open incidents   {saved.Unresolved} → {live.Unresolved}",
+            $"Reviewed reminders   {saved.Reviewed} → {live.Reviewed}    ·    Verification records   {saved.Checks} → {live.Checks}",
             $"Uncertain invitations   {saved.UncertainInvites} → {live.UncertainInvites}",
             changes.Count == 0 ? "Schema matches" : $"Schema differences ({changes.Count}) · {string.Join(", ", changes.Take(12))}"
         };

@@ -13,6 +13,8 @@ public partial class DiscordSettingsViewModel : ObservableObject
     private string? _loadedGroupId;
     [ObservableProperty] private string _deliverySummary = "Load the latest 500 audit deliveries for this group.";
     [ObservableProperty] private object? _deliveryRows;
+    [ObservableProperty] private int _discordTab;
+    internal string? DeliveryGroup => _loadedGroupId == _settingsService.CurrentGroupId ? _loadedGroupId : null;
 
     [RelayCommand]
     private async Task LoadDeliveriesAsync()
@@ -22,12 +24,12 @@ public partial class DiscordSettingsViewModel : ObservableObject
         DeliverySummary = "Loading local receipts…";
         try
         {
-            var rows = await Task.Run(() => new DeliveryHistory(() => new()).ReadAsync(group));
+            var page = await Task.Run(() => new DeliveryHistory(() => new()).PageAsync(group));
             if (_loadedGroupId != group || group != _settingsService.CurrentGroupId) return;
-            DeliveryRows = rows;
-            DeliverySummary = $"{rows.Count} recent audit events · Latest recorded outcome per event. No automatic replay.";
+            DeliveryRows = page.Rows;
+            DeliverySummary = page.Summary;
         }
-        catch { DeliverySummary = "Could not read local delivery history."; }
+        catch { if (DeliveryGroup==group) DeliverySummary = "Could not read local delivery history."; }
     }
     private bool _isLoading = false; // Prevent auto-save during initial load
 

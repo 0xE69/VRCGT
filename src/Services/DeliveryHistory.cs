@@ -56,6 +56,18 @@ internal sealed class DeliveryHistory(Func<AppDbContext> open)
         catch { LoggingService.Warn("DISCORD", "Local delivery history unavailable."); }
     }
 
+    private static DeliveryReceipt? Parse(string prefix,string key,string value)
+    {
+        try
+        {
+            var receipt=JsonSerializer.Deserialize<DeliveryReceipt>(value);
+            return receipt != null && receipt.Utc!=default && !string.IsNullOrWhiteSpace(receipt.EventId) &&
+                receipt.EventId.Length<=100 && receipt.EventId.All(c=>char.IsAsciiLetterOrDigit(c) || c=='-' || c=='_') &&
+                prefix+receipt.EventId==key && Enum.IsDefined(receipt.State) ? receipt : null;
+        }
+        catch(JsonException){ return null; }
+    }
+
     internal async Task<Dictionary<string,DeliveryReceipt>> ForEventsAsync(string group, IEnumerable<string> events)
     {
         using var db = open();
@@ -68,24 +80,40 @@ internal sealed class DeliveryHistory(Func<AppDbContext> open)
                 .Select(x => new { x.Key, x.Value }).ToListAsync();
             foreach (var row in rows)
             {
-                try
-                {
-                    if (JsonSerializer.Deserialize<DeliveryReceipt>(row.Value) is { } receipt &&
-                        prefix + receipt.EventId == row.Key && Enum.IsDefined(receipt.State))
-                        result[receipt.EventId] = receipt;
-                }
-                catch (JsonException) { /* A damaged receipt must not hide moderation evidence. */ }
+                if(Parse(prefix,row.Key,row.Value) is { } receipt) result[receipt.EventId]=receipt;
             }
         }
         return result;
     }
 
-    internal async Task<List<DeliveryReceipt>> ReadAsync(string group)
+    internal async Task<List<DeliveryReceipt>> ReadAsync(string group) => (await PageAsync(group)).Rows;
+
+    internal async Task<DeliveryPage> PageAsync(string group)
     {
-        using var db = open();
-        var prefix = Prefix(group);
-        var rows = await db.AppSettings.Where(x => x.Key.StartsWith(prefix)).OrderByDescending(x => x.LastUpdated)
-            .Take(500).Select(x => x.Value).ToListAsync();
-        return rows.Select(x => JsonSerializer.Deserialize<DeliveryReceipt>(x)!).ToList();
+        using var db=open();
+        var prefix=Prefix(group);
+        var rows=await db.AppSettings.AsNoTracking().Where(x=>x.Key.StartsWith(prefix))
+            .OrderByDescending(x=>x.LastUpdated).ThenByDescending(x=>x.Id).Take(500)
+            .Select(x=>new{x.Key,x.Value}).ToListAsync();
+        var good=rows.Select(x=>Parse(prefix,x.Key,x.Value)).OfType<DeliveryReceipt>().ToList();
+        return new(good,rows.Count-good.Count);
     }
+
+    internal async Task<string> EventAsync(string group,string id)
+    {
+        using var db=open();
+        var item=await db.AuditLogs.AsNoTracking().Where(x=>x.GroupId==group && x.AuditLogId==id)
+            .Select(x=>new{x.EventType,x.CreatedAt,x.ActorId,x.TargetId}).FirstOrDefaultAsync();
+        if(item==null) return "No matching audit record in this workspace.";
+        string User(string? value)=> ApprovalPublisher.Id(value,"usr") ? value! : "Unavailable";
+        var kind=item.EventType.All(c=>char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-') ? item.EventType : "Audit event";
+        return $"{kind} · {item.CreatedAt:u}\nActor {User(item.ActorId)}\nTarget {User(item.TargetId)}";
+    }
+}
+
+internal sealed record DeliveryPage(List<DeliveryReceipt> Rows,int Skipped)
+{
+    public string Summary => $"{Rows.Count} receipts · {Rows.Count(r=>r.State==DeliveryState.Delivered)} delivered · " +
+        $"{Rows.Count(r=>r.State is DeliveryState.ServerError or DeliveryState.Rejected or DeliveryState.RateLimited)} failed · " +
+        $"{Rows.Count(r=>r.State==DeliveryState.CoolingDown && r.Owner==DeliveryReceipt.Run && r.RetryUtc>DateTimeOffset.UtcNow)} cooling down · {Skipped} damaged skipped";
 }

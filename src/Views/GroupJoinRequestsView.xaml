@@ -53,6 +53,7 @@
                 <DockPanel Margin="16,5,14,5" MinHeight="34">
                     <TextBlock DockPanel.Dock="Right" Text="Monitoring active" Margin="12,0,0,0" FontSize="12" Foreground="{DynamicResource VrcSuccess}" VerticalAlignment="Center" Visibility="{Binding IsMonitoring, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     <TextBlock Text="{Binding TotalRequests, StringFormat='{}{0:N0} pending'}" FontWeight="SemiBold" Margin="0,0,16,0" VerticalAlignment="Center" />
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding ReviewSummary}" FontSize="12" Margin="8,0" VerticalAlignment="Center" Foreground="{DynamicResource VrcMuted}"/>
                     <TextBlock Text="{Binding StatusMessage}" ToolTip="{Binding StatusMessage}" Foreground="{DynamicResource VrcMuted}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 </DockPanel>
                 <Grid Grid.Row="1">
@@ -118,8 +119,8 @@
                                             </DockPanel>
                                             <TextBlock Grid.Column="4" Text="{Binding Request.CreatedAt}" TextWrapping="Wrap" Margin="0,0,10,0" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource VrcMuted}" />
                                             <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
-                                                <TextBlock Text="—" ToolTip="No verified badge shown" Visibility="{Binding Is18Plus, Converter={StaticResource InverseBoolToVisConverter}}" FontSize="12" Foreground="{DynamicResource VrcMuted}" />
-                                                <TextBlock Text="18+ verified" FontSize="12" Foreground="{DynamicResource VrcSuccess}" Visibility="{Binding Is18Plus, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                <TextBlock Text="Review" ToolTip="{Binding Eligibility}" Visibility="{Binding Is18Plus, Converter={StaticResource InverseBoolToVisConverter}}" FontSize="12" Foreground="{DynamicResource VrcMuted}" />
+                                                <TextBlock Text="18+ verified" ToolTip="{Binding Eligibility}" FontSize="12" Foreground="{DynamicResource VrcSuccess}" Visibility="{Binding Is18Plus, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                                 <ProgressBar Style="{StaticResource MaterialDesignCircularProgressBar}" IsIndeterminate="True" Width="16" Height="16" Margin="6,0,0,0" Visibility="{Binding IsProcessing, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                             </StackPanel>
                                         </Grid>

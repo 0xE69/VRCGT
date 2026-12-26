@@ -32,6 +32,7 @@ public partial class ActivityCentreView : UserControl
         DockAt(info,Dock.Bottom);
         panel.Children.Add(table);
         dialog.Content = panel;
+        bool archive = false;
         PendingItem? verified = null;
         async Task Run(Func<Task> work)
         {
@@ -44,9 +45,10 @@ public partial class ActivityCentreView : UserControl
         async Task Load()
         {
             verified = null;
-            var rows = await store.ReadAsync();
+            dialog.Title = archive ? "Reviewed actions" : "Pending actions";
+            var rows = await store.ReadAsync(archive);
             table.ItemsSource = rows;
-            info.Text = rows.Count == 0 ? "No pending actions in this group." : "Select an action. Verify reads VRChat without sending another change.";
+            info.Text = archive ? $"{rows.Count} reviewed reminders · Reopen restores the reminder only." : rows.Count == 0 ? "No pending actions in this group." : "Select an action. Verify reads VRChat without sending another change.";
         }
         void ButtonFor(string text, Func<Task> action)
         {
@@ -54,12 +56,20 @@ public partial class ActivityCentreView : UserControl
             button.Click += async (_,_) => await Run(action);
             buttons.Children.Add(button);
         }
-        ButtonFor("Reload",Load);
+        ButtonFor("Pending",async ()=>{archive=false;await Load();});
+        ButtonFor("Reviewed",async ()=>{archive=true;await Load();});
+        ButtonFor("Reopen",async ()=>
+        {
+            if(!archive || table.SelectedItem is not PendingItem item) {info.Text="Select a reviewed reminder.";return;}
+            if(await store.ReopenAsync(item)) { archive=false; await Load(); info.Text="Reminder reopened locally. No action sent."; }
+        });
         ButtonFor("Verify", async () =>
         {
             if (table.SelectedItem is not PendingItem row) return;
+            if(archive) { info.Text="Reopen this reminder before checking it."; return; }
+            verified=null;
             info.Text = await store.VerifyAsync(row,api,Current);
-            verified = row;
+            verified = store.Verified(row) ? row : null;
         });
         ButtonFor("Member history", () =>
         {
@@ -77,7 +87,7 @@ public partial class ActivityCentreView : UserControl
                 await Load();
             }
         });
-        table.SelectionChanged += (_,_) => { verified = null; info.Text = (table.SelectedItem as PendingItem)?.Details ?? ""; };
+        table.SelectionChanged += (_,_) => { verified = null; info.Text = table.SelectedItem is PendingItem row ? row.Details + "\n" + row.LastCheck : ""; };
         dialog.Loaded += async (_,_) => await Run(Load);
         dialog.ShowDialog();
     }

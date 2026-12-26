@@ -345,13 +345,18 @@ public partial class UserSearchViewModel : ObservableObject
         try
         {
             // Show moderation dialog to get reason and description
+            var target = SelectedUserProfile;
+            var session = _apiService.InvitationSession;
+            var actor = _apiService.CurrentUserId;
+            bool Current() => _mainViewModel.GroupId == groupId && SelectedUserProfile == target &&
+                _apiService.CurrentUserId == actor && session == _apiService.InvitationSession;
             var request = await ModerationDialogHelper.ShowModerationDialogAsync(
                 "kick",
                 groupId,
                 SelectedUserProfile.UserId,
                 SelectedUserProfile.DisplayName);
 
-            if (request == null)
+            if (request == null || request.TargetUserId != target.UserId || !Current())
             {
                 StatusMessage = "Kick cancelled";
                 return;
@@ -362,7 +367,8 @@ public partial class UserSearchViewModel : ObservableObject
                 groupId,
                 request,
                 _apiService,
-                _moderationService);
+                _moderationService, Current);
+            if (!Current()) return;
 
             if (success)
             {
@@ -401,13 +407,18 @@ public partial class UserSearchViewModel : ObservableObject
         try
         {
             // Show moderation dialog to get reason, duration, and description
+            var target = SelectedUserProfile;
+            var session = _apiService.InvitationSession;
+            var actor = _apiService.CurrentUserId;
+            bool Current() => _mainViewModel.GroupId == groupId && SelectedUserProfile == target &&
+                _apiService.CurrentUserId == actor && session == _apiService.InvitationSession;
             var request = await ModerationDialogHelper.ShowModerationDialogAsync(
                 "ban",
                 groupId,
                 SelectedUserProfile.UserId,
                 SelectedUserProfile.DisplayName);
 
-            if (request == null)
+            if (request == null || request.TargetUserId != target.UserId || !Current())
             {
                 StatusMessage = "Ban cancelled";
                 return;
@@ -418,7 +429,8 @@ public partial class UserSearchViewModel : ObservableObject
                 groupId,
                 request,
                 _apiService,
-                _moderationService);
+                _moderationService, Current);
+            if (!Current()) return;
 
             if (success)
             {
@@ -491,13 +503,18 @@ public partial class UserSearchViewModel : ObservableObject
         try
         {
             // Show moderation dialog to get reason and description
+            var target = SelectedUserProfile;
+            var session = _apiService.InvitationSession;
+            var actor = _apiService.CurrentUserId;
+            bool Current() => _mainViewModel.GroupId == groupId && SelectedUserProfile == target &&
+                _apiService.CurrentUserId == actor && session == _apiService.InvitationSession;
             var request = await ModerationDialogHelper.ShowModerationDialogAsync(
                 "warning",
                 groupId,
                 SelectedUserProfile.UserId,
                 SelectedUserProfile.DisplayName);
 
-            if (request == null)
+            if (request == null || request.TargetUserId != target.UserId || !Current())
             {
                 StatusMessage = "Warning cancelled";
                 return;
@@ -508,7 +525,8 @@ public partial class UserSearchViewModel : ObservableObject
                 groupId,
                 request,
                 _apiService,
-                _moderationService);
+                _moderationService, Current);
+            if (!Current()) return;
 
             if (success)
             {

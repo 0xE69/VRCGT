@@ -24,7 +24,11 @@ public partial class VRChatApiService
             return new UserDetails
             {
                 UserId=body["id"]!.Value<string>()!, DisplayName=body["displayName"]?.Value<string>() ?? "Unknown",
-                IsAgeVerified=body["ageVerified"]?.Value<bool>()==true && body["ageVerificationStatus"]?.Value<string>()=="18+",
+                AgeCheckReason = body["ageVerified"]?.Type!=JTokenType.Boolean ? "Missing ageVerified" :
+                    body["ageVerificationStatus"]?.Type!=JTokenType.String ? "Missing ageVerificationStatus" :
+                    !body["ageVerified"]!.Value<bool>() ? "Age not verified" :
+                    body["ageVerificationStatus"]!.ToString()!="18+" ? "No adult status" : null,
+                IsAgeVerified=body["ageVerified"]?.Type==JTokenType.Boolean && body["ageVerified"]!.Value<bool>() && body["ageVerificationStatus"]?.Value<string>()=="18+",
                 Tags=body["tags"]?.ToObject<List<string>>() ?? new(),
                 ProfilePicUrl=body["userIcon"]?.Value<string>() ?? body["currentAvatarThumbnailImageUrl"]?.Value<string>()
             };

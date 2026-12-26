@@ -359,6 +359,10 @@ public partial class MembersListViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(groupId)) return;
         
         var target = SelectedMember;
+        var session = _apiService.InvitationSession;
+        var actor = _apiService.CurrentUserId;
+        bool Current() => _mainViewModel.GroupId == groupId && SelectedMember == target &&
+            _apiService.CurrentUserId == actor && session == _apiService.InvitationSession;
         // Show moderation dialog
         var request = await Helpers.ModerationDialogHelper.ShowModerationDialogAsync(
             "kick",
@@ -367,7 +371,7 @@ public partial class MembersListViewModel : ObservableObject
             SelectedMember.DisplayName
         );
         
-        if (request == null) return; // User cancelled
+        if (request == null || request.TargetUserId != target.UserId || !Current()) return; // User cancelled
         
         IsBusy = true;
         if (groupId != _mainViewModel.GroupId || target != SelectedMember) { IsBusy = false; return; }
@@ -377,16 +381,9 @@ public partial class MembersListViewModel : ObservableObject
         {
             var moderationService = App.Services.GetRequiredService<IModerationService>();
             
-            // Log the moderation action
-            await moderationService.LogModerationActionAsync(
-                groupId,
-                request,
-                _apiService.CurrentUserId ?? "unknown",
-                _apiService.CurrentUserDisplayName ?? "Unknown"
-            );
-            
-            // Execute the kick
-            var success = await _apiService.KickGroupMemberAsync(groupId, target.UserId, request.Reason, request.Description);
+            var success = await Helpers.ModerationDialogHelper.ExecuteModerationActionAsync(
+                groupId, request, _apiService, moderationService, Current);
+            if (!Current()) return;
             if (success)
             {
                 var cacheStatus = await SaveMemberChangeAsync(groupId, target.UserId);
@@ -398,7 +395,7 @@ public partial class MembersListViewModel : ObservableObject
             }
             else
             {
-                Status = "Failed to kick member.";
+                Status = "Kick unconfirmed. Check member history before retrying.";
             }
         }
         catch (Exception ex)
@@ -422,6 +419,10 @@ public partial class MembersListViewModel : ObservableObject
         
         var pinned = new GroupBanTarget(groupId, target.UserId, target.DisplayName, _apiService.CurrentUserId ?? "");
         if (!await GroupBanWorkflow.CanBanAsync(_apiService, pinned)) { Status = "Ban permission unavailable."; return; }
+        var session = _apiService.InvitationSession;
+        var actor = _apiService.CurrentUserId;
+        bool Current() => _mainViewModel.GroupId == groupId && SelectedMember == target &&
+            _apiService.CurrentUserId == actor && session == _apiService.InvitationSession;
         // Show moderation dialog
         var request = await Helpers.ModerationDialogHelper.ShowModerationDialogAsync(
             "ban",
@@ -430,7 +431,7 @@ public partial class MembersListViewModel : ObservableObject
             target.DisplayName
         );
         
-        if (request == null) return; // User cancelled
+        if (request == null || request.TargetUserId != target.UserId || !Current()) return; // User cancelled
         if (_mainViewModel.GroupId != groupId || SelectedMember != target || _apiService.CurrentUserId != pinned.ActingUserId || request.TargetUserId != target.UserId || !await GroupBanWorkflow.CanBanAsync(_apiService, pinned)) { Status = "Group/user/account/permission changed; ban not sent."; return; }
         
         IsBusy = true;
@@ -440,17 +441,9 @@ public partial class MembersListViewModel : ObservableObject
         {
             var moderationService = App.Services.GetRequiredService<IModerationService>();
             
-            // Log the moderation action
-            await moderationService.LogModerationActionAsync(
-                groupId,
-                request,
-                _apiService.CurrentUserId ?? "unknown",
-                _apiService.CurrentUserDisplayName ?? "Unknown"
-            );
-            
-            if (_mainViewModel.GroupId != groupId || SelectedMember != target || _apiService.CurrentUserId != pinned.ActingUserId) { Status = "Context changed; ban not sent."; return; }
-            // Execute the ban
-            var success = await _apiService.BanGroupMemberAsync(groupId, target.UserId, request.Reason, request.Description);
+            var success = await Helpers.ModerationDialogHelper.ExecuteModerationActionAsync(
+                groupId, request, _apiService, moderationService, Current);
+            if (!Current()) return;
             if (success)
             {
                 var cacheStatus = await SaveMemberChangeAsync(groupId, target.UserId);
@@ -486,7 +479,7 @@ public partial class MembersListViewModel : ObservableObject
             }
             else
             {
-                Status = "Failed to ban member.";
+                Status = "Ban unconfirmed. Check member history before retrying.";
             }
         }
         catch (Exception ex)
@@ -507,33 +500,31 @@ public partial class MembersListViewModel : ObservableObject
         var groupId = _mainViewModel.GroupId;
         if (string.IsNullOrWhiteSpace(groupId)) return;
         
+        var target = SelectedMember;
+        var session = _apiService.InvitationSession;
+        var actor = _apiService.CurrentUserId;
+        bool Current() => _mainViewModel.GroupId == groupId && SelectedMember == target &&
+            _apiService.CurrentUserId == actor && session == _apiService.InvitationSession;
         // Show moderation dialog
         var request = await Helpers.ModerationDialogHelper.ShowModerationDialogAsync(
             "warning",
             groupId,
-            SelectedMember.UserId,
-            SelectedMember.DisplayName
+            target.UserId,
+            target.DisplayName
         );
         
-        if (request == null) return; // User cancelled
+        if (request == null || request.TargetUserId != target.UserId || !Current()) return; // User cancelled
         
         IsBusy = true;
-        Status = $"Warning {SelectedMember.DisplayName}...";
+        Status = $"Warning {target.DisplayName}...";
         
         try
         {
             var moderationService = App.Services.GetRequiredService<IModerationService>();
             
-            // Log the warning
-            await moderationService.LogModerationActionAsync(
-                groupId,
-                request,
-                _apiService.CurrentUserId ?? "unknown",
-                _apiService.CurrentUserDisplayName ?? "Unknown"
-            );
-            
-            // Send warning notification via API (this just logs locally)
-            var success = await _apiService.WarnUserAsync(groupId, SelectedMember.UserId, request.Reason, request.Description);
+            var success = await Helpers.ModerationDialogHelper.ExecuteModerationActionAsync(
+                groupId, request, _apiService, moderationService, Current);
+            if (!Current()) return;
             if (success)
             {
                 Status = $"Warning issued: {request.Reason}";
@@ -544,11 +535,12 @@ public partial class MembersListViewModel : ObservableObject
                     var discordService = App.Services.GetService<IDiscordWebhookService>();
                     if (discordService != null && discordService.IsConfigured)
                     {
-                        var history = await moderationService.GetInfractionHistoryAsync(groupId, SelectedMember.UserId);
+                        var history = await moderationService.GetInfractionHistoryAsync(groupId, target.UserId);
+                        if (!Current()) return;
                         await discordService.SendModerationActionAsync(
                             "warning",
-                            SelectedMember.UserId,
-                            SelectedMember.DisplayName,
+                            target.UserId,
+                            target.DisplayName,
                             _apiService.CurrentUserDisplayName ?? "Unknown",
                             request.Reason,
                             request.Description,

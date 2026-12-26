@@ -175,7 +175,7 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
         active = joins.IsMonitoring;
         Row("requests").Update(!active ? "Stopped" : joins.LastCheckFailed ? "Error" : "Running",
             active && joins.LastCheckFailed ? "Check failed. Verify request access." :
-            active && joins.AutoAcceptEnabled ? "Auto-accept is enabled for matching requests." : "Automatic approvals are inactive.",
+            joins.ReviewSummary,
             active ? Due(joins.NextCheckUtc, "Checking") : "—", active, active ? "Stop" : "", joins.LastCheckUtc);
 
         var staff = main.StaffActivityVM!;
@@ -232,6 +232,11 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
         if (row.Key is "bulk" or "auto")
             main.InviterHubVM!.SelectModeCommand.Execute(row.Key == "bulk" ? "BulkInviter" : "InstanceInviter");
         main.SelectModuleCommand.Execute(row.Module);
+        if (row.Key=="discord" && main.DiscordSettingsVM is { } discord)
+        {
+            discord.DiscordTab=2;
+            if (discord.LoadDeliveriesCommand.CanExecute(null)) discord.LoadDeliveriesCommand.Execute(null);
+        }
     }
 
     [RelayCommand]

@@ -43,7 +43,7 @@
                 <TextBlock Text="Copy a URL from Discord → Server Settings → Integrations → Webhooks. Use one channel for all events or choose a channel for each category." Style="{StaticResource VrcDescription}"/>
             </StackPanel>
         </DockPanel>
-        <TabControl Background="Transparent" BorderThickness="0" Padding="0,12,0,0">
+        <TabControl SelectedIndex="{Binding DiscordTab,Mode=TwoWay}" Background="Transparent" BorderThickness="0" Padding="0,12,0,0">
             <TabItem Header="Webhook setup">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
@@ -209,12 +209,20 @@
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                         <Button DockPanel.Dock="Right" Content="Load history" Command="{Binding LoadDeliveriesCommand}" Style="{StaticResource VrcPrimaryButton}"/>
-                        <TextBlock Text="{Binding DeliverySummary}" VerticalAlignment="Center" Style="{StaticResource VrcDescription}"/>
+                        <TextBlock Text="{Binding DeliverySummary}" TextWrapping="Wrap" ToolTip="Latest 500 audit outcomes. Open an event ID to view the matching local audit record." VerticalAlignment="Center" Style="{StaticResource VrcDescription}"/>
                     </DockPanel>
                     <DataGrid ItemsSource="{Binding DeliveryRows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Local time" Binding="{Binding When}" Width="145"/>
-                            <DataGridTextColumn Header="Audit event ID" Binding="{Binding EventId}" Width="*" MinWidth="175"/>
+                            <DataGridTemplateColumn Header="Audit event ID" Width="*" MinWidth="175">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource VrcQuietButton}" Click="Receipt_Click" Padding="3" ToolTip="{Binding EventId}" HorizontalContentAlignment="Left">
+                                            <TextBlock Text="{Binding EventId}" TextTrimming="CharacterEllipsis"/>
+                                        </Button>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Delivery" Binding="{Binding Outcome}" Width="190"/>
                             <DataGridTextColumn Header="Cooldown ends" Binding="{Binding Retry}" Width="145"/>
                         </DataGrid.Columns>
