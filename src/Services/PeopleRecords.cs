@@ -19,14 +19,18 @@ public sealed record StaffLeave(DateTime Start, DateTime End);
 
 public sealed record PeopleEvent(DateTime Utc, string Source, string Detail)
 {
-    public string Summary => Detail?.ReplaceLineEndings(" ") ?? "";
+    public string? AuditId { get; init; }
+    public string? DecisionId { get; init; }
+    public bool Moderation { get; init; }
+    public DecisionChoice[] Choices { get; init; } = [];
+    public string Summary => Detail?.Split('\n')[0] ?? "";
     public string When => DateTime.SpecifyKind(Utc, DateTimeKind.Utc).ToLocalTime().ToString("dd MMM yy HH:mm");
 }
 
 public sealed record TeamResult(string Id, string Member, string Observed, string Hosting, int Visits,
     int Warnings, int Kicks, int Bans, string Leave, string Progress);
 
-public sealed class PeopleRecords(Func<AppDbContext> open, string group)
+public sealed partial class PeopleRecords(Func<AppDbContext> open, string group)
 {
     private readonly string _root = ApprovalPublisher.Id(group, "grp")
         ? $"people.v1.{group}." : throw new ArgumentException("Choose a managed group.");
@@ -82,19 +86,6 @@ public sealed class PeopleRecords(Func<AppDbContext> open, string group)
         string key = _root + name;
         var row = await db.AppSettings.AsNoTracking().SingleOrDefaultAsync(r => r.Key == key);
         return row == null ? fallback : JsonSerializer.Deserialize<T>(row.Value) ?? fallback;
-    }
-
-    public async Task<List<PeopleEvent>> TimelineAsync(string user)
-    {
-        using var db = open();
-        var timeline = await db.AuditLogs.AsNoTracking().Where(e => e.GroupId == group && (e.ActorId == user || e.TargetId == user))
-            .OrderByDescending(e => e.CreatedAt).Take(200)
-            .Select(e => new PeopleEvent(e.CreatedAt, e.ActorId == user ? "Actor" : "Target", e.EventType + "  ·  " + e.Description)).ToListAsync();
-        timeline.AddRange(await db.ModerationActions.AsNoTracking().Where(e => e.GroupId == group && e.TargetUserId == user)
-            .Select(e => new PeopleEvent(e.ActionTime, e.ActionType, e.Reason)).ToListAsync());
-        timeline.AddRange(await db.RoleSnapshots.AsNoTracking().Where(e => e.GroupId == group && e.UserId == user)
-            .Select(e => new PeopleEvent(e.CreatedAt, "Role snapshot", e.RoleName)).ToListAsync());
-        return timeline;
     }
 
     public async Task<List<TeamResult>> TeamAsync(StaffActivityReport report, TeamGoals goals,

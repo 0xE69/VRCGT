@@ -107,6 +107,10 @@ internal static class IncidentTests
                 f.Event("r2", "group.member.role.unassign", data: new { roleId = Fixture.RoleB }, actorId: "owner", targetId: "actor")];
             using var restarted = f.Audit(); await restarted.StartPollingAsync("group"); await restarted.RefreshLogsAsync();
             using var db = f.Context();
+            var evidence = db.AppSettings.Single(s => s.Key.StartsWith("mh.i."));
+            Check(evidence.Key.EndsWith(db.SecurityIncidents.Single().IncidentId) &&
+                JsonSerializer.Deserialize<string[]>(evidence.Value)!.Order().SequenceEqual(new[] { "a", "b", "c" }),
+                "Incident lost its triggering audit IDs");
             Check(f.Alerts.Count == 1 && db.SecurityActions.Count(a => a.ActionType == "automatic_role_remove") == 2, "Removal feedback loop");
             f.Events.Add(f.Event("real", "group.member.role.unassign", data: new { roleId = Fixture.RoleA }, actorId: "owner", targetId: "actor"));
             await restarted.RefreshLogsAsync();

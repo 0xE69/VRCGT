@@ -250,6 +250,12 @@ public partial class SecurityMonitorService : ISecurityMonitorService
 
                 if (isCurrent?.Invoke() == false) return;
                 context.SecurityIncidents.Add(incident);
+                context.AppSettings.Add(new AppSettingEntity
+                {
+                    Key = PeopleRecords.IncidentKey(groupId, incident.IncidentId),
+                    Value = JsonConvert.SerializeObject(recentActions.Select(a => a.AuditLogId).Distinct()),
+                    LastUpdated = DateTime.UtcNow
+                });
                 await context.SaveChangesAsync();
 
                 if (isCurrent?.Invoke() == false) return;

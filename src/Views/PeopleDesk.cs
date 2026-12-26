@@ -18,7 +18,14 @@ public sealed class PeopleDesk : UserControl
     private readonly IVRChatApiService _api;
     private readonly TextBlock _status = Label("Select a person or enter a full VRChat user ID.");
     private readonly TextBlock _profile = Label("");
-    private readonly TextBlock _detail = Label("");
+    private readonly TextBox _detail = new() { IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
+        MaxHeight = 295, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new(4) };
+    private readonly TextBox _historySearch = Input("Event ID, name or reason", 255);
+    private readonly CheckBox _moderation = new() { Content = "Moderation only", Margin = new(10, 10, 4, 4) };
+    private readonly ComboBox _choices = new() { Width = 320, Margin = new(4), DisplayMemberPath = "Label",
+        ToolTip = "Choose a local decision to review" };
+    private readonly Button _link;
+    private PeopleEvent[] _history = [];
     private readonly TextBlock _case = Label("");
     private readonly TextBlock _coverage = Label("");
     private readonly TextBox _query = Input("Name or user ID", 225);
@@ -80,7 +87,11 @@ public sealed class PeopleDesk : UserControl
         _body.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         _query.TextChanged += (_, _) => Search();
         _filter.TextChanged += (_, _) => FilterReports();
-        _events.SelectionChanged += (_, _) => _detail.Text = (_events.SelectedItem as PeopleEvent)?.Detail ?? "";
+        _link = ActionButton("Link decision", ChangeLink);
+        _historySearch.TextChanged += (_, _) => FilterHistory();
+        _moderation.Click += (_, _) => FilterHistory();
+        _events.SelectionChanged += (_, _) => ShowEvent();
+        ShowEvent();
         _reports.SelectionChanged += (_, _) => DescribeReport();
         _team.SelectionChanged += (_, _) =>
         {
@@ -91,7 +102,7 @@ public sealed class PeopleDesk : UserControl
         _period.SelectionChanged += (_, _) => Run(LoadTeam);
         Page("Member history",
             Line(_query, _results, ActionButton("Open member", Open), ActionButton("VRChat profile", Profile), ActionButton("Reload", Load)),
-            _profile, _events, _detail,
+            _profile, Line(_historySearch, _moderation), _events, _detail, Line(_choices, _link),
             Label("Save privately in this workspace. Reports are unverified and never trigger moderation."),
             Line(_kind, _body, _avatar, _attach, ActionButton("Save", Save)));
         Page("Staff goals",
@@ -194,15 +205,56 @@ public sealed class PeopleDesk : UserControl
         var ledger = App.Services.GetService<GroupInviteLedger>() ?? new GroupInviteLedger();
         var invite = await ledger.GetStateAsync(_group, id);
         timeline.AddRange(_entries.Where(e => e.Subject == id).Select(e =>
-            new PeopleEvent(e.Created, e.Kind + " · " + e.State, e.Text + "   " + e.Author + "\n" + e.Evidence)));
+            new PeopleEvent(e.Created, e.Kind + " · " + e.State, e.Text + "   " + e.Author + "\n" + e.Evidence) { Moderation = e.Kind == "Report" }));
         timeline.AddRange(_entries.Where(e => e.Subject == id && e.Reviewed.HasValue).Select(e =>
-            new PeopleEvent(e.Reviewed!.Value, "Case · " + e.State, $"{e.Summary} · {e.Reviewer}")));
+            new PeopleEvent(e.Reviewed!.Value, "Case · " + e.State, $"{e.Summary} · {e.Reviewer}") { Moderation = true }));
         if (!Current) return;
-        if (_user != id) ClearDraft();
+        if (_user != id) { ClearDraft(); _historySearch.Clear(); }
         _user = id;
         _profile.Text = $"{person?.DisplayName ?? "Outside cached roster"}   ·   {id}\nJoined  {person?.JoinedAt ?? "Unknown"}   ·   Saved roles  {_roles.Summary(person?.RoleIds)}   ·   Invitation  {invite}";
-        _events.ItemsSource = timeline.OrderByDescending(e => e.Utc).ToArray();
+        _history = timeline.OrderByDescending(e => e.Utc).ToArray();
+        FilterHistory();
         _status.Text = $"Local history   ·   {timeline.Count} records, including up to 200 recent audit events.";
+    }
+
+    private void FilterHistory()
+    {
+        var query = _historySearch.Text.Trim();
+        _events.ItemsSource = _history.Where(e => (_moderation.IsChecked != true || e.Moderation) &&
+            (e.Source + " " + e.Detail).Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        _events.SelectedIndex = _events.Items.Count == 0 ? -1 : 0;
+        ShowEvent();
+    }
+
+    private void ShowEvent()
+    {
+        var row = _events.SelectedItem as PeopleEvent;
+        _detail.Text = row?.Detail ?? "";
+        _detail.ScrollToHome();
+        _detail.Visibility = row == null ? Visibility.Collapsed : Visibility.Visible;
+        _choices.ItemsSource = row?.Choices;
+        bool choose = row?.Choices.Length > 0;
+        _choices.Visibility = choose ? Visibility.Visible : Visibility.Collapsed;
+        _link.Visibility = choose || row is { AuditId: not null, DecisionId: not null }
+            ? Visibility.Visible : Visibility.Collapsed;
+        _link.Content = choose ? "Review link" : "Unlink decision";
+        if (choose) _choices.SelectedIndex = 0;
+    }
+
+    private async Task ChangeLink()
+    {
+        if (_events.SelectedItem is not PeopleEvent { AuditId: string audit } row) return;
+        var choice = _choices.SelectedItem as DecisionChoice;
+        var id = row.DecisionId ?? choice?.Id ?? throw new ArgumentException("Select a decision first.");
+        bool remove = row.DecisionId != null;
+        string title = remove ? "Unlink decision" : "Link decision";
+        if (MessageBox.Show($"{row.Detail}\n\n{choice?.Label}\n\n{title} in local history? This will not change VRChat permissions.",
+            title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes || !Current) return;
+        await _store!.SetDecisionLinkAsync(_user, audit, id, remove);
+        if (!Current) return;
+        _query.Text = _user;
+        await Open();
+        _events.SelectedItem = _events.Items.OfType<PeopleEvent>().FirstOrDefault(e => e.AuditId == audit);
     }
 
     private Task Profile()
