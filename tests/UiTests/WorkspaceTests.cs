@@ -185,7 +185,20 @@ internal static class WorkspaceTests
         recovery.Configure(1,true);
         Check(!recovery.Read().Rotate, "Backup pruning must be opt-in");
         Check(recovery.Forecast(1,true).Contains("30 scheduled") && recovery.Forecast(0,false).Contains("0 scheduled"), "Schedule forecast");
+        Query(clean.DatabasePath, """
+            INSERT INTO AppSettings(Key,Value,LastUpdated) VALUES('group_members_demo','[{"UserId":"member","RoleIds":["host","shared"]}]',datetime('now'));
+            """);
         var encrypted = recovery.Run()!;
+        Query(clean.DatabasePath, """
+            UPDATE AppSettings SET Value='[{"UserId":"member","RoleIds":["staff","shared"]},{"UserId":"new","RoleIds":["extra"]}]' WHERE Key='group_members_demo';
+            CREATE TABLE DrillOnly(Value TEXT);
+            INSERT INTO DrillOnly VALUES('test');
+            """);
+        var comparison = recovery.Compare(encrypted);
+        Check(comparison.Contains("Schema differences") && comparison.Contains("DrillOnly   missing → 1") &&
+            comparison.Contains("Role assignments · 1 backup only · 1 current only") && comparison.Contains("− host") &&
+            comparison.Contains("+ staff") && (long)Query(clean.DatabasePath, "SELECT count(*) FROM DrillOnly")! == 1,
+            "Rehearsal missed schema, cached role changes, or modified current data");
         Check(recovery.Run() == null && recovery.List().Length == 1, "Duplicate scheduled backup");
         Check(recovery.Compare(encrypted).Contains("Verified"), "Encrypted comparison failed");
         var recovered = recovery.Recover(encrypted);

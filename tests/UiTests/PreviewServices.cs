@@ -46,6 +46,16 @@ public sealed class PreviewServices : IServiceProvider, IDisposable
                 ? GetService(p.ParameterType) : p.Name == "logDirectory" ? Root : p.HasDefaultValue ? p.DefaultValue : GetService(p.ParameterType)).ToArray());
         }
         else return FixtureData.Create(type);
+        if (instance is DashboardViewModel dashboard) dashboard.OpenHistory = () => throw new InvalidOperationException("Offline");
+        if (instance is MembersListViewModel or GroupJoinRequestsViewModel)
+        {
+            var options = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<VRCGroupTools.Data.AppDbContext>();
+            Microsoft.EntityFrameworkCore.SqliteDbContextOptionsBuilderExtensions.UseSqlite(options, $"Data Source={Root}/members.db;Pooling=False");
+            using var db = new VRCGroupTools.Data.AppDbContext(options.Options);
+            db.Database.EnsureCreated();
+            if (instance is MembersListViewModel members) members.Journal = new(() => new(options.Options));
+            if (instance is GroupJoinRequestsViewModel requests) requests.Journal = new(() => new(options.Options));
+        }
         _instances[type] = instance; return instance;
     }
     public void Dispose() { foreach (var value in _instances.Values.OfType<IDisposable>()) value.Dispose(); }
@@ -154,6 +164,9 @@ static class FixtureData
         }
         if (model is DashboardViewModel dashboard)
         {
+            dashboard.NextEvents = "Fri 18 Dec 21:00  Community night";
+            dashboard.StaffCoverage = "4 staff · 08:20:00 covered";
+            dashboard.OpenCases = "3 open reports";
             dashboard.Members = "9,805"; dashboard.Online = "248"; dashboard.Rooms = "4";
             dashboard.Requests = "17"; dashboard.Incidents = "2"; dashboard.Change = "+43 since yesterday";
             dashboard.Occupancy = "86 in instances"; dashboard.Connection = "Connected";

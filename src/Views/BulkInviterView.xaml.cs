@@ -14,6 +14,11 @@ public partial class BulkInviterView : UserControl
 
     // WPF can clear a selector while detaching its ItemsSource. Only commit a
     // valid, editable selection. A real change still invalidates the old run.
+    private async void PreviewSqlite_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        if (DataContext is ViewModels.BulkInviterViewModel vm) await vm.PreviewSqliteAsync();
+    }
+
     private async void Preview_Click(object sender, System.Windows.RoutedEventArgs e)
     {
         if (DataContext is ViewModels.BulkInviterViewModel vm) await vm.PreviewListAsync();

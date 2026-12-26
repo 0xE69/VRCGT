@@ -61,7 +61,11 @@ internal static class MemberReviewTests
         }).ToList();
         calls.Members = rows.Take(12).ToList();
         Wait(cache.SaveAsync($"group_members_{group}", calls.Members));
-        var roster = new MembersListViewModel(api, main, cache) { ReviewRemoval = (_,_,_,_) => true };
+        var journalOptions = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(
+            $"Data Source={Path.Combine(services.Root, "journal.db")};Pooling=False").Options;
+        using (var journalDb = new AppDbContext(journalOptions)) journalDb.Database.EnsureCreated();
+        RoleChangeJournal Journal() => new(() => new AppDbContext(journalOptions));
+        var roster = new MembersListViewModel(api, main, cache) { Journal = Journal(), ReviewRemoval = (_,_,_,_) => true };
         Wait(roster.EnsureRosterAsync(group));
         Check(calls.Lists == 0 && calls.RoleRequests == 1 && roster.Members[0].RoleSummary == "Event host, Moderator",
             "Existing member cache should use one role lookup without fetching members");
@@ -99,6 +103,16 @@ internal static class MemberReviewTests
         roster.SelectedRoleToAssign = roster.GroupRoles.Single(r => r.RoleId == Host);
         Wait(roster.AssignRoleCommand.ExecuteAsync(null));
         Check(calls.LastRole == Host && roster.FilteredMembers.Count() == 6, "Role assignment lost ID");
+        calls.Fail = true;
+        Wait(roster.RemoveRoleCommand.ExecuteAsync(roster.MemberRoles.Single(r => r.RoleId == Host)));
+        roster.Journal = Journal();
+        Wait(roster.VerifyRolesCommand.ExecuteAsync(null));
+        Wait(roster.RemoveRoleCommand.ExecuteAsync(roster.MemberRoles.Single(r => r.RoleId == Host)));
+        Check(calls.Writes == 3 && roster.Status.Contains("Verify roles"), "Restart or failed check allowed duplicate write");
+        calls.Fail = false;
+        Wait(roster.VerifyRolesCommand.ExecuteAsync(null));
+        Check(calls.Writes == 3 && roster.Status.Contains("verified") && Task.Run(() => Journal().PendingAsync(group)).Result.Count == 0,
+            "Verification sent a write or retained the block");
         roster.ResetGroup();
         Wait(roster.LoadFromCacheCommand.ExecuteAsync(null));
         Check(calls.RoleRequests == 1 && roster.Members[0].RoleSummary == "Moderator, Event host", "Saved role names should work offline");
@@ -184,7 +198,8 @@ internal static class MemberReviewTests
 
     public class MemberApi : DispatchProxy
     {
-        public int RoleRequests, Lists;
+        public int RoleRequests, Lists, Writes;
+        public bool Fail;
         public string? LastRole;
         public bool RequireComplete;
         public List<GroupRole> Roles = [];
@@ -196,7 +211,11 @@ internal static class MemberReviewTests
                 case "GetGroupRolesAsync": RoleRequests++; return Task.FromResult(Roles);
                 case "GetGroupMembersAsync": Lists++; RequireComplete = args![2] is true; return Task.FromResult(Members);
                 case "get_InvitationSession": return 1L;
+                case "GetGroupMemberAsync": return Task.FromResult(new GroupMemberApiResult { UserId = (string)args![1]!,
+                    HasVerifiedRoles = !Fail, IsVerifiedMember = true, RoleIds = [Mod, Host] });
                 case "ChangeIncidentRoleAsync":
+                    Writes++;
+                    if (Fail) return Task.FromResult(false);
                     if (!((Func<bool>)args![4]!)()) return Task.FromResult(false);
                     LastRole = (string)args[2]!;
                     return Task.FromResult(true);

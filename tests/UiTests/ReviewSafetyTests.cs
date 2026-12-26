@@ -1,4 +1,5 @@
 using System.IO;
+using Microsoft.EntityFrameworkCore;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -28,8 +29,49 @@ internal static class ReviewSafetyTests
         var handler = new Offline();
         using var http = new HttpClient(handler) { BaseAddress = new Uri("https://offline.invalid/") };
         var api = new VRChatApiService(http);
+        var shiftNow = new DateTime(2026, 7, 3, 11, 0, 0, DateTimeKind.Utc);
+        CalendarEvent Scheduled(string groupId, int hours) => new() { GroupId = groupId, Name = "Event" + hours,
+            TimeZoneId = "UTC", StartTime = shiftNow.AddHours(hours) };
+        var coverage = StaffActivityReport.Build("g", new Dictionary<string,string> { ["u"] = "Staff", ["v"] = "Host" },
+            [new("u", "room:1", shiftNow.AddHours(-2), shiftNow, ""), new("v", "room:1", shiftNow.AddHours(-1), shiftNow, "")],
+            [], shiftNow.AddDays(-1), shiftNow);
+        Check(coverage.Present == 2 && coverage.Coverage == TimeSpan.FromHours(2), "Overlapping staff shifts double counted");
+        var upcoming = ShiftHandover.Upcoming([Scheduled("g", 2), Scheduled("g", -1), Scheduled("other", 0),
+            Scheduled("g", 1), Scheduled("g", 3)], "g", shiftNow);
+        Check(upcoming.Contains("Event1") && upcoming.EndsWith("Event2") && upcoming.Split('\n').Length == 2 &&
+            ShiftHandover.OpenCases([new("u", "Note", "", ""), new("u", "Report", "", ""),
+            new("u", "Report", "", "", State: "Reviewed")]) == "1 open reports", "Shift handover scope and order");
         Task.Run(async () =>
         {
+            var deliveryOptions = new DbContextOptionsBuilder<VRCGroupTools.Data.AppDbContext>()
+                .UseSqlite($"Data Source={services.Root}/deliveries.db;Pooling=False").Options;
+            using (var db = new VRCGroupTools.Data.AppDbContext(deliveryOptions)) await db.Database.EnsureCreatedAsync();
+            var history = new DeliveryHistory(() => new(deliveryOptions));
+            var config = services.Groups[0];
+            var previousUrl = config.DiscordWebhookMemberEvents;
+            bool previousJoins = config.DiscordNotifyUserJoins;
+            try
+            {
+                config.DiscordWebhookMemberEvents = "https://discord.com/api/webhooks/123/private";
+                config.DiscordNotifyUserJoins = true;
+                var offline = new Offline();
+                using var http = new HttpClient(offline);
+                var discord = new DiscordWebhookService((ISettingsService)services.GetService(typeof(ISettingsService))!, http) { History = history };
+                var item = new AuditLogEntry { Id = "gaul_123", ActorName = "private", EventType = "group.user.join" };
+                offline.Responses.Enqueue((HttpStatusCode.Forbidden, "private"));
+                await discord.DeliverAsync(item, config.GroupId, default);
+                Check((await history.ReadAsync(config.GroupId)).Single().State == DeliveryState.Rejected, "Delivery category");
+                var until = DateTimeOffset.UtcNow.AddMinutes(2);
+                await history.RecordAsync(config.GroupId, item.Id, DeliveryState.CoolingDown, until);
+                Check((await history.ReadAsync(config.GroupId)).Single().RetryUtc == until, "Cooldown lost");
+                offline.Responses.Enqueue((HttpStatusCode.NoContent, ""));
+                await discord.DeliverAsync(item, config.GroupId, default);
+                using var check = new VRCGroupTools.Data.AppDbContext(deliveryOptions);
+                Check((await history.ReadAsync(config.GroupId)).Single().State == DeliveryState.Delivered &&
+                    !(await history.ReadAsync("other")).Any() && !(await check.AppSettings.SingleAsync()).Value.Contains("private"),
+                    "Receipt isolation, redaction or event identity");
+            }
+            finally { config.DiscordWebhookMemberEvents = previousUrl; config.DiscordNotifyUserJoins = previousJoins; }
             handler.Responses.Enqueue((HttpStatusCode.OK, """
                 [{"instanceId":"1","world":null,"owner":null,"worldName":"Fallback","ownerDisplayName":"Host"},
                  {"instanceId":"2","world":{"name":"Nested"},"owner":{"displayName":"Owner"}},
@@ -206,7 +248,11 @@ internal static class ReviewSafetyTests
         }
         var api = (IVRChatApiService)services.GetService(typeof(IVRChatApiService))!;
         var settings = (ISettingsService)services.GetService(typeof(ISettingsService))!;
-        var joins = new GroupJoinRequestsViewModel(api, settings) { Review = (_,_,_,_) => true };
+        var options = new DbContextOptionsBuilder<VRCGroupTools.Data.AppDbContext>()
+            .UseSqlite($"Data Source={services.Root}/joins.db;Pooling=False").Options;
+        using (var db = new VRCGroupTools.Data.AppDbContext(options)) db.Database.EnsureCreated();
+        GroupJoinRequestsViewModel NewRequests() => new(api, settings) { Journal = new(() => new(options)), Review = (_,_,_,_) => true };
+        var joins = NewRequests();
         int writes = 0;
         string created = "first";
         var result = JoinDecision.Rejected;
@@ -237,6 +283,18 @@ internal static class ReviewSafetyTests
             Check(writes == 2, "Retried uncertain decision");
             Wait(joins.RefreshCommand.ExecuteAsync(null)); Approve();
             Check(writes == 2, "Refresh lost previous outcome");
+            joins.ResetGroup();
+            joins = NewRequests();
+            Wait(joins.RefreshCommand.ExecuteAsync(null)); Approve();
+            Check(writes == 2 && joins.JoinRequests.Single().Outcome.Contains("Unconfirmed"), "Restart replayed an uncertain request");
+            joins.AutoAcceptEnabled = true;
+            joins.IsMonitoring = true;
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (joins.IsLoading && DateTime.UtcNow < deadline) { Program.Pump(); Thread.Sleep(5); }
+            joins.IsMonitoring = false;
+            joins.AutoAcceptEnabled = false;
+            Check(!joins.IsLoading && writes == 2 && joins.JoinRequests.Single().Outcome.Contains("Unconfirmed"),
+                "Automatic approval replayed a pending decision");
             created = "second"; result = JoinDecision.Confirmed;
             Wait(joins.RefreshCommand.ExecuteAsync(null)); Approve(); Approve();
             Check(writes == 3, "Replayed confirmed action");
@@ -246,6 +304,27 @@ internal static class ReviewSafetyTests
             Wait(bulk.PreviewListAsync());
             Check(bulk.Results.Count == 2 && bulk.Results.All(r => r.Outcome == "Hold") && !bulk.IsRunning,
                 "Local invite preview");
+            var file = Path.Combine(services.Root, "preview.db");
+            using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={file};Pooling=False"))
+            {
+                db.Open();
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = "CREATE TABLE people(user_id TEXT); INSERT INTO people VALUES ($user), (upper($user)), (NULL), ('invalid')";
+                cmd.Parameters.AddWithValue("$user", user);
+                cmd.ExecuteNonQuery();
+            }
+            var original = File.ReadAllBytes(file);
+            var previous = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
+            try
+            {
+                Wait(bulk.LoadDatabaseAsync(file));
+                Wait(bulk.PreviewSqliteAsync());
+            }
+            finally { SynchronizationContext.SetSynchronizationContext(previous); }
+            Check(bulk.Results.Single().Outcome == "Hold" && !bulk.IsRunning &&
+                bulk.StatusText.Contains("Invalid rows 2 · Duplicates 1") && original.SequenceEqual(File.ReadAllBytes(file)),
+                "SQLite preview changed source or exclusions");
             bulk.Results.Clear(); bulk.UserIdsText = "";
         }
         finally { services.OverrideCall = null; }

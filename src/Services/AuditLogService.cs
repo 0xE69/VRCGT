@@ -698,8 +698,10 @@ public class AuditLogService : IAuditLogService, IDisposable
                 attempted++;
                 try
                 {
-                    if (await _discordService.SendAuditEventAsync(log.EventType, log.ActorName ?? "Unknown",
-                        log.TargetName, log.Description, groupId, token))
+                    if (_discordService is DiscordWebhookService discord
+                        ? await discord.DeliverAsync(log, groupId, token)
+                        : await _discordService.SendAuditEventAsync(log.EventType, log.ActorName ?? "Unknown",
+                            log.TargetName, log.Description, groupId, token))
                         sentIds.Add(log.Id);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { break; }

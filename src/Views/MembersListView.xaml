@@ -154,6 +154,7 @@
                                 <!-- Current Roles -->
                                 <Border Background="{DynamicResource VrcCanvas}" CornerRadius="6" Padding="10" Margin="0,10,0,0">
                                     <StackPanel>
+                                        <Button Content="Verify roles" Command="{Binding VerifyRolesCommand}" Margin="0,0,0,8" ToolTip="Read current roles from VRChat without sending another change." />
                                         <TextBlock Text="Current roles" Foreground="{DynamicResource VrcSubtle}" FontSize="12" Margin="0,0,0,8" />
                                         <ItemsControl ItemsSource="{Binding MemberRoles}">
                                             <ItemsControl.ItemTemplate>

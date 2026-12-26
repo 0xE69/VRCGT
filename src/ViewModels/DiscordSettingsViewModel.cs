@@ -11,6 +11,24 @@ public partial class DiscordSettingsViewModel : ObservableObject
     private readonly ISettingsService _settingsService;
     private readonly IDiscordWebhookService _discordService;
     private string? _loadedGroupId;
+    [ObservableProperty] private string _deliverySummary = "Load the latest 500 audit deliveries for this group.";
+    [ObservableProperty] private object? _deliveryRows;
+
+    [RelayCommand]
+    private async Task LoadDeliveriesAsync()
+    {
+        if (_loadedGroupId is not { } group || group != _settingsService.CurrentGroupId) return;
+        DeliveryRows = null;
+        DeliverySummary = "Loading local receipts…";
+        try
+        {
+            var rows = await Task.Run(() => new DeliveryHistory(() => new()).ReadAsync(group));
+            if (_loadedGroupId != group || group != _settingsService.CurrentGroupId) return;
+            DeliveryRows = rows;
+            DeliverySummary = $"{rows.Count} recent audit events · Latest recorded outcome per event. No automatic replay.";
+        }
+        catch { DeliverySummary = "Could not read local delivery history."; }
+    }
     private bool _isLoading = false; // Prevent auto-save during initial load
 
     // Webhook URLs per category
@@ -204,6 +222,8 @@ public partial class DiscordSettingsViewModel : ObservableObject
         _isLoading = true; // Prevent auto-save during load
         
         var current = _settingsService.GetCurrentGroupConfig();
+        DeliveryRows = null;
+        DeliverySummary = "Load the latest 500 audit deliveries for this group.";
         _loadedGroupId = current?.GroupId;
         SharedWebhook = "";
         var groupConfig = current ?? new GroupConfiguration();

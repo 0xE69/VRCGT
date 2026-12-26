@@ -126,10 +126,10 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
         if (new FileInfo(file).Length > Limit) throw new IOException("Encrypted backups support up to 256 MB. Use Settings → Export for larger databases.");
     }
 
-    private string Unpack(string file)
+    private string Unpack(string file, string? drillPath = null)
     {
         CheckSize(file);
-        var destination = Path.Combine(Path.GetDirectoryName(workspace.DatabasePath)!, $"Recovered-{Guid.NewGuid():N}.db");
+        var destination = drillPath ?? Path.Combine(Path.GetDirectoryName(workspace.DatabasePath)!, $"Recovered-{Guid.NewGuid():N}.db");
         var data = ProtectedData.Unprotect(File.ReadAllBytes(file), null, DataProtectionScope.CurrentUser);
         try
         {
@@ -143,14 +143,55 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
 
     public string Recover(string file) => Unpack(file);
 
-    private static long[] Counts(string path)
+    private sealed record Snapshot(Dictionary<string,string> Schema, Dictionary<string,long> Rows,
+        Dictionary<(string Group, string User), HashSet<string>> Roles);
+
+    private static Snapshot Inspect(string path)
     {
         using var db = Open(path);
         using var cmd = db.CreateCommand();
-        cmd.CommandText = "SELECT (SELECT count(*) FROM AuditLogs), (SELECT count(*) FROM GroupMembers), (SELECT count(*) FROM SecurityIncidents)";
-        using var row = cmd.ExecuteReader();
-        row.Read();
-        return [row.GetInt64(0), row.GetInt64(1), row.GetInt64(2)];
+        cmd.CommandText = "PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;";
+        cmd.ExecuteNonQuery();
+        using var transaction = db.BeginTransaction(deferred: true);
+        cmd.Transaction = transaction;
+        cmd.CommandText = "SELECT type, name, sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND sql IS NOT NULL ORDER BY name";
+        var schema = new Dictionary<string,string>();
+        var tables = new List<string>();
+        using (var reader = cmd.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                var type = reader.GetString(0);
+                var name = reader.GetString(1);
+                schema[type + " " + name] = reader.GetString(2);
+                if (type == "table" && !reader.GetString(2).StartsWith("CREATE VIRTUAL", StringComparison.OrdinalIgnoreCase))
+                    tables.Add(name);
+            }
+        }
+        var counts = new Dictionary<string,long>();
+        foreach (var table in tables)
+        {
+            cmd.CommandText = $"SELECT COUNT(*) FROM \"{table.Replace("\"", "\"\"")}\"";
+            counts[table] = (long)cmd.ExecuteScalar()!;
+        }
+        var roles = new Dictionary<(string,string), HashSet<string>>();
+        cmd.CommandText = "SELECT Key, Value FROM AppSettings WHERE Key GLOB 'group_members_*'";
+        using (var reader = cmd.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                var group = reader.GetString(0)["group_members_".Length..];
+                using var roster = System.Text.Json.JsonDocument.Parse(reader.GetString(1));
+                if (roster.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array) continue;
+                foreach (var member in roster.RootElement.EnumerateArray())
+                {
+                    if (!member.TryGetProperty("UserId", out var uid) || uid.GetString() is not { Length: > 0 } user ||
+                        !member.TryGetProperty("RoleIds", out var ids) || ids.ValueKind != System.Text.Json.JsonValueKind.Array) continue;
+                    roles[(group,user)] = ids.EnumerateArray().Select(x => x.GetString()).OfType<string>().ToHashSet();
+                }
+            }
+        }
+        return new(schema, counts, roles);
     }
 
     public string Forecast(int frequency, bool rotate)
@@ -163,15 +204,44 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
 
     public string Compare(string file)
     {
-        var temp = Unpack(file);
+        var directory = Directory.CreateTempSubdirectory("VRCGT-rehearsal-");
+        var drill = new WorkspaceDatabase(directory.FullName);
         try
         {
-            var saved = Counts(temp);
-            var live = Counts(workspace.DatabasePath);
-            string[] labels = ["Audit records", "Cached memberships", "Security incidents"];
-            var bytes = new FileInfo(temp).Length;
-            return $"Verified rehearsal · {bytes / 1048576d:N1} MB · Active workspace unchanged\nBackup → current workspace\n" + string.Join("     ", labels.Select((s,i) => $"{s}   {saved[i]:N0} → {live[i]:N0}"));
+            Unpack(file, drill.DefaultPath);
+            drill.Prepare();
+            drill.Migrate();
+            WorkspaceDatabase.Verify(drill.DatabasePath);
+            var saved = Inspect(drill.DatabasePath);
+            var live = Inspect(workspace.DatabasePath);
+            var changes = saved.Schema.Keys.Union(live.Schema.Keys)
+                .Where(k => saved.Schema.GetValueOrDefault(k) != live.Schema.GetValueOrDefault(k)).ToList();
+            var lines = new List<string>
+            {
+                "Verified disposable workspace · Active workspace unchanged",
+                changes.Count == 0 ? "Schema matches" : $"Schema differences ({changes.Count}) · {string.Join(", ", changes.Take(12))}"
+            };
+            var common = saved.Roles.Keys.Intersect(live.Roles.Keys).ToList();
+            var removed = common.Sum(k => saved.Roles[k].Except(live.Roles[k]).Count());
+            var added = common.Sum(k => live.Roles[k].Except(saved.Roles[k]).Count());
+            lines.Add($"Cached roles · {common.Count:N0} matched memberships · {saved.Roles.Count - common.Count:N0} backup only · {live.Roles.Count - common.Count:N0} current only");
+            lines.Add(common.Count == 0 ? "No comparable cached memberships" :
+                $"Role assignments · {removed:N0} backup only · {added:N0} current only");
+            foreach (var key in common.Where(k => !saved.Roles[k].SetEquals(live.Roles[k])).Take(10))
+            {
+                var before = string.Join(", ", saved.Roles[key].Except(live.Roles[key]));
+                var after = string.Join(", ", live.Roles[key].Except(saved.Roles[key]));
+                lines.Add($"{key.Group} · {key.User}  {(!string.IsNullOrEmpty(before) ? "− " + before : "")}  {(!string.IsNullOrEmpty(after) ? "+ " + after : "")}");
+            }
+            lines.Add("Table rows · Backup → current");
+            foreach (var table in saved.Rows.Keys.Union(live.Rows.Keys).Order())
+                lines.Add($"{table}   {(saved.Rows.TryGetValue(table, out var a) ? a.ToString("N0") : "missing")} → {(live.Rows.TryGetValue(table, out var b) ? b.ToString("N0") : "missing")}");
+            return string.Join("\n", lines);
         }
-        finally { File.Delete(temp); }
+        finally
+        {
+            // Delete only the private directory created by this invocation.
+            directory.Delete(recursive: true);
+        }
     }
 }

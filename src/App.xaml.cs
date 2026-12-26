@@ -237,7 +237,9 @@ public partial class App : Application
         services.AddSingleton<ISecurityMonitorService, SecurityMonitorService>();
         services.AddSingleton<IMemberBackupService, MemberBackupService>();
         services.AddSingleton<IAuditLogService, AuditLogService>();
-        services.AddSingleton<IDiscordWebhookService, DiscordWebhookService>();
+        services.AddSingleton<IDiscordWebhookService>(provider =>
+            new DiscordWebhookService(provider.GetRequiredService<ISettingsService>(), provider.GetService<System.Net.Http.HttpClient>())
+            { History = new(() => new VRCGroupTools.Data.AppDbContext()) });
         services.AddSingleton<IDiscordPresenceService, DiscordPresenceService>();
         services.AddSingleton<ICalendarEventService, CalendarEventService>();
         services.AddSingleton<OpenInstanceAnnouncementService>();

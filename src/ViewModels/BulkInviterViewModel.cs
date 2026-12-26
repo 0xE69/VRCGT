@@ -127,17 +127,29 @@ public partial class BulkInviterViewModel : ObservableObject
         SkippedCount++;
     }
 
-    internal async Task PreviewListAsync()
+    internal Task PreviewListAsync() => PreviewSourceAsync(false);
+    internal Task PreviewSqliteAsync() => PreviewSourceAsync(true);
+
+    private async Task PreviewSourceAsync(bool sqlite)
     {
-        if (!CanEditSource || ReadContext() is not { } context) return;
+        if (!CanEditSource) return;
+        if (ReadContext() is not { } context) { StatusText = "Log in and select a group first."; return; }
+        if (sqlite && !CanStartSqlite()) { StatusText = "Select a database, table and user ID column."; return; }
         var input = UserIdsText;
-        var ids = ParseUserIds();
-        if (ids.Count == 0) { StatusText = "Enter IDs to preview."; return; }
+        var path = DatabasePath;
+        var table = SelectedTable;
+        var column = SelectedColumn;
+        IsLoadingSource = true;
+        Results.Clear();
+        StatusText = "Checking local eligibility…";
         try
         {
+            var (ids, invalid, duplicates) = sqlite ? await _source.PreviewAsync(path, table!.Name, column!) : (ParseUserIds(), 0, 0);
             var history = (await _ledger.ReadAsync(context.GroupId)).ToDictionary(x => x.UserId, x => x.State);
             var roster = await _ledger.ReadMembershipAsync(context.GroupId);
-            if (!CanEditSource || input != UserIdsText || ReadContext() != context) return;
+            if (IsRunning || input != UserIdsText || ReadContext() != context ||
+                path != DatabasePath || table != SelectedTable || column != SelectedColumn)
+            { StatusText = "Source or account changed. Preview again."; return; }
             var senders = Accounts.Where(a => a.IsSelected).ToArray();
             DateTimeOffset until;
             lock (_pauseLock) until = _resumeAt;
@@ -145,6 +157,7 @@ public partial class BulkInviterViewModel : ObservableObject
                 if (sender.Api.GroupInviteRetryAfterUtc > until) until = sender.Api.GroupInviteRetryAfterUtc;
             var delay = until - DateTimeOffset.UtcNow;
             int held = 0;
+            var counts = new Dictionary<string, int>();
             Results.Clear();
             foreach (var id in ids)
             {
@@ -153,14 +166,17 @@ public partial class BulkInviterViewModel : ObservableObject
                     history.TryGetValue(id, out var state) && state is GroupInviteState.Sent or GroupInviteState.Unknown or GroupInviteState.InFlight
                         ? $"Invite history · {state}" :
                     roster?.MemberIds.Contains(id) == true ? "Member in local cache" : "";
-                if (reason.Length > 0) held++;
+                if (reason.Length > 0) { held++; counts[reason] = counts.GetValueOrDefault(reason) + 1; }
                 if (Results.Count < 500) Results.Add(new BulkInviteResult { UserId = id, Outcome = reason.Length > 0 ? "Hold" : "Review",
                     Detail = reason.Length > 0 ? reason : "Needs live membership and profile checks" });
             }
-            StatusText = $"Local preview · {held} flagged of {ids.Count} unique IDs · first 500 shown · nothing sent · " +
+            StatusText = (sqlite ? $"SQLite · Invalid rows {invalid} · Duplicates {duplicates} · " : "") +
+                string.Concat(counts.Select(c => $"{c.Key} {c.Value} · ")) +
+                $"Needs live checks {ids.Count - held} · Local preview · {held} flagged of {ids.Count} unique IDs · first 500 shown · nothing sent · " +
                 (delay > TimeSpan.Zero ? $"Cooldown {Math.Ceiling(delay.TotalMinutes)} min" : "No known cooldown");
         }
-        catch { StatusText = "Local history unavailable. Nothing sent."; }
+        catch { StatusText = "Source or local history unavailable. Nothing sent."; }
+        finally { IsLoadingSource = false; }
     }
 
     private List<string> ParseUserIds()

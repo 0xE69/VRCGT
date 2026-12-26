@@ -48,7 +48,7 @@ public partial class OperationsWindow : Window
             case 3:
                 if (Bulk.LoadAccountsCommand.CanExecute(null)) Bulk.LoadAccountsCommand.Execute(null);
                 break;
-            case 4: _ = Storage(() => "Compare counts before recovery. Your active database stays in place.", true); break;
+            case 4: _ = Storage(() => "Rehearse recovery to compare schema, table counts and cached roles in a disposable workspace.", true); break;
         }
     }
 

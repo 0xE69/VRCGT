@@ -23,7 +23,7 @@
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <Grid MinHeight="490">
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="190"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="190"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <DockPanel Margin="0,0,0,15">
                 <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource VrcSecondaryButton}" VerticalAlignment="Center"/>
                 <Border Style="{StaticResource VrcHeaderIcon}"><md:PackIcon Kind="ViewDashboardOutline" Style="{StaticResource VrcHeaderGlyph}"/></Border>
@@ -111,7 +111,24 @@
                     </DockPanel>
                 </Grid>
             </Border>
-            <UniformGrid Grid.Row="3" Columns="3" Margin="0,0,-10,0">
+            <Border Grid.Row="3" Style="{StaticResource Tile}" Margin="0,0,0,10" Padding="14,10">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="1.45*"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,12,0">
+                        <TextBlock Text="Shift handover · Upcoming events" Style="{StaticResource Hint}"/>
+                        <TextBlock Text="{Binding NextEvents}" TextTrimming="CharacterEllipsis" ToolTip="{Binding NextEvents}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="Observed · Last 24 hours" Style="{StaticResource Hint}"/>
+                        <TextBlock Text="{Binding StaffCoverage}" TextWrapping="Wrap" Margin="0,4,8,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="People &amp; safety" Style="{StaticResource Hint}"/>
+                        <TextBlock Text="{Binding OpenCases}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <UniformGrid Grid.Row="4" Columns="3" Margin="0,0,-10,0">
                 <Border Style="{StaticResource Tile}">
                     <Button Command="{Binding Main.SelectModuleCommand}" CommandParameter="Security" Style="{StaticResource Jump}" AutomationProperties.Name="Security">
                         <Grid>

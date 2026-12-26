@@ -160,6 +160,18 @@ internal static class Program
             finally { app.Shutdown(); Dispatcher.CurrentDispatcher.InvokeShutdown(); }
             return 0;
         }
+        if (args.Contains("--storage-only"))
+        {
+            Task.Run(() => WorkspaceTests.Storage(services)).GetAwaiter().GetResult();
+            return 0;
+        }
+        if (args.Contains("--review-only"))
+        {
+            var model = (MainViewModel)services.GetService(typeof(MainViewModel))!;
+            model.Initialize();
+            ReviewSafetyTests.Run(model, services);
+            return 0;
+        }
         if (args.Contains("--members-only"))
         {
             var model = (MainViewModel)services.GetService(typeof(MainViewModel))!;

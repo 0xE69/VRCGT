@@ -205,6 +205,22 @@
                     <views:OpenInstanceAnnouncementsView DataContext="{Binding OpenInstances}"/>
                 </ScrollViewer>
             </TabItem>
+            <TabItem Header="Delivery history">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <Button DockPanel.Dock="Right" Content="Load history" Command="{Binding LoadDeliveriesCommand}" Style="{StaticResource VrcPrimaryButton}"/>
+                        <TextBlock Text="{Binding DeliverySummary}" VerticalAlignment="Center" Style="{StaticResource VrcDescription}"/>
+                    </DockPanel>
+                    <DataGrid ItemsSource="{Binding DeliveryRows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Local time" Binding="{Binding When}" Width="145"/>
+                            <DataGridTextColumn Header="Audit event ID" Binding="{Binding EventId}" Width="*" MinWidth="175"/>
+                            <DataGridTextColumn Header="Delivery" Binding="{Binding Outcome}" Width="190"/>
+                            <DataGridTextColumn Header="Cooldown ends" Binding="{Binding Retry}" Width="145"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
         </TabControl>
     </DockPanel>
 </UserControl>

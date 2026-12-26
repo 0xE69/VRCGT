@@ -51,10 +51,9 @@ public partial class MembersListViewModel : ObservableObject
     private int _loadVersion;
 
     internal Func<string,string,string[],string,bool> ReviewRemoval { get; set; } = Views.ActionReview.Confirm;
-    private readonly HashSet<(string User, string Role)> _uncertain = [];
+    internal RoleChangeJournal Journal { get; set; } = new(() => new VRCGroupTools.Data.AppDbContext());
     public void ResetGroup()
     {
-        _uncertain.Clear();
         _loadVersion++;
         _loadedGroup = null;
         _directory = new([]);
@@ -97,7 +96,6 @@ public partial class MembersListViewModel : ObservableObject
                 if (version != _loadVersion) return;
                 await _cacheService.SaveAsync(key, rows);
                 if (version != _loadVersion) return;
-                _uncertain.Clear();
                 Status = $"Refreshed {rows.Count:N0} members and saved them locally.";
             }
             else Status = rows == null ? "No saved roster. Choose Refresh." : $"Loaded {rows.Count:N0} members from SQLite.";
@@ -113,6 +111,10 @@ public partial class MembersListViewModel : ObservableObject
             _directory = _liveRoles ? new MemberRoleDirectory(fresh) : names;
             if (needRoles && !_liveRoles && cached.Count > 0) Status += " Showing saved role names.";
             CloseMemberPanel();
+            var pending = await Journal.PendingAsync(group);
+            if (version != _loadVersion || group != _mainViewModel.GroupId) return;
+            foreach (var row in rows.Where(r => pending.Contains(r.UserId))) row.RoleOutcome = "Unconfirmed · Verify roles";
+            if (pending.Count > 0) Status += $"  {pending.Count} members need role verification.";
             ReplaceMembers(rows);
             if (RoleFilters.Any(role => !role.CanEdit))
                 Status += " Some role names are unavailable. Choose Refresh to retry.";
@@ -217,6 +219,38 @@ public partial class MembersListViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task VerifyRolesAsync()
+    {
+        var group = _mainViewModel.GroupId;
+        if (IsBusy || SelectedMember is not { } target || string.IsNullOrWhiteSpace(group)) return;
+        var version = _loadVersion;
+        var session = _apiService.InvitationSession;
+        bool Current() => group == _mainViewModel.GroupId && session == _apiService.InvitationSession && SelectedMember == target;
+        IsBusy = true;
+        try
+        {
+            var roles = await Journal.VerifyAsync(_apiService, group, target.UserId, Current);
+            if (!Current()) return;
+            if (roles == null) { Status = "Roles could not be verified. Pending changes remain blocked."; return; }
+            target.RoleIds = roles;
+            target.RoleOutcome = "Verified";
+            MemberRoles = new(roles.Select(id => new GroupRoleDisplay { RoleId = id, Name = _directory.Name(id),
+                CanEdit = _liveRoles && _directory.IsKnown(id) }));
+            ReplaceMembers(Members.ToList());
+            Status = "Live roles verified. No changes were sent.";
+            var cached = await _cacheService.LoadAsync<List<GroupMember>>($"group_members_{group}");
+            if (Current() && cached?.FirstOrDefault(m => m.UserId == target.UserId) is { } saved)
+            {
+                saved.RoleIds = roles;
+                saved.RoleOutcome = "";
+                await _cacheService.SaveAsync($"group_members_{group}", cached);
+            }
+        }
+        catch { if (Current()) Status = "Could not complete role verification or update local storage. Verify again."; }
+        finally { if (version == _loadVersion) IsBusy = false; }
+    }
+
+    [RelayCommand]
     private void CloseMemberPanel()
     {
         ShowMemberPanel = false;
@@ -241,15 +275,10 @@ public partial class MembersListViewModel : ObservableObject
         Status = $"Assigning role {role.Name}...";
         try
         {
-            if (_uncertain.Contains((target.UserId, role.RoleId)))
-            {
-                Status = "Refresh the roster to verify the previous change first.";
-                return;
-            }
             var session = _apiService.InvitationSession;
             bool Valid() => _mainViewModel.GroupId == groupId && SelectedMember == target &&
                 _apiService.InvitationSession == session && Members.Contains(target);
-            var success = await _apiService.ChangeIncidentRoleAsync(groupId, target.UserId, role.RoleId, true, Valid);
+            var success = await Journal.ChangeAsync(_apiService, groupId, target.UserId, role.RoleId, true, Valid);
             if (!Valid()) return;
             if (success)
             {
@@ -264,10 +293,9 @@ public partial class MembersListViewModel : ObservableObject
             }
             else
             {
-                _uncertain.Add((target.UserId, role.RoleId));
                 target.RoleOutcome = $"{role.Name} · unconfirmed";
                 ReplaceMembers(Members.ToList());
-                Status = $"{target.DisplayName} · {role.Name} · Change unconfirmed. Refresh membership before retrying.";
+                Status = $"{target.DisplayName} · {role.Name} · Change unconfirmed. Choose Verify roles before retrying.";
             }
         }
         catch (Exception ex)
@@ -294,17 +322,12 @@ public partial class MembersListViewModel : ObservableObject
         
         try
         {
-            if (_uncertain.Contains((target.UserId, role.RoleId)))
-            {
-                Status = "Refresh the roster to verify the previous change first.";
-                return;
-            }
             var session = _apiService.InvitationSession;
             bool Valid() => _mainViewModel.GroupId == groupId && SelectedMember == target &&
                 _apiService.InvitationSession == session && Members.Contains(target);
             if (!Valid() || !ReviewRemoval("Remove role", groupId, [$"{target.DisplayName} · {target.UserId}"],
                 $"Remove {role.Name} ({role.RoleId}) from this member?") || !Valid()) return;
-            var success = await _apiService.ChangeIncidentRoleAsync(groupId, target.UserId, role.RoleId, false, Valid);
+            var success = await Journal.ChangeAsync(_apiService, groupId, target.UserId, role.RoleId, false, Valid);
             if (!Valid()) return;
             if (success)
             {
@@ -318,10 +341,9 @@ public partial class MembersListViewModel : ObservableObject
             }
             else
             {
-                _uncertain.Add((target.UserId, role.RoleId));
                 target.RoleOutcome = $"{role.Name} · unconfirmed";
                 ReplaceMembers(Members.ToList());
-                Status = $"{target.DisplayName} · {role.Name} · Change unconfirmed. Refresh membership before retrying.";
+                Status = $"{target.DisplayName} · {role.Name} · Change unconfirmed. Choose Verify roles before retrying.";
             }
         }
         catch (Exception ex)

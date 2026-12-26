@@ -79,7 +79,10 @@
                                     </UniformGrid>
                                     <TextBlock Text="Checks existing and new IDs every 60 seconds while VRCGT is open. Previously invited users are skipped."
                                                Style="{StaticResource VrcDescription}" FontSize="12" LineHeight="16" Margin="0,9,0,8"/>
+                                    <WrapPanel HorizontalAlignment="Right">
+                                    <Button Content="Preview SQLite" Click="PreviewSqlite_Click" IsEnabled="{Binding CanEditSource}" Margin="0,0,8,0"/>
                                     <Button Content="Start SQLite monitoring" Command="{Binding StartSqliteCommand}" Style="{StaticResource VrcPrimaryButton}" HorizontalAlignment="Right"/>
+                                    </WrapPanel>
                                 </StackPanel>
                             </TabItem>
                         </TabControl>
@@ -183,7 +186,7 @@
                                 <TextBlock Text="Results" Style="{StaticResource VrcSectionTitle}" Margin="0,0,14,0"/>
                                 <TextBlock Text="{Binding SummaryText}" TextWrapping="Wrap" VerticalAlignment="Center" HorizontalAlignment="Right"/>
                             </DockPanel>
-                            <TextBlock Text="{Binding StatusText}" Style="{StaticResource VrcDescription}" FontSize="12"/>
+                            <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Style="{StaticResource VrcDescription}" FontSize="12"/>
                             <TextBlock Text="{Binding ScanStatus}" Style="{StaticResource VrcDescription}" FontSize="12">
                                 <TextBlock.Visibility>
                                     <Binding ElementName="SourceTabs" Path="SelectedIndex" Converter="{StaticResource CountGreaterThanZeroToVisibilityConverter}"/>

@@ -14,6 +14,7 @@ namespace VRCGroupTools.ViewModels;
 
 public partial class GroupJoinRequestsViewModel : ObservableObject
 {
+    internal JoinDecisionJournal Journal { get; set; } = new(() => new());
     private readonly IVRChatApiService _apiService;
     private readonly ISettingsService _settingsService;
     private Timer? _autoAcceptTimer;
@@ -173,6 +174,7 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
             var login = _apiService.InvitationSession;
             var actor = _apiService.CurrentUserId;
             var requests = await _apiService.GetGroupJoinRequestsAsync(groupId);
+            var recorded = requests.Count == 0 ? new Dictionary<string, string>() : await Journal.ReadAsync(groupId);
             if (requests.Select(r => r.UserId).Distinct(StringComparer.OrdinalIgnoreCase).Count() != requests.Count)
                 throw new InvalidOperationException("Duplicate pending request");
             if (login != _apiService.InvitationSession || actor != _apiService.CurrentUserId) return;
@@ -190,6 +192,16 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
                 foreach (var request in requests)
                 {
                     var row = new JoinRequestItemViewModel(request, this);
+                    if (recorded.TryGetValue(JoinDecisionJournal.Key(groupId, request.UserId, request.CreatedAt), out var saved))
+                    {
+                        var parts = saved.Split('|');
+                        _results[(request.UserId, request.CreatedAt)] = (parts[0], parts.Last() switch
+                        {
+                            "confirmed" => JoinDecision.Confirmed,
+                            "refused" => JoinDecision.Rejected,
+                            _ => JoinDecision.Unknown
+                        });
+                    }
                     if (_results.TryGetValue((request.UserId, request.CreatedAt), out var last))
                         row.Outcome = Describe(last.Action, last.Decision);
                     JoinRequests.Add(row);
@@ -387,7 +399,7 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
             return JoinDecision.Stopped;
         row.IsProcessing = true;
         JoinDecision result;
-        try { result = await _apiService.DecideJoinAsync(group, key.UserId, action, Ready); }
+        try { result = await Journal.SendAsync(group, key.UserId, key.CreatedAt, action, Ready, _apiService); }
         catch { result = JoinDecision.Unknown; }
         finally { row.IsProcessing = false; }
         if (!Ready()) return JoinDecision.Stopped;

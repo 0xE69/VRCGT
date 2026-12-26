@@ -29,6 +29,42 @@ public class WebhookTestResult
 
 public class DiscordWebhookService : IDiscordWebhookService
 {
+    internal DeliveryHistory? History { get; set; }
+    private readonly AsyncLocal<Func<DeliveryState, DateTimeOffset?, Task>?> _receipt = new();
+
+    internal async Task<bool> DeliverAsync(AuditLogEntry log, string group, CancellationToken token)
+    {
+        if (History == null) return await SendAuditEventAsync(log.EventType, log.ActorName ?? "Unknown",
+            log.TargetName, log.Description, group, token);
+        var destination = GetWebhookUrlForEventType(log.EventType, group);
+        var history = History;
+        var previous = _receipt.Value;
+        var state = DeliveryState.Sending;
+        DateTimeOffset? lastCooldown = null;
+        async Task Record(DeliveryState status, DateTimeOffset? retry)
+        {
+            state = status;
+            lastCooldown = retry ?? lastCooldown;
+            await history.RecordAsync(group, log.Id, status, lastCooldown);
+        }
+        _receipt.Value = Record;
+        try
+        {
+            await Record(DeliveryState.Sending, null);
+            if (token.IsCancellationRequested || destination != GetWebhookUrlForEventType(log.EventType, group)) return false;
+            var sent = await SendAuditEventAsync(log.EventType, log.ActorName ?? "Unknown",
+                log.TargetName, log.Description, group, token);
+            if (sent) await Record(DeliveryState.Delivered, null);
+            return sent;
+        }
+        finally
+        {
+            _receipt.Value = previous;
+            if (state is DeliveryState.Sending or DeliveryState.CoolingDown)
+                await Record(token.IsCancellationRequested ? DeliveryState.Interrupted : DeliveryState.Unconfirmed, null);
+        }
+    }
+
     private readonly ISettingsService _settingsService;
     private readonly HttpClient _httpClient;
 
@@ -248,7 +284,12 @@ public class DiscordWebhookService : IDiscordWebhookService
                 throw new OperationCanceledException("Webhook destination or selection changed.");
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
             var response = await _httpClient.PostAsync(url, content, token);
-            if (response.StatusCode != HttpStatusCode.TooManyRequests) return response;
+            if (response.StatusCode != HttpStatusCode.TooManyRequests)
+            {
+                if (!response.IsSuccessStatusCode && _receipt.Value is { } failed)
+                    await failed((int)response.StatusCode >= 500 ? DeliveryState.ServerError : DeliveryState.Rejected, null);
+                return response;
+            }
 
             try
             {
@@ -262,6 +303,8 @@ public class DiscordWebhookService : IDiscordWebhookService
                     }
                     else if (until > _cooldowns.GetValueOrDefault(route)) _cooldowns[route] = until;
                 }
+                if (_receipt.Value is { } record)
+                    await record(attempt == MaxRetries ? DeliveryState.RateLimited : DeliveryState.CoolingDown, until);
                 if (attempt == MaxRetries)
                 {
                     Console.WriteLine("[DISCORD] HTTP 429. Retry limit reached.");

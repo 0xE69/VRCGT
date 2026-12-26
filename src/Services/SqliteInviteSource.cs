@@ -48,6 +48,24 @@ public sealed class SqliteInviteSource
         return tables;
     }, token);
 
+    public Task<(List<string> Ids, int Invalid, int Duplicates)> PreviewAsync(string path, string table, string column) =>
+        Task.Run(async () =>
+        {
+            using var db = await OpenAsync(path, default);
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = $"SELECT source.{Quote(column)} FROM {Quote(table)} AS source";
+            using var reader = await cmd.ExecuteReaderAsync();
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            int invalid = 0, duplicates = 0;
+            while (await reader.ReadAsync())
+            {
+                var id = Convert.ToString(reader.GetValue(0))?.Trim().ToLowerInvariant();
+                if (!ApprovalPublisher.Id(id, "usr")) invalid++;
+                else if (!ids.Add(id!)) duplicates++;
+            }
+            return (ids.ToList(), invalid, duplicates);
+        });
+
     public Task<List<string>> ReadAsync(string path, string table, string column, CancellationToken token = default) => Task.Run(async () =>
     {
         using var connection = await OpenAsync(path, token);

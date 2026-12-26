@@ -5,8 +5,12 @@ using VRCGroupTools.Services;
 namespace VRCGroupTools.ViewModels;
 
 public sealed partial class DashboardViewModel(MainViewModel main, IVRChatApiService api, ICacheService cache,
-    ISecurityMonitorService security) : ObservableObject
+    ISecurityMonitorService security, ICalendarEventService? calendar = null) : ObservableObject
 {
+    [ObservableProperty] private string _nextEvents = "—";
+    [ObservableProperty] private string _staffCoverage = "—";
+    [ObservableProperty] private string _openCases = "—";
+    internal Func<VRCGroupTools.Data.AppDbContext> OpenHistory { get; set; } = () => new();
     public MainViewModel Main { get; } = main;
     [ObservableProperty] private string _background = "Checking…";
     [ObservableProperty] private string _backgroundNote = "View activity";
@@ -68,6 +72,7 @@ public sealed partial class DashboardViewModel(MainViewModel main, IVRChatApiSer
 
     public void ChangeGroup(string? id)
     {
+        NextEvents = StaffCoverage = OpenCases = "—";
         _generation++;
         _group = id;
         Busy = false;
@@ -144,6 +149,12 @@ public sealed partial class DashboardViewModel(MainViewModel main, IVRChatApiSer
                 if (!Current()) return;
             }
             Plot();
+            if (Main.SelectedGroup is { } selected && selected.GroupId == group)
+            {
+                var shift = await ShiftHandover.LoadAsync(selected, cache, calendar, OpenHistory);
+                if (!Current()) return;
+                (NextEvents, StaffCoverage, OpenCases) = (shift.Events, shift.Coverage, shift.Cases);
+            }
             var rooms = await Read(() => api.GetGroupInstancesAsync(group), reason => problems.Add(("Instances", reason)));
             if (!Current()) return;
             if (rooms != null) Success();
