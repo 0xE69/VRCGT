@@ -188,9 +188,11 @@ internal static class WorkspaceTests
         Query(clean.DatabasePath, """
             INSERT INTO AppSettings(Key,Value,LastUpdated) VALUES('group_members_demo','[{"UserId":"member","RoleIds":["host","shared"]}]',datetime('now'));
             """);
+        Check(recovery.UpgradeReview().Contains("No encrypted recovery"), "Missing recovery copy not reported");
         var encrypted = recovery.Run()!;
         Query(clean.DatabasePath, """
             UPDATE AppSettings SET Value='[{"UserId":"member","RoleIds":["staff","shared"]},{"UserId":"new","RoleIds":["extra"]}]' WHERE Key='group_members_demo';
+            INSERT INTO AppSettings(Key,Value,LastUpdated) VALUES('pj.demo.row','test',datetime('now'));
             CREATE TABLE DrillOnly(Value TEXT);
             INSERT INTO DrillOnly VALUES('test');
             """);
@@ -201,7 +203,12 @@ internal static class WorkspaceTests
             "Rehearsal missed schema, cached role changes, or modified current data");
         Check(recovery.Run() == null && recovery.List().Length == 1, "Duplicate scheduled backup");
         Check(recovery.Compare(encrypted).Contains("Verified"), "Encrypted comparison failed");
+        Check(recovery.UpgradeReview().Contains("Pending actions   0 → 1"), "Pending work missing from upgrade check");
         var recovered = recovery.Recover(encrypted);
+        Check(recovery.CompareWorkingCopy(recovered).Contains("Pending actions   0 → 1") &&
+            recovery.CompareWorkingCopy(recovered).Contains("Open incidents") &&
+            (long)Query(recovered,"SELECT COUNT(*) FROM AppSettings WHERE Key='pj.demo.row'")! == 0,
+            "Working copy comparison mutated data or omitted pending work");
         WorkspaceDatabase.Verify(recovered);
         Check(recovered != clean.DatabasePath && recovery.Run(beforeRemoval:true) != null, "Recovery overwrote live database or skipped role protection");
         recovery.Configure(7,false);

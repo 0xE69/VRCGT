@@ -1,8 +1,84 @@
 using System.Windows.Controls;
+using System.Windows;
+using Microsoft.Extensions.DependencyInjection;
+using VRCGroupTools.Services;
 
 namespace VRCGroupTools.Views;
 
 public partial class ActivityCentreView : UserControl
 {
     public ActivityCentreView() => InitializeComponent();
+
+    private void Pending_Click(object sender, RoutedEventArgs e)
+    {
+        var api = App.Services.GetRequiredService<IVRChatApiService>();
+        if (Window.GetWindow(this) is not MainWindow owner || api.CurrentGroupId is not string group) return;
+        var session = api.InvitationSession;
+        var store = new PendingActions(() => new(), group);
+        var dialog = new Window { Owner = owner, Title = "Pending actions", Width = 860, Height = 475,
+            MinWidth = 600, MinHeight = 370, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        dialog.SetResourceReference(BackgroundProperty, "VrcCanvas");
+        dialog.SetResourceReference(ForegroundProperty, "VrcText");
+        bool Current() => dialog.IsVisible && api.CurrentGroupId == group && api.InvitationSession == session && api.IsLoggedIn;
+        var panel = new DockPanel { Margin = new Thickness(20) };
+        var info = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,10,0,12) };
+        var buttons = new WrapPanel();
+        var table = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, SelectionMode = DataGridSelectionMode.Single };
+        foreach (var field in new[] { "When","Action","User","Role","Incident" })
+            table.Columns.Add(new DataGridTextColumn { Header = field, Binding = new System.Windows.Data.Binding(field) });
+        void DockAt(UIElement element,Dock dock) { DockPanel.SetDock(element,dock); panel.Children.Add(element); }
+        DockAt(new TextBlock { Text = "Pending actions",FontSize = 21,FontWeight = FontWeights.SemiBold,Margin = new Thickness(0,0,0,14) },Dock.Top);
+        DockAt(buttons,Dock.Bottom);
+        DockAt(info,Dock.Bottom);
+        panel.Children.Add(table);
+        dialog.Content = panel;
+        PendingItem? verified = null;
+        async Task Run(Func<Task> work)
+        {
+            if (!Current()) { dialog.Close(); return; }
+            panel.IsEnabled = false;
+            try { await work(); }
+            catch { info.Text = "Could not complete the check. Reload the list."; }
+            finally { panel.IsEnabled = true; if (dialog.IsVisible && !Current()) dialog.Close(); }
+        }
+        async Task Load()
+        {
+            verified = null;
+            var rows = await store.ReadAsync();
+            table.ItemsSource = rows;
+            info.Text = rows.Count == 0 ? "No pending actions in this group." : "Select an action. Verify reads VRChat without sending another change.";
+        }
+        void ButtonFor(string text, Func<Task> action)
+        {
+            var button = new Button { Content = text, Margin = new Thickness(0,4,8,0) };
+            button.Click += async (_,_) => await Run(action);
+            buttons.Children.Add(button);
+        }
+        ButtonFor("Reload",Load);
+        ButtonFor("Verify", async () =>
+        {
+            if (table.SelectedItem is not PendingItem row) return;
+            info.Text = await store.VerifyAsync(row,api,Current);
+            verified = row;
+        });
+        ButtonFor("Member history", () =>
+        {
+            if (table.SelectedItem is PendingItem row) { dialog.Close(); owner.ShowOperations(0,row.User); }
+            return Task.CompletedTask;
+        });
+        ButtonFor("Mark reviewed", async () =>
+        {
+            if (table.SelectedItem is not PendingItem row || verified != row) { info.Text = "Verify the selected entry first."; return; }
+            if (row.Key.StartsWith("pending.role.")) { info.Text = "Use Members → Verify roles to reconcile this member."; return; }
+            if (MessageBox.Show(dialog, $"Archive this local reminder?\n{row.Details}\nNo permissions or retry protections will change.",
+                "Review action", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes && Current())
+            {
+                await store.AcknowledgeAsync(row);
+                await Load();
+            }
+        });
+        table.SelectionChanged += (_,_) => { verified = null; info.Text = (table.SelectedItem as PendingItem)?.Details ?? ""; };
+        dialog.Loaded += async (_,_) => await Run(Load);
+        dialog.ShowDialog();
+    }
 }

@@ -16,7 +16,7 @@ public partial class VRChatApiService
         try
         {
             ct.ThrowIfCancellationRequested();
-            await RateLimitAsync(); ct.ThrowIfCancellationRequested();
+            await RateLimitAsync(ct); ct.ThrowIfCancellationRequested();
             using var response = await _httpClient.GetAsync($"groups/{group}/instances", ct);
             if (!response.IsSuccessStatusCode) return new(false, result);
             var body = await response.Content.ReadAsStringAsync(ct);
@@ -33,7 +33,7 @@ public partial class VRChatApiService
                 if (!Regex.IsMatch(world, @"\Awrld_[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}\z")) return new(false, result);
                 // Privacy gate before even fetching details; restricted locations never reach Discord.
                 if (!instance.Contains("~group(" + group + ")", StringComparison.Ordinal) || !instance.Contains("~groupAccessType(public)", StringComparison.Ordinal)) continue;
-                await RateLimitAsync(); ct.ThrowIfCancellationRequested();
+                await RateLimitAsync(ct); ct.ThrowIfCancellationRequested();
                 if (!IsLoggedIn || CurrentUserId != account) return new(false, result);
                 using var detail = await _httpClient.GetAsync($"instances/{Uri.EscapeDataString(world)}:{Uri.EscapeDataString(instance)}", ct);
                 if (!detail.IsSuccessStatusCode) return new(false, result);

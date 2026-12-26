@@ -64,7 +64,19 @@ public partial class AppSettingsViewModel
             await CancelDatabaseSwitchAsync();
             return;
         }
-        if (MessageBox.Show($"Use this file as your writable database after restart?\n\n{open.FileName}\n\n" +
+        if (StorageBusy) return;
+        StorageBusy = true;
+        string report;
+        try
+        {
+            var path = open.FileName;
+            report = await Task.Run(() => new VRCGroupTools.Services.RecoveryService(_workspace).CompareWorkingCopy(path));
+            StorageStatus = report;
+        }
+        catch (Exception ex) { StorageStatus = $"Database comparison failed. {ex.Message}"; return; }
+        finally { StorageBusy = false; }
+        var summary = string.Join("\n", report.Split('\n').Take(6));
+        if (MessageBox.Show($"{summary}\n\nUse this file as your writable database after restart?\n\n{open.FileName}\n\n" +
             "Choose only a trusted working copy. A restored snapshot may have older permissions, automation settings and invite history. " +
             "Later changes here will not be merged. Your current database will be backed up first.",
             "Switch database", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;

@@ -53,7 +53,7 @@ static class AccountPinTests
         var before = api.InvitationSession;
         var instances = StubProxy.Create<IInstanceInviterService>((_, _) => Fixture.Location("123"));
         var workflow = CurrentInstanceInviteWorkflow.Create(api, instances, (_, _) => { if (stage == "confirmation") ChangeAuth(); return true; });
-        if (stage == "HTTP pacing") typeof(VRChatApiService).GetField("_lastRequestTime", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(api, DateTime.Now);
+        if (stage == "HTTP pacing") ApiPacing.Hold(api, 150);
         var task = workflow.RunAsync(new[] { "usr_22222222-2222-2222-2222-222222222222", "usr_44444444-4444-4444-4444-444444444444" }, CancellationToken.None);
         if (stage == "HTTP pacing")
         {

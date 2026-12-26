@@ -11,6 +11,7 @@ public interface ICacheService
     // Generic cache operations
     Task SaveAsync<T>(string key, T data);
     Task<T?> LoadAsync<T>(string key);
+    Task ReplaceCachedRolesAsync(string groupId, string userId, List<string> roles) => Task.CompletedTask;
     Task EditCachedMemberAsync(string groupId, string userId, string? roleId = null, bool add = false);
     Task<bool> ExistsAsync(string key);
     Task DeleteAsync(string key);
@@ -136,6 +137,20 @@ public class CacheService : ICacheService
         try { await _db.SaveSettingAsync(key, JsonSerializer.Serialize(data)); }
         finally { if (roster) _rosterWrites.Release(); }
         Console.WriteLine($"[CACHE] Saved: {key}");
+    }
+
+    public async Task ReplaceCachedRolesAsync(string groupId, string userId, List<string> roles)
+    {
+        var key = $"group_members_{groupId}";
+        await _rosterWrites.WaitAsync();
+        try
+        {
+            var members = await LoadAsync<List<GroupMember>>(key);
+            if (members?.Find(m => m.UserId == userId) is not { } member) return;
+            member.RoleIds = roles.ToList();
+            await _db.SaveSettingAsync(key, JsonSerializer.Serialize(members));
+        }
+        finally { _rosterWrites.Release(); }
     }
 
     public async Task EditCachedMemberAsync(string groupId, string userId, string? roleId = null, bool add = false)

@@ -66,12 +66,14 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
     [ObservableProperty] private string _summary = "Select a group to view session activity.";
     [ObservableProperty] private string _message = "";
     [ObservableProperty] private bool _hasGroup;
+    [ObservableProperty] private string _apiHealth = "";
 
     public void ChangeGroup(string? id)
     {
         _timer.Stop();
         _timer.Tick -= Tick;
         _group = id;
+        ApiHealth = "";
         Message = "";
         Summary = "Select a group to view session activity.";
         HasGroup = !string.IsNullOrEmpty(id);
@@ -114,6 +116,7 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
     public void Refresh()
     {
         if (!HasGroup || _group != main.GroupId) return;
+        ApiHealth = main.ApiActivity;
         ServiceActivity Row(string key) => Services.First(r => r.Key == key);
         var auditInfo = audit as AuditLogService;
         var polling = audit.IsPolling;

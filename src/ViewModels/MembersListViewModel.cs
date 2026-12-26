@@ -238,13 +238,7 @@ public partial class MembersListViewModel : ObservableObject
                 CanEdit = _liveRoles && _directory.IsKnown(id) }));
             ReplaceMembers(Members.ToList());
             Status = "Live roles verified. No changes were sent.";
-            var cached = await _cacheService.LoadAsync<List<GroupMember>>($"group_members_{group}");
-            if (Current() && cached?.FirstOrDefault(m => m.UserId == target.UserId) is { } saved)
-            {
-                saved.RoleIds = roles;
-                saved.RoleOutcome = "";
-                await _cacheService.SaveAsync($"group_members_{group}", cached);
-            }
+            await _cacheService.ReplaceCachedRolesAsync(group, target.UserId, roles);
         }
         catch { if (Current()) Status = "Could not complete role verification or update local storage. Verify again."; }
         finally { if (version == _loadVersion) IsBusy = false; }

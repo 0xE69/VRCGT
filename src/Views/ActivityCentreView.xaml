@@ -40,10 +40,12 @@
             <RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="112" MaxHeight="185"/>
         </Grid.RowDefinitions>
         <DockPanel Margin="0,0,0,14">
+            <Button DockPanel.Dock="Right" Content="Pending actions" Click="Pending_Click" Margin="8,0,0,0" IsEnabled="{Binding HasGroup}"/>
             <Button DockPanel.Dock="Right" Content="Stop all automation" Command="{Binding StopAllCommand}" Style="{StaticResource VrcDangerButton}" IsEnabled="{Binding HasGroup}" VerticalAlignment="Center"/>
             <Border Style="{StaticResource VrcHeaderIcon}"><md:PackIcon Kind="Pulse" Style="{StaticResource VrcHeaderGlyph}"/></Border>
             <StackPanel>
                 <TextBlock Text="Activity centre" Style="{StaticResource VrcPageTitle}"/>
+                <TextBlock Text="{Binding ApiHealth}" ToolTip="Current API client. Unsuccessful responses and connection errors since startup. All queued calls wait during a cooldown." Foreground="{DynamicResource VrcMuted}" FontSize="12" TextTrimming="CharacterEllipsis"/>
                 <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis" Style="{StaticResource VrcFieldLabel}"/>
             </StackPanel>
         </DockPanel>

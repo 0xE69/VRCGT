@@ -9,4 +9,4 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/VRCGroupTools.csproj" /></ItemGroup>
-</Project>
+<ItemGroup><Compile Include="../ApiPacing.cs" Link="ApiPacing.cs" /></ItemGroup></Project>

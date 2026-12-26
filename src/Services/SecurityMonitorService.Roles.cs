@@ -9,6 +9,20 @@ public sealed record IncidentRestoreResult(bool Complete, string Message);
 
 public partial class SecurityMonitorService
 {
+    private static async Task ReconcileCompletedAsync(AppDbContext db, string group)
+    {
+        var open = await db.SecurityIncidents.Where(i => i.GroupId == group && i.RolesRemoved &&
+            !i.IsResolved && i.RestoredRoleIds != null).ToListAsync();
+        foreach (var incident in open)
+        {
+            var removed = RoleIds(incident.RemovedRoleIds);
+            if (removed.Length > 0 && removed.All(id => ApprovalPublisher.Id(id, "grol")) &&
+                !removed.Except(RoleIds(incident.RestoredRoleIds)).Any())
+                incident.IsResolved = true; // Historical resolution time is unknown.
+        }
+        if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync();
+    }
+
     private static readonly SemaphoreSlim RestoreGate = new(1, 1);
 
     public static string[] RoleIds(string? ids) =>
@@ -91,7 +105,29 @@ public partial class SecurityMonitorService
                     {
                         if (!Allowed()) break;
                         if (!ApprovalPublisher.Id(role, "grol")) continue;
-                        if (!await _apiService.ChangeIncidentRoleAsync(groupId, userId, role, false, Allowed)) continue;
+                        var intent = new AppSettingEntity
+                        {
+                            Key = $"ps.{groupId}.{Guid.NewGuid():N}",
+                            Value = $"{userId}|{role}|{incident.IncidentId}|{account}",
+                            LastUpdated = DateTime.UtcNow
+                        };
+                        db.AppSettings.Add(intent);
+                        await db.SaveChangesAsync();
+                        var cancelled = false;
+                        bool Guard()
+                        {
+                            if (Allowed()) return true;
+                            cancelled = true;
+                            return false;
+                        }
+                        if (!Guard() || !await _apiService.ChangeIncidentRoleAsync(groupId, userId, role, false, Guard))
+                        {
+                            if (cancelled) db.AppSettings.Remove(intent);
+                            else incident.Details += "\nUnconfirmed role removal. Review Pending actions.";
+                            await db.SaveChangesAsync();
+                            continue;
+                        }
+                        db.AppSettings.Remove(intent);
                         removed.Add(role);
                         incident.RoleRemoverUserId = account;
                         incident.RolesRemoved = true;
@@ -140,7 +176,11 @@ public partial class SecurityMonitorService
                 return new(false, "The incident has no valid list of removed roles. Review the group audit log.");
 
             var done = RoleIds(incident.RestoredRoleIds).Intersect(removed).ToHashSet();
-            if (done.Count == removed.Length) return new(true, "All recorded roles were already restored.");
+            if (done.Count == removed.Length)
+            {
+                await ReconcileCompletedAsync(db, groupId);
+                return new(true, "All recorded roles were already restored.");
+            }
             var member = await _apiService.GetGroupMemberAsync(groupId, target);
             if (!Current() || member?.UserId != target || !member.HasVerifiedRoles)
                 return new(false, "Could not verify current group membership and roles. No changes made.");
@@ -174,6 +214,11 @@ public partial class SecurityMonitorService
                 }
                 done.Add(role.RoleId);
                 incident.RestoredRoleIds = string.Join(",", done);
+                if (done.Count == removed.Length)
+                {
+                    incident.IsResolved = true;
+                    incident.ResolvedAt ??= DateTime.UtcNow;
+                }
                 await db.SaveChangesAsync();
                 await UpdateRoleCacheAsync(groupId, target, role.RoleId, true);
             }

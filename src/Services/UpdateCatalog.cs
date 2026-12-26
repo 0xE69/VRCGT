@@ -21,6 +21,7 @@ public static class UpdateCatalog
             var zip = release.Assets.SingleOrDefault(a => a.Name == expected && SafeUrl(a.Url));
             if (zip == null) continue;
             var checksum = release.Assets.SingleOrDefault(a => a.Name == expected + ".sha256" && SafeUrl(a.Url));
+            if (version >= new Version(1, 4, 4) && checksum == null) continue;
             return new(version.ToString(), zip.Url, checksum?.Url);
         }
         return null;

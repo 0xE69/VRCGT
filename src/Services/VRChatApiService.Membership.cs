@@ -55,7 +55,7 @@ public partial class VRChatApiService
                 await Task.Delay(wait, token);
             }
             await WaitForInviteThrottleAsync(token);
-            await RateLimitAsync();
+            await RateLimitAsync(token);
             if (!IsLoggedIn || CurrentUserId!=account || InvitationSession!=generation) return GroupMembershipState.Unknown;
             token.ThrowIfCancellationRequested();
             _nextExactMembershipRead=DateTimeOffset.UtcNow.AddSeconds(interval);

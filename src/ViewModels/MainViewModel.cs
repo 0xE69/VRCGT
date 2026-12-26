@@ -11,6 +11,7 @@ namespace VRCGroupTools.ViewModels;
 public partial class MainViewModel : ObservableObject
 {
     private readonly IVRChatApiService _apiService;
+    internal string ApiActivity => (_apiService as VRChatApiService)?.Schedule.Summary() ?? "API · No live metrics";
     private readonly ISettingsService _settingsService;
     private readonly ICacheService _cacheService;
 

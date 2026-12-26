@@ -1,4 +1,4 @@
-<UserControl Foreground="{DynamicResource VrcText}" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" x:Class="VRCGroupTools.Views.MembersListView">
+<UserControl xmlns:health="clr-namespace:VRCGroupTools.Views" Foreground="{DynamicResource VrcText}" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" x:Class="VRCGroupTools.Views.MembersListView">
     <UserControl.Resources>
         <Style x:Key="CellText" TargetType="TextBlock">
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -51,7 +51,7 @@
             </Border>
             <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="Members" Style="{StaticResource VrcPageTitle}" />
-                <TextBlock Text="Find members and manage their roles." Style="{StaticResource VrcDescription}" />
+                <health:RosterHealthText/>
             </StackPanel>
         </DockPanel>
         <Border Grid.Row="1" Style="{StaticResource VrcCompactCard}" Padding="14,9" Margin="0,0,0,12">

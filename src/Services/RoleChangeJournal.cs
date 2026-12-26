@@ -33,9 +33,17 @@ internal sealed class RoleChangeJournal(Func<AppDbContext> open)
             var entry = new AppSettingEntity { Key = key, Value = $"{user}|{role}|{add}|{Guid.NewGuid()}", LastUpdated = DateTime.UtcNow };
             db.AppSettings.Add(entry);
             await db.SaveChangesAsync();
-            if (!valid() || !await api.ChangeIncidentRoleAsync(group, user, role, add, valid)) return false;
+            bool cancelledBeforeDispatch = false;
+            bool Guard()
+            {
+                if (valid()) return true;
+                cancelledBeforeDispatch = true;
+                return false;
+            }
+            var success = Guard() && await api.ChangeIncidentRoleAsync(group, user, role, add, Guard);
+            if (!success && !cancelledBeforeDispatch) return false;
             await db.AppSettings.Where(x => x.Key == key && x.Value == entry.Value).ExecuteDeleteAsync();
-            return true;
+            return success;
         }
         finally { Gate.Release(); }
     }

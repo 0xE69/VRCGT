@@ -144,7 +144,7 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
     public string Recover(string file) => Unpack(file);
 
     private sealed record Snapshot(Dictionary<string,string> Schema, Dictionary<string,long> Rows,
-        Dictionary<(string Group, string User), HashSet<string>> Roles);
+        Dictionary<(string Group, string User), HashSet<string>> Roles, long Pending, long Unresolved, long UncertainInvites);
 
     private static Snapshot Inspect(string path)
     {
@@ -191,7 +191,16 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
                 }
             }
         }
-        return new(schema, counts, roles);
+        long Count(string sql)
+        {
+            cmd.CommandText = sql;
+            return (long)cmd.ExecuteScalar()!;
+        }
+        var pending = Count("SELECT COUNT(*) FROM AppSettings WHERE Key GLOB 'pending.role.*' OR Key GLOB 'ps.*' OR Key GLOB 'pj.*'");
+        var unresolved = Count("SELECT COUNT(*) FROM SecurityIncidents WHERE IsResolved=0");
+        var invites = tables.Contains("GroupInviteLedger") ?
+            Count("SELECT COUNT(*) FROM GroupInviteLedger WHERE State IN ('Unknown','InFlight')") : 0;
+        return new(schema, counts, roles, pending, unresolved, invites);
     }
 
     public string Forecast(int frequency, bool rotate)
@@ -212,36 +221,57 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
             drill.Prepare();
             drill.Migrate();
             WorkspaceDatabase.Verify(drill.DatabasePath);
-            var saved = Inspect(drill.DatabasePath);
-            var live = Inspect(workspace.DatabasePath);
-            var changes = saved.Schema.Keys.Union(live.Schema.Keys)
-                .Where(k => saved.Schema.GetValueOrDefault(k) != live.Schema.GetValueOrDefault(k)).ToList();
-            var lines = new List<string>
-            {
-                "Verified disposable workspace · Active workspace unchanged",
-                changes.Count == 0 ? "Schema matches" : $"Schema differences ({changes.Count}) · {string.Join(", ", changes.Take(12))}"
-            };
-            var common = saved.Roles.Keys.Intersect(live.Roles.Keys).ToList();
-            var removed = common.Sum(k => saved.Roles[k].Except(live.Roles[k]).Count());
-            var added = common.Sum(k => live.Roles[k].Except(saved.Roles[k]).Count());
-            lines.Add($"Cached roles · {common.Count:N0} matched memberships · {saved.Roles.Count - common.Count:N0} backup only · {live.Roles.Count - common.Count:N0} current only");
-            lines.Add(common.Count == 0 ? "No comparable cached memberships" :
-                $"Role assignments · {removed:N0} backup only · {added:N0} current only");
-            foreach (var key in common.Where(k => !saved.Roles[k].SetEquals(live.Roles[k])).Take(10))
-            {
-                var before = string.Join(", ", saved.Roles[key].Except(live.Roles[key]));
-                var after = string.Join(", ", live.Roles[key].Except(saved.Roles[key]));
-                lines.Add($"{key.Group} · {key.User}  {(!string.IsNullOrEmpty(before) ? "− " + before : "")}  {(!string.IsNullOrEmpty(after) ? "+ " + after : "")}");
-            }
-            lines.Add("Table rows · Backup → current");
-            foreach (var table in saved.Rows.Keys.Union(live.Rows.Keys).Order())
-                lines.Add($"{table}   {(saved.Rows.TryGetValue(table, out var a) ? a.ToString("N0") : "missing")} → {(live.Rows.TryGetValue(table, out var b) ? b.ToString("N0") : "missing")}");
-            return string.Join("\n", lines);
+            return Differences(Inspect(drill.DatabasePath), Inspect(workspace.DatabasePath), "Verified disposable workspace");
         }
         finally
         {
             // Delete only the private directory created by this invocation.
             directory.Delete(recursive: true);
         }
+    }
+
+    public string CompareWorkingCopy(string file)
+    {
+        WorkspaceDatabase.Verify(file);
+        return Differences(Inspect(file), Inspect(workspace.DatabasePath), "Selected → current workspace");
+    }
+
+    public string UpgradeReview()
+    {
+        WorkspaceDatabase.Verify(workspace.DatabasePath);
+        var latest = List().FirstOrDefault();
+        if (latest != null) return $"Last encrypted backup {latest.Created:g} → current\n" + Compare(latest.File);
+        var live = Inspect(workspace.DatabasePath);
+        return $"Current database verified · {live.Pending} pending actions · {live.Unresolved} open incidents · {live.UncertainInvites} uncertain invitations.\n" +
+            "No encrypted recovery copy found. Use Operations → Recovery to back up before updating.";
+    }
+
+    private static string Differences(Snapshot saved, Snapshot live, string label)
+    {
+        var changes = saved.Schema.Keys.Union(live.Schema.Keys)
+            .Where(k => saved.Schema.GetValueOrDefault(k) != live.Schema.GetValueOrDefault(k)).ToList();
+        var lines = new List<string>
+        {
+            label + " · Active workspace unchanged",
+            $"Pending actions   {saved.Pending} → {live.Pending}    ·    Open incidents   {saved.Unresolved} → {live.Unresolved}",
+            $"Uncertain invitations   {saved.UncertainInvites} → {live.UncertainInvites}",
+            changes.Count == 0 ? "Schema matches" : $"Schema differences ({changes.Count}) · {string.Join(", ", changes.Take(12))}"
+        };
+        var common = saved.Roles.Keys.Intersect(live.Roles.Keys).ToList();
+        var removed = common.Sum(k => saved.Roles[k].Except(live.Roles[k]).Count());
+        var added = common.Sum(k => live.Roles[k].Except(saved.Roles[k]).Count());
+        lines.Add($"Cached roles · {common.Count:N0} matched memberships · {saved.Roles.Count - common.Count:N0} backup only · {live.Roles.Count - common.Count:N0} current only");
+        lines.Add(common.Count == 0 ? "No comparable cached memberships" :
+            $"Role assignments · {removed:N0} backup only · {added:N0} current only");
+        foreach (var key in common.Where(k => !saved.Roles[k].SetEquals(live.Roles[k])).Take(10))
+        {
+            var before = string.Join(", ", saved.Roles[key].Except(live.Roles[key]));
+            var after = string.Join(", ", live.Roles[key].Except(saved.Roles[key]));
+            lines.Add($"{key.Group} · {key.User}  {(!string.IsNullOrEmpty(before) ? "− " + before : "")}  {(!string.IsNullOrEmpty(after) ? "+ " + after : "")}");
+        }
+        lines.Add("Table rows · Backup → current");
+        foreach (var table in saved.Rows.Keys.Union(live.Rows.Keys).Order())
+            lines.Add($"{table}   {(saved.Rows.TryGetValue(table, out var a) ? a.ToString("N0") : "missing")} → {(live.Rows.TryGetValue(table, out var b) ? b.ToString("N0") : "missing")}");
+        return string.Join("\n", lines);
     }
 }

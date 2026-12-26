@@ -367,6 +367,7 @@ public partial class SecurityMonitorService : ISecurityMonitorService
             var cutoffDate = DateTime.UtcNow.AddDays(-daysBack);
             using var context = _createContext();
             
+            await ReconcileCompletedAsync(context, groupId);
             return await context.SecurityIncidents
                 .Where(i => i.GroupId == groupId && i.DetectedAt >= cutoffDate)
                 .OrderByDescending(i => i.DetectedAt)

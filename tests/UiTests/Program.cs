@@ -160,6 +160,8 @@ internal static class Program
             finally { app.Shutdown(); Dispatcher.CurrentDispatcher.InvokeShutdown(); }
             return 0;
         }
+        Task.Run(() => IntegrationTests.Run(services.Root)).GetAwaiter().GetResult();
+        if (args.Contains("--integrations-only")) return 0;
         if (args.Contains("--storage-only"))
         {
             Task.Run(() => WorkspaceTests.Storage(services)).GetAwaiter().GetResult();

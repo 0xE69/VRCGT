@@ -1,4 +1,4 @@
-<UserControl x:Class="VRCGroupTools.Views.DashboardView"
+<UserControl xmlns:health="clr-namespace:VRCGroupTools.Views" x:Class="VRCGroupTools.Views.DashboardView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
@@ -33,6 +33,7 @@
                         <TextBlock Text="{Binding Main.SelectedGroup.GroupName, FallbackValue='', TargetNullValue=''}" Style="{StaticResource Hint}" MaxWidth="190" Margin="0,0,10,0"/>
                         <TextBlock Text="{Binding Status}" Style="{StaticResource Hint}" AutomationProperties.LiveSetting="Polite"/>
                     </DockPanel>
+                    <health:RosterHealthText Margin="0,3,0,0"/>
                     <TextBlock Text="{Binding RefreshProblem}" TextWrapping="Wrap" Margin="0,5,10,0" FontSize="12"
                                Foreground="{DynamicResource VrcWarning}" AutomationProperties.LiveSetting="Polite"
                                Visibility="{Binding RefreshProblem, Converter={StaticResource EmptyStringToVisibilityConverter}}"/>
@@ -115,7 +116,10 @@
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="1.45*"/><ColumnDefinition/></Grid.ColumnDefinitions>
                     <StackPanel Margin="0,0,12,0">
-                        <TextBlock Text="Shift handover · Upcoming events" Style="{StaticResource Hint}"/>
+                        <DockPanel>
+                            <Button Content="Plan hosts" DockPanel.Dock="Right" Style="{StaticResource VrcQuietButton}" Padding="8,2" MinHeight="24" Height="28" Click="Hosts_Click"/>
+                            <TextBlock Text="Shift handover · Upcoming events" Style="{StaticResource Hint}" VerticalAlignment="Center"/>
+                        </DockPanel>
                         <TextBlock Text="{Binding NextEvents}" TextTrimming="CharacterEllipsis" ToolTip="{Binding NextEvents}" Margin="0,4,0,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1">

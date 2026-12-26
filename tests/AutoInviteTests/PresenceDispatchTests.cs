@@ -17,7 +17,7 @@ static class PresenceDispatchTests
             var clock = DateTimeOffset.UtcNow;
             var corroborator = new AutomaticPresenceCorroborator(context, () => clock);
             // Force a real shared-limiter wait, then admit another candidate at the contractual boundary.
-            typeof(VRChatApiService).GetField("_lastRequestTime", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(f.Api, DateTime.Now.AddMilliseconds(400));
+            ApiPacing.Hold(f.Api, 500);
             var began = Stopwatch.GetTimestamp();
             await corroborator.ResolveAsync(context, PresenceTests.User, f.Api, () => true);
             var remaining = TimeSpan.FromSeconds(13) - Stopwatch.GetElapsedTime(began);
@@ -43,7 +43,7 @@ static class PresenceDispatchTests
         yield return ("Cancellation while queued or inside shared limiter does not strand dispatch gate", async () =>
         {
             using var f = new Transport();
-            typeof(VRChatApiService).GetField("_lastRequestTime", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(f.Api, DateTime.Now.AddMilliseconds(400));
+            ApiPacing.Hold(f.Api, 500);
             using var ownerCancel = new CancellationTokenSource();
             using var queuedCancel = new CancellationTokenSource();
             var owner = f.Api.GetUserPresenceAsync(PresenceTests.User, () => true, ownerCancel.Token);

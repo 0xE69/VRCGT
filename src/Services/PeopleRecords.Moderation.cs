@@ -88,26 +88,32 @@ public sealed partial class PeopleRecords
         var decisions = await db.ModerationActions.AsNoTracking().Where(d => d.GroupId == group &&
             (d.TargetUserId == user || d.ActorUserId == user)).OrderByDescending(d => d.ActionTime).ToListAsync();
         string prefix = LinkPrefix, incidentPrefix = IncidentKey(group, "");
-        var links = await db.AppSettings.AsNoTracking().Where(s => s.Key.StartsWith(prefix))
+        var eventKeys = audits.Select(a => prefix + a.AuditLogId).ToArray();
+        var decisionIds = decisions.Select(d => d.ActionId).ToArray();
+        var byPair = decisions.ToLookup(d => (d.ActorUserId, d.TargetUserId));
+        var links = await db.AppSettings.AsNoTracking().Where(s => eventKeys.Contains(s.Key) ||
+            (s.Key.StartsWith(prefix) && decisionIds.Contains(s.Value)))
             .ToDictionaryAsync(s => s.Key, s => s.Value);
         var used = links.Values.ToHashSet();
         var merged = new HashSet<string>();
         var timeline = new List<PeopleEvent>();
         var auditIds = audits.Select(a => a.AuditLogId).ToArray();
+        var delivery = await new DeliveryHistory(open).ForEventsAsync(group, auditIds);
         var removals = await db.SecurityActions.AsNoTracking().Where(s => s.GroupId == group &&
             s.ActionType == "automatic_role_remove" && s.AuditLogId != null && auditIds.Contains(s.AuditLogId))
             .ToListAsync();
         var actors = audits.Select(a => a.ActorId).Concat(removals.Select(s => s.TargetUserId)).Append(user).OfType<string>().Distinct().ToArray();
         var incidents = await db.SecurityIncidents.AsNoTracking().Where(i => i.GroupId == group &&
             actors.Contains(i.ActorUserId)).ToListAsync();
-        var mappings = await db.AppSettings.AsNoTracking().Where(s => s.Key.StartsWith(incidentPrefix))
+        var incidentKeys = incidents.Select(i => incidentPrefix + i.IncidentId).ToArray();
+        var mappings = await db.AppSettings.AsNoTracking().Where(s => incidentKeys.Contains(s.Key))
             .ToDictionaryAsync(s => s.Key, s => s.Value);
         var receipts = incidents.SelectMany(i => EventIds(mappings.GetValueOrDefault(incidentPrefix + i.IncidentId, "[]"))
             .Select(id => (id, incident: i))).ToLookup(x => (x.id, x.incident.ActorUserId), x => x.incident);
 
         foreach (var a in audits)
         {
-            var matches = decisions.Where(d => Matches(a, d));
+            var matches = byPair[(a.ActorId ?? "", a.TargetId ?? "")].Where(d => Matches(a, d));
             var linked = links.TryGetValue(prefix + a.AuditLogId, out var id);
             var decision = linked ? matches.FirstOrDefault(d => d.ActionId == id) : null;
             var related = receipts[(a.AuditLogId, a.ActorId ?? "")].ToList();
@@ -120,6 +126,9 @@ public sealed partial class PeopleRecords
                 related.Add(original);
             var detail = $"{a.EventType} · {a.Description}\nAudit {a.AuditLogId} · {a.CreatedAt:u}\nActor {a.ActorName} {a.ActorId}\nTarget {a.TargetName} {a.TargetId}";
             if (!string.IsNullOrWhiteSpace(a.InstanceId)) detail += $"\nInstance {a.InstanceId}";
+            detail += delivery.TryGetValue(a.AuditLogId, out var sent)
+                ? $"\nDiscord · {sent.Outcome} · {sent.Utc:u}" + (sent.RetryUtc is { } end ? $" · Cooldown ends {end.UtcDateTime:u}" : "")
+                : "\nDiscord · No matching local receipt";
             if (decision != null)
             {
                 merged.Add(decision.ActionId);

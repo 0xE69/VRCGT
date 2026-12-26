@@ -33,6 +33,28 @@ await Test("Repeated and concurrent polls count two bans once across restart", a
     Check(await db.SecurityIncidents.CountAsync() == 0 && f.RoleRemovals == 0 && f.Alerts.Count == 0, "False incident/action");
 });
 
+await Test("Server accepted removal with lost response keeps only uncertain evidence after restart", async () =>
+{
+    var f = await Fixture.Create(root);
+    f.Authorize();
+    f.Member!.RoleIds = [Fixture.RoleA];
+    f.FailedRoles.Add(Fixture.RoleA); // Transport counted the write but returned no confirmation.
+    bool recorded = false;
+    f.BeforeRoleChange = () =>
+    {
+        using var before = f.Context();
+        recorded = before.AppSettings.Any(x => x.Key.StartsWith("ps.group.") && x.Value.Contains(Fixture.RoleA));
+    };
+    f.Events = [f.Event("a"), f.Event("b"), f.Event("c")];
+    using (var audit = f.Audit()) await audit.StartPollingAsync("group");
+    using (var restarted = f.Audit()) await restarted.StartPollingAsync("group");
+    using var db = f.Context();
+    var incident = db.SecurityIncidents.Single();
+    var evidence = db.AppSettings.Single(x => x.Key.StartsWith("ps.group."));
+    Check(recorded && evidence.Value.Contains(incident.IncidentId) && !incident.RolesRemoved &&
+        string.IsNullOrEmpty(incident.RemovedRoleIds) && f.RoleRemovals == 1 && f.Assignments.Count == 0,
+        "Missing intent, false recovery or replay after restart");
+});
 await Test("Three genuine events enforce once; persisted and Discord role status agree", async () =>
 {
     var f = await Fixture.Create(root);

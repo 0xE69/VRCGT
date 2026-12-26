@@ -56,7 +56,7 @@ public partial class VRChatApiService
 
     public async Task<IReadOnlyList<WorldSuggestion>> DiscoverWorldsAsync(WorldCategory category, CancellationToken token)
     {
-        await RateLimitAsync();
+        await RateLimitAsync(token);
         token.ThrowIfCancellationRequested();
         var url = $"worlds?apiKey={ApiKey}&n=60&offset=0&sort=popularity&order=descending&releaseStatus=public";
         if (category.Tags.Length > 0)

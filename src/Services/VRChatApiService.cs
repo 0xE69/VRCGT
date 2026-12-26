@@ -204,7 +204,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
     private readonly JsonSerializerOptions _jsonOptions = new() { PropertyNameCaseInsensitive = true };
     private string? _authToken;
     private string? _twoFactorToken;
-    private DateTime _lastRequestTime = DateTime.MinValue;
+    internal readonly RequestSchedule Schedule = new(RateLimitDelayMs);
 
     private bool _isLoggedIn;
     public DateTimeOffset? AuthenticatedAt { get; private set; }
@@ -235,7 +235,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
         };
 
-        _httpClient = new HttpClient(handler)
+        _httpClient = new HttpClient(new ResponseObserver(Schedule, handler))
         {
             BaseAddress = new Uri(BaseUrl + "/")
         };
@@ -285,14 +285,13 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
     public Task<bool> CanSendGroupInvitesAsync(string groupId, CancellationToken token) =>
         RetainsInvitePermissionAsync(groupId, CurrentUserId, InvitationSession, token);
 
-    private async Task RateLimitAsync()
+    private async Task RateLimitAsync(CancellationToken token = default)
     {
-        var elapsed = DateTime.Now - _lastRequestTime;
-        if (elapsed.TotalMilliseconds < RateLimitDelayMs)
-        {
-            await Task.Delay(RateLimitDelayMs - (int)elapsed.TotalMilliseconds);
-        }
-        _lastRequestTime = DateTime.Now;
+        var session = InvitationSession;
+        await Schedule.WaitAsync(token);
+        token.ThrowIfCancellationRequested();
+        if (session != InvitationSession)
+            throw new OperationCanceledException("Session changed while waiting for API access.");
     }
 
     private async Task<HttpResponseMessage> SendJsonAsync(HttpMethod method, string url, object? payload)
@@ -531,6 +530,9 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         int transientFailures = 0;
         bool complete = false;
         var snapshotAccountId = CurrentUserId;
+        var snapshotSession = InvitationSession;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var failure = "Interrupted";
 
         try
         {
@@ -539,7 +541,9 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                 await RateLimitAsync();
 
                 var url = $"groups/{groupId}/members?apiKey={ApiKey}&n={limit}&offset={offset}";
-                var response = await _httpClient.GetAsync(url);
+                if (snapshotSession != InvitationSession || snapshotAccountId != CurrentUserId) break;
+                using var response = await _httpClient.GetAsync(url);
+                failure = response.IsSuccessStatusCode ? "Invalid roster" : $"HTTP {(int)response.StatusCode}";
 
                 if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
                 {
@@ -587,6 +591,9 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                         JoinedAt = memberData["joinedAt"]?.ToString(),
                         RoleIds = memberData["roleIds"]?.ToObject<List<string>>() ?? new List<string>()
                     };
+                    if (!ApprovalPublisher.Id(member.UserId, "usr") || !seen.Add(member.UserId) ||
+                        (memberData["groupId"]?.ToString() is { Length: > 0 } returned && returned != groupId))
+                        throw new InvalidDataException("Invalid or duplicate membership");
                     members.Add(member);
                 }
 
@@ -604,8 +611,14 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             Console.WriteLine($"[MEMBERS] Exception: {ex.Message}");
         }
 
-        await _groupInviteLedger.SaveMembershipAsync(new(groupId, members.Select(m => m.UserId).ToHashSet(StringComparer.Ordinal), DateTime.UtcNow, complete && CurrentUserId == snapshotAccountId, snapshotAccountId));
-        if (requireComplete && (!complete || CurrentUserId != snapshotAccountId))
+        if (CurrentUserId != snapshotAccountId || snapshotSession != InvitationSession)
+        {
+            if (requireComplete) throw new InvalidOperationException("Account changed during refresh.");
+            return [];
+        }
+        if (complete) await _groupInviteLedger.SaveMembershipAsync(new(groupId, seen, DateTime.UtcNow, true, snapshotAccountId));
+        else await _groupInviteLedger.MarkIncompleteAsync(groupId, failure, seen);
+        if (requireComplete && !complete)
             throw new InvalidOperationException("The member refresh was interrupted. Saved members are still available.");
         return members;
     }
@@ -1200,7 +1213,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                 GroupInvitePresentation.WriteActivity($"Waiting {Math.Ceiling(backoff.TotalSeconds)}s for the VRChat rate limit before inviting {recipient}.");
                 await WaitForInviteThrottleAsync(cancellationToken);
             }
-            await RateLimitAsync();
+            await Schedule.WaitAsync(cancellationToken);
             using var request = new HttpRequestMessage(HttpMethod.Post, $"groups/{groupId}/invites?apiKey={ApiKey}")
             {
                 Content = new StringContent(JsonConvert.SerializeObject(new { userId }), Encoding.UTF8, "application/json")
@@ -1355,10 +1368,11 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
     {
         try
         {
-            await RateLimitAsync();
+            var queuedSession = InvitationSession;
+            await Schedule.WaitAsync(CancellationToken.None);
             var url = $"groups/{groupId}/members/{userId}/roles/{roleId}?apiKey={ApiKey}";
             using var request = new HttpRequestMessage(assign ? HttpMethod.Put : HttpMethod.Delete, url);
-            if (!canChange()) return false;
+            if (!canChange() || queuedSession != InvitationSession) return false;
             using var response = await _httpClient.SendAsync(request);
             Console.WriteLine($"[GROUP_ROLE] {request.Method} returned HTTP {(int)response.StatusCode}");
             return response.IsSuccessStatusCode;
@@ -2348,12 +2362,13 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
     /// <summary>The guard runs after API pacing, immediately before HTTP dispatch. Exceptions imply an unknown outcome.</summary>
     public async Task<bool> InviteUserToInstanceGuardedAsync(string userId, string worldId, string instanceId, Func<bool> canSend)
     {
-        await RateLimitAsync();
+        var queuedSession = InvitationSession;
+        await Schedule.WaitAsync(CancellationToken.None);
         using var request = new HttpRequestMessage(HttpMethod.Post, $"invite/{userId}?apiKey={ApiKey}")
         {
             Content = new StringContent(JsonConvert.SerializeObject(new { instanceId = $"{worldId}:{instanceId}" }), Encoding.UTF8, "application/json")
         };
-        if (!canSend()) throw new InstanceInviteNotSentException();
+        if (!canSend() || queuedSession != InvitationSession) throw new InstanceInviteNotSentException();
         using var response = await _httpClient.SendAsync(request);
         // Do not log bodies or exception messages: they may contain a private location or token.
         return response.IsSuccessStatusCode;
@@ -2430,6 +2445,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
 
                 requests.Add(new GroupJoinRequest
                 {
+                    RequestId = item["id"]?.ToString(),
                     UserId = userObj["id"]?.ToString() ?? "",
                     DisplayName = userObj["displayName"]?.ToString() ?? "",
                     ProfilePicUrl = userObj["currentAvatarImageUrl"]?.ToString() ?? userObj["profilePicOverride"]?.ToString(),
@@ -2456,7 +2472,8 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
     {
         try
         {
-            await RateLimitAsync();
+            var queuedSession = InvitationSession;
+            await Schedule.WaitAsync(CancellationToken.None);
 
             var payload = new
             {
@@ -2469,7 +2486,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                 Content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json")
             };
 
-            if (!canSend() || action is not ("accept" or "reject")) return JoinDecision.Stopped;
+            if (!canSend() || queuedSession != InvitationSession || action is not ("accept" or "reject")) return JoinDecision.Stopped;
             using var response = await _httpClient.SendAsync(request);
             var content = await response.Content.ReadAsStringAsync();
             LogHttp("GROUP-REQUEST-RESPOND", url, response, content);
@@ -2737,6 +2754,9 @@ public enum JoinDecision { Confirmed, Rejected, Unknown, Stopped }
 
 public class GroupJoinRequest
 {
+    public string? RequestId { get; set; }
+    public string? Identity => !string.IsNullOrWhiteSpace(CreatedAt) ? CreatedAt :
+        !string.IsNullOrWhiteSpace(RequestId) ? "request:" + RequestId : null;
     public string UserId { get; set; } = string.Empty;
     public string DisplayName { get; set; } = string.Empty;
     public string? ProfilePicUrl { get; set; }

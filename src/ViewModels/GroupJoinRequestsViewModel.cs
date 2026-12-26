@@ -174,7 +174,7 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
             var login = _apiService.InvitationSession;
             var actor = _apiService.CurrentUserId;
             var requests = await _apiService.GetGroupJoinRequestsAsync(groupId);
-            var recorded = requests.Count == 0 ? new Dictionary<string, string>() : await Journal.ReadAsync(groupId);
+            var recorded = requests.Count == 0 ? new Dictionary<string, string>() : await Journal.ReadAsync(groupId, requests);
             if (requests.Select(r => r.UserId).Distinct(StringComparer.OrdinalIgnoreCase).Count() != requests.Count)
                 throw new InvalidOperationException("Duplicate pending request");
             if (login != _apiService.InvitationSession || actor != _apiService.CurrentUserId) return;
@@ -192,17 +192,17 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
                 foreach (var request in requests)
                 {
                     var row = new JoinRequestItemViewModel(request, this);
-                    if (recorded.TryGetValue(JoinDecisionJournal.Key(groupId, request.UserId, request.CreatedAt), out var saved))
+                    if (recorded.TryGetValue(JoinDecisionJournal.Key(groupId, request.UserId, request.Identity), out var saved))
                     {
                         var parts = saved.Split('|');
-                        _results[(request.UserId, request.CreatedAt)] = (parts[0], parts.Last() switch
+                        _results[(request.UserId, request.Identity)] = (parts[0], parts.Last() switch
                         {
                             "confirmed" => JoinDecision.Confirmed,
                             "refused" => JoinDecision.Rejected,
                             _ => JoinDecision.Unknown
                         });
                     }
-                    if (_results.TryGetValue((request.UserId, request.CreatedAt), out var last))
+                    if (_results.TryGetValue((request.UserId, request.Identity), out var last))
                         row.Outcome = Describe(last.Action, last.Decision);
                     JoinRequests.Add(row);
                 }
@@ -360,15 +360,15 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
             List<GroupJoinRequest>? fresh = null;
             foreach (var row in rows)
             {
-                var key = (row.Request.UserId, row.Request.CreatedAt);
+                var key = (row.Request.UserId, row.Request.Identity);
                 if (_results.TryGetValue(key, out var previous))
                 {
                     if (previous.Decision != JoinDecision.Rejected || action != previous.Action ||
-                        string.IsNullOrWhiteSpace(key.CreatedAt)) continue;
+                        string.IsNullOrWhiteSpace(key.Identity)) continue;
                     fresh ??= await _apiService.GetGroupJoinRequestsAsync(group);
                     if (!Valid()) return;
                     if (fresh.Count(r => r.UserId == key.UserId) != 1 ||
-                        !fresh.Any(r => r.UserId == key.UserId && r.CreatedAt == key.CreatedAt)) continue;
+                        !fresh.Any(r => r.UserId == key.UserId && r.Identity == key.Identity)) continue;
                 }
                 targets.Add(row);
             }
@@ -393,13 +393,13 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
 
     private async Task<JoinDecision> Decide(JoinRequestItemViewModel row, string group, string action, Func<bool> valid)
     {
-        var key = (row.Request.UserId, row.Request.CreatedAt);
-        bool Ready() => valid() && JoinRequests.Contains(row) && key == (row.Request.UserId, row.Request.CreatedAt);
+        var key = (row.Request.UserId, row.Request.Identity);
+        bool Ready() => valid() && JoinRequests.Contains(row) && key == (row.Request.UserId, row.Request.Identity);
         if (!Ready() || (_results.TryGetValue(key, out var prior) && prior.Decision != JoinDecision.Rejected))
             return JoinDecision.Stopped;
         row.IsProcessing = true;
         JoinDecision result;
-        try { result = await Journal.SendAsync(group, key.UserId, key.CreatedAt, action, Ready, _apiService); }
+        try { result = await Journal.SendAsync(group, key.UserId, key.Identity, action, Ready, _apiService); }
         catch { result = JoinDecision.Unknown; }
         finally { row.IsProcessing = false; }
         if (!Ready()) return JoinDecision.Stopped;

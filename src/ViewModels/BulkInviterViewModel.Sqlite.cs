@@ -157,10 +157,9 @@ public partial class BulkInviterViewModel
         {
             var row = new BulkInviteResult { UserId = id, Sender = worker.Account.DisplayName };
             void Skip(string reason) { MarkSkipped(row, reason); AddResult(row); }
-            if (!ApprovalPublisher.Id(id, "usr") || id == worker.AccountId) { Skip("Invalid user ID or your own account."); return; }
             var prior = await _ledger.GetStateAsync(context.GroupId, id);
-            if (prior is GroupInviteState.Sent or GroupInviteState.InFlight or GroupInviteState.Unknown || automatic && prior == GroupInviteState.Failed)
-            { Skip($"Shared Invite Hub history: {prior}. No duplicate invite sent."); return; }
+            var exclusion = LocalExclusion(id, context, _activeWorkers.Select(w => w.AccountId), prior, automatic);
+            if (exclusion.Length > 0) { Skip(exclusion); return; }
 
             var attempted = false;
             try

@@ -16,7 +16,7 @@ public partial class VRChatApiService
         if (_nextSessionCheck > DateTimeOffset.UtcNow) return SessionCheck.RateLimited;
         try
         {
-            await RateLimitAsync();
+            await RateLimitAsync(token);
             if (!Current()) return SessionCheck.Changed;
             using var response = await _httpClient.GetAsync($"auth/user?apiKey={ApiKey}", token);
             if (!Current()) return SessionCheck.Changed;

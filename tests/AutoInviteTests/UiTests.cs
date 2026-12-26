@@ -88,7 +88,7 @@ static class UiTests
                 const string newcomer="usr_66666666-6666-6666-6666-666666666666";
                 vm.Only18Plus=true;System.IO.File.AppendAllText(temp.Log,$"[Behaviour] OnPlayerJoined Newcomer ({newcomer})\n");
                 handler.Body=$"{{\"id\":\"{newcomer}\",\"ageVerificationStatus\":\"18+\",\"ageVerified\":true,\"tags\":[\"system_trust_basic\"]}}";
-                typeof(VRChatApiService).GetField("_lastRequestTime",BindingFlags.NonPublic|BindingFlags.Instance)!.SetValue(api,DateTime.MinValue);
+                await Task.Delay(api.Schedule.Remaining);
                 var refresh=typeof(InstanceInviterViewModel).GetMethod("RefreshInstanceUsersAsync",BindingFlags.NonPublic|BindingFlags.Instance)!;
                 await (Task)refresh.Invoke(vm,null)!;
                 Assert(vm.FilteredInstanceUsers.Any(u=>u.User.UserId==newcomer&&u.CanInvite),"Manual refresh cannot review/select newly resolved 18+ users without enabling automation");

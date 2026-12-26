@@ -98,7 +98,7 @@ static class ApiTests
                 task = api.SendAutomaticGroupInviteAsync("g", "u", () => valid, CancellationToken.None);
                 Check(!task.IsCompleted && handler.Calls == 0, "Request bypassed the dispatch gate");
                 valid = false;
-                typeof(VRChatApiService).GetField("_lastRequestTime", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(api, DateTime.Now);
+                ApiPacing.Hold(api, 150);
             }
             finally { gate.Release(); }
             await Suppressed(task, GroupInviteState.NotSent);

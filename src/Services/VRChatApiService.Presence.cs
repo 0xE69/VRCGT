@@ -23,7 +23,7 @@ public partial class VRChatApiService
             try
             {
                 if (!Valid()) return null;
-                await RateLimitAsync().WaitAsync(cancellationToken);
+                await RateLimitAsync(cancellationToken);
                 // Admission time is not dispatch time: the shared limiter can delay a previous read.
                 // Serialize only through HTTP initiation, never through the response/network await.
                 while (_lastPresenceDispatch is long previous)

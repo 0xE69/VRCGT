@@ -16,6 +16,47 @@ internal sealed record ShiftHandover(string Events, string Coverage, string Case
         return next.Count == 0 ? "No upcoming events" : string.Join("\n", next);
     }
 
+    internal sealed record Slot(Guid Id, string Name, DateTime Start, DateTime End, string Host, string Status, int Available)
+    {
+        public string Label => $"{Start:ddd dd MMM HH:mm}   {Name}   ·   {Status}   ·   {Available} without recorded leave";
+    }
+
+    internal static List<Slot> Plan(IEnumerable<CalendarEvent> events, string group, DateTime now,
+        Dictionary<string,string> staff, Dictionary<string,StaffLeave> leave, Dictionary<Guid,string> hosts)
+    {
+        List<Slot> result = [];
+        foreach (var e in events.Where(e => e.GroupId == group))
+        {
+            if (!ScheduleTime.TryUtc(e.StartTime,e.TimeZoneId,out var start) || start < now ||
+                !ScheduleTime.TryUtc(e.EndTime,e.TimeZoneId,out var end) || end <= start) continue;
+            var local = start.ToLocalTime();
+            var until = end.ToLocalTime();
+            bool Away(string user) => leave.TryGetValue(user,out var period) &&
+                period.Start.Date <= until.AddTicks(-1).Date && period.End.Date >= local.Date;
+            var id = hosts.GetValueOrDefault(e.Id,"");
+            var status = id == "" ? "Needs host" : !staff.TryGetValue(id,out var name) ? "Host no longer on staff" :
+                Away(id) ? $"On leave · {name}" : $"Host · {name}";
+            result.Add(new(e.Id,e.Name.ReplaceLineEndings(" "),local,until,id,status,staff.Keys.Count(user => !Away(user))));
+        }
+        return result.OrderBy(e => e.Start).ToList();
+    }
+
+    internal static async Task<(List<Slot> Slots, Dictionary<string,string> Staff, Dictionary<string,StaffLeave> Leave)> PlanningAsync(
+        GroupConfiguration config, ICacheService cache, ICalendarEventService calendar, PeopleRecords store)
+    {
+        var staff = new Dictionary<string,string>(config.StaffMembers);
+        if (config.StaffRoles.Count > 0)
+        {
+            var roster = await cache.LoadAsync<List<GroupMember>>("group_members_" + config.GroupId)
+                ?? throw new InvalidOperationException("Refresh members before assigning staff.");
+            foreach (var member in roster.Where(m => m.RoleIds?.Any(config.StaffRoles.ContainsKey) == true))
+                staff[member.UserId] = member.DisplayName;
+        }
+        var leave = await store.GetAsync("leave", new Dictionary<string,StaffLeave>());
+        var hosts = await store.GetAsync("event-hosts",new Dictionary<Guid,string>());
+        return (Plan(await calendar.GetEventsAsync(),config.GroupId,DateTime.UtcNow,staff,leave,hosts),staff,leave);
+    }
+
     internal static string OpenCases(IEnumerable<PeopleRecord> entries) =>
         $"{entries.Count(e => e.Kind == "Report" && e.State == "Open")} open reports";
 
@@ -25,7 +66,16 @@ internal sealed record ShiftHandover(string Events, string Coverage, string Case
         var group = config.GroupId;
         var now = DateTime.UtcNow;
         var result = Empty;
-        try { if (calendar != null) result = result with { Events = Upcoming(await calendar.GetEventsAsync(), group, now) }; }
+        try
+        {
+            if (calendar != null)
+            {
+                result = result with { Events = Upcoming(await calendar.GetEventsAsync(), group, now) };
+                var plan = await PlanningAsync(config,cache,calendar,new PeopleRecords(open,group));
+                if (plan.Slots.Count > 0) result = result with { Events = string.Join("\n",plan.Slots.Take(2)
+                    .Select(s => $"{s.Start:ddd HH:mm}  {s.Status} · {s.Name}")) };
+            }
+        }
         catch { /* The other sections are independent. */ }
         try
         {

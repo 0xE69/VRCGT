@@ -17,6 +17,7 @@ public sealed class GroupInviteSuppressedException : Exception
 /// Atomic SQLite claims survive crashes. An orphaned InFlight is deliberately never retried automatically.</summary>
 public sealed partial class GroupInviteLedger
 {
+    internal static event Action<string>? MembershipChanged;
     private readonly string _connectionString;
     public GroupInviteLedger(string? databasePath = null)
     {
@@ -73,7 +74,25 @@ public sealed partial class GroupInviteLedger
         var state = await command.ExecuteScalarAsync() as string;
         return state == null ? GroupInviteState.None : Enum.Parse<GroupInviteState>(state);
     }
+    private static readonly SemaphoreSlim MembershipGate = new(1, 1);
+    public async Task MarkIncompleteAsync(string groupId, string reason, HashSet<string> partial)
+    {
+        await MembershipGate.WaitAsync();
+        try
+        {
+            var previous = await ReadMembershipAsync(groupId);
+            var snapshot = previous ?? new GroupMembershipSnapshot(groupId, partial, default, false);
+            await WriteMembershipAsync(snapshot with { IsComplete = false, FailedUtc = DateTime.UtcNow, Failure = reason });
+        }
+        finally { MembershipGate.Release(); }
+    }
     public async Task SaveMembershipAsync(GroupMembershipSnapshot snapshot)
+    {
+        await MembershipGate.WaitAsync();
+        try { await WriteMembershipAsync(snapshot); }
+        finally { MembershipGate.Release(); }
+    }
+    private async Task WriteMembershipAsync(GroupMembershipSnapshot snapshot)
     {
         using var connection = await OpenAsync();
         using var command = connection.CreateCommand();
@@ -81,6 +100,7 @@ public sealed partial class GroupInviteLedger
         command.Parameters.AddWithValue("$g", snapshot.GroupId);
         command.Parameters.AddWithValue("$s", System.Text.Json.JsonSerializer.Serialize(snapshot));
         await command.ExecuteNonQueryAsync();
+        MembershipChanged?.Invoke(snapshot.GroupId);
     }
     public async Task<GroupMembershipSnapshot?> ReadMembershipAsync(string groupId)
     {

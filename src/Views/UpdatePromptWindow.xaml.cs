@@ -14,6 +14,15 @@ public partial class UpdatePromptWindow : Window
         DataContext = this;
     }
 
+    private async void Review_Click(object sender,RoutedEventArgs e)
+    {
+        IsEnabled = false;
+        ReviewText.Text = "Verifying the active database and latest recovery copy…";
+        try { ReviewText.Text = await Task.Run(VRCGroupTools.Services.RecoveryService.Current.UpgradeReview); }
+        catch { ReviewText.Text = "Could not verify readiness. Check the database and backup in Operations → Recovery."; }
+        finally { IsEnabled = true; }
+    }
+
     private void UpdateButton_Click(object sender, RoutedEventArgs e)
     {
         ShouldUpdate = true;
