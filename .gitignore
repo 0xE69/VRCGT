@@ -128,3 +128,6 @@ Release/
 release/
 src/bin/Release/
 src/bin/Publish/
+
+# Local documentation
+*.md

@@ -57,7 +57,6 @@ def verify(portable_only=False, expected_runtime=None):
         "Assembly": (ROOT / "src/VRCGroupTools.csproj", r"<AssemblyVersion>(.*?)</AssemblyVersion>"),
         "File": (ROOT / "src/VRCGroupTools.csproj", r"<FileVersion>(.*?)</FileVersion>"),
         "Installer": (ROOT / "installer/setup.iss", r'MyAppVersion "([^"]+)"'),
-        "Changelog": (ROOT / "CHANGELOG.md", r"## \[([^]]+)\]"),
     }
     versions = {}
     for key, (path, pattern) in checks.items():
