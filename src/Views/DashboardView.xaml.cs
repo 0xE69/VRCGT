@@ -11,6 +11,42 @@ public partial class DashboardView : UserControl
 {
     public DashboardView() => InitializeComponent();
 
+    private async void Health_Click(object sender,RoutedEventArgs e)
+    {
+        if(DataContext is not DashboardViewModel vm || vm.Main.SelectedGroup is not {} config || sender is not Button button) return;
+        var group=config.GroupId;
+        var api=App.Services.GetRequiredService<IVRChatApiService>();
+        var session=GroupSession.Capture(api,group);
+        button.IsEnabled=false;
+        button.Content="Checking…";
+        try
+        {
+            var sections=await Task.Run(()=>new DashboardHealth(vm.OpenHistory).ReadAsync(group,RecoveryService.Current));
+            if(!IsLoaded || DataContext!=vm || vm.Main.SelectedGroup!=config || !session.Matches(api)) return;
+            var panel=new DockPanel{Margin=new Thickness(18)};
+            var hint=new TextBlock{Text="Read only · Latest roster conflict, current holds and pending actions, recent deliveries, and changes in cached roles and pending records since backup.",
+                TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,14)};
+            DockPanel.SetDock(hint,Dock.Top);
+            panel.Children.Add(hint);
+            var filters=new ListBox{ItemsSource=sections,DisplayMemberPath="Label",Width=265,Margin=new Thickness(0,0,12,0)};
+            panel.Children.Add(filters);
+            var rows=new ListBox();
+            panel.Children.Add(rows);
+            filters.SelectionChanged+=(_,_)=>{
+                if(filters.SelectedItem is HealthSection s) rows.ItemsSource=s.Error!=null ? new[]{s.Error} :
+                    s.Rows.Count==0 ? new[]{"No matching records"} : s.Rows;
+            };
+            filters.SelectedIndex=0;
+            var dialog=new Window{Title="Group health · "+group,Width=980,Height=500,Owner=Window.GetWindow(this),
+                WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=panel};
+            dialog.SetResourceReference(BackgroundProperty,"VrcCanvas");
+            dialog.SetResourceReference(ForegroundProperty,"VrcText");
+            dialog.ShowDialog();
+        }
+        catch(Exception){MessageBox.Show("Unable to read local group health.");}
+        finally{button.IsEnabled=true;button.Content="Group health";}
+    }
+
     private void Hosts_Click(object sender, RoutedEventArgs args)
         => ShowPlanner(Window.GetWindow(this), DataContext as DashboardViewModel);
 

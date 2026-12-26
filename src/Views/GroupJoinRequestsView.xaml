@@ -7,6 +7,7 @@
         </Grid.RowDefinitions>
         <DockPanel Margin="0,0,0,16">
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="14,0,0,0">
+                <Button Content="Action history" Click="History_Click" Style="{StaticResource VrcQuietButton}" Margin="0,0,8,0"/>
                 <Button Command="{Binding ToggleMonitoringCommand}" Margin="0,0,8,0">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource VrcSecondaryButton}">

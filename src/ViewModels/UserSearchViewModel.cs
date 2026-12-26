@@ -81,14 +81,19 @@ public partial class UserSearchViewModel : ObservableObject
         }
         else
         {
-            ShowUserPanel = false;
-            SelectedUserProfile = null;
+            ClearProfile();
         }
     }
 
+    private int _searchVersion;
+
     [RelayCommand]
+
     private async Task SearchAsync()
     {
+        var version = ++_searchVersion;
+        var scope = GroupSession.Capture(_apiService,_mainViewModel.GroupId);
+        bool Active() => version == _searchVersion && scope.Matches(_apiService);
         try
         {
             Console.WriteLine($"[USER-SEARCH] ========== SEARCH STARTED ==========");
@@ -119,6 +124,7 @@ public partial class UserSearchViewModel : ObservableObject
                 
                 // Direct user lookup
                 var user = await _apiService!.LookupUserByIdAsync(queryTrimmed);
+                if (!Active()) return;
                 Console.WriteLine($"[USER-SEARCH] API Response: {(user != null ? $"Found '{user.DisplayName}'" : "User not found")}");
                 
                 if (user != null)
@@ -145,6 +151,7 @@ public partial class UserSearchViewModel : ObservableObject
                 
                 // Search by name
                 var results = await _apiService!.SearchUsersAsync(queryTrimmed);
+                if (!Active()) return;
                 Console.WriteLine($"[USER-SEARCH] API Response: {results.Count} users found");
                 foreach (var r in results.Take(5))
                 {
@@ -175,13 +182,14 @@ public partial class UserSearchViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            if (!Active()) return;
             StatusMessage = $"✗ Search error: {ex.Message}";
             Console.WriteLine($"[USER-SEARCH] ERROR: {ex.Message}");
             Console.WriteLine($"[USER-SEARCH] Stack: {ex.StackTrace}");
         }
         finally
         {
-            IsSearching = false;
+            if (version == _searchVersion) IsSearching = false;
             Console.WriteLine($"[USER-SEARCH] ========== SEARCH COMPLETE ==========");
             Console.WriteLine($"[USER-SEARCH] Results count: {SearchResults.Count}");
             Console.WriteLine($"[USER-SEARCH] Status: {StatusMessage}");
@@ -189,150 +197,108 @@ public partial class UserSearchViewModel : ObservableObject
         }
     }
 
+    private int _generation;
+    private GroupSession _scope;
+    internal RoleChangeJournal Journal { get; set; } = new(() => new());
+    internal ICacheService? RosterCache { get; set; }
+
+    private void ClearProfile()
+    {
+        _generation++;
+        _scope = default;
+        SelectedUserProfile = null;
+        SelectedRoleToAssign = null;
+        GroupRoles.Clear();
+        UserRoles.Clear();
+        MemberJoinedAt = "";
+        IsGroupMember = ShowUserPanel = IsLoadingUser = false;
+    }
+
+    internal void ResetGroup()
+    {
+        _searchVersion++;
+        IsSearching = false;
+        ClearProfile();
+        SelectedUser = null;
+        SearchResults.Clear();
+        HasSearched = false;
+        StatusMessage = "Select a user in the current group.";
+    }
+
+    private bool ProfileCurrent(int version) => version == _generation && _scope.Group == _mainViewModel.GroupId && _scope.Matches(_apiService);
+
     private async Task LoadUserProfileAsync(string userId)
     {
-        Console.WriteLine($"[USER-SEARCH] Loading profile for: {userId}");
-        IsLoadingUser = true;
-        ShowUserPanel = true;
-        IsGroupMember = false;
-        UserRoles.Clear();
-
+        ClearProfile();
+        var version = _generation;
+        var group = _mainViewModel.GroupId;
+        _scope = GroupSession.Capture(_apiService,group);
+        IsLoadingUser = ShowUserPanel = true;
         try
         {
-            // Load user details
-            Console.WriteLine($"[USER-SEARCH] Calling API: GetUserAsync({userId})");
             var user = await _apiService.GetUserAsync(userId);
-            if (user != null)
+            if (!ProfileCurrent(version)) return;
+            if (user == null || user.UserId != userId) { StatusMessage = "Could not verify this profile."; return; }
+            SelectedUserProfile = new UserProfileDisplay
             {
-                SelectedUserProfile = new UserProfileDisplay
-                {
-                    UserId = user.UserId,
-                    DisplayName = user.DisplayName,
-                    Bio = user.Bio ?? "No bio",
-                    ProfilePicUrl = user.ProfilePicUrl,
-                    IsAgeVerified = user.IsAgeVerified,
-                    Tags = user.Tags
-                };
-
-                // Check if user is in the group (using the GroupId from MainViewModel)
-                var groupId = _mainViewModel.GroupId;
-                if (!string.IsNullOrWhiteSpace(groupId))
-                {
-                    // Load group roles if not already loaded
-                    if (GroupRoles.Count == 0)
-                    {
-                        var roles = await _apiService.GetGroupRolesAsync(groupId);
-                        GroupRoles = new ObservableCollection<GroupRoleDisplay>(
-                            roles.Select(r => new GroupRoleDisplay
-                            {
-                                RoleId = r.RoleId,
-                                Name = r.Name,
-                                Description = r.Description,
-                                Permissions = r.Permissions
-                            }));
-                    }
-
-                    // Check group membership
-                    var memberInfo = await _apiService.GetGroupMemberAsync(groupId, userId);
-                    if (memberInfo != null)
-                    {
-                        IsGroupMember = true;
-                        MemberJoinedAt = memberInfo.JoinedAt;
-                        UserRoles = new ObservableCollection<GroupRoleDisplay>(
-                            GroupRoles.Where(r => memberInfo.RoleIds.Contains(r.RoleId)));
-                    }
-                }
-            }
+                UserId=userId, DisplayName=user.DisplayName, Bio=user.Bio ?? "No bio",
+                ProfilePicUrl=user.ProfilePicUrl, IsAgeVerified=user.IsAgeVerified, Tags=user.Tags
+            };
+            if (string.IsNullOrWhiteSpace(group)) return;
+            var member = await _apiService.GetGroupMemberAsync(group,userId);
+            if (!ProfileCurrent(version)) return;
+            if (member is not { IsVerifiedMember:true, HasVerifiedRoles:true } || member.UserId != userId ||
+                member.RoleIds == null || member.RoleIds.Any(id=>!VrcId.Is(id,"grol")))
+            { StatusMessage = "Membership or roles unverified. Role changes unavailable."; return; }
+            var roles = await _apiService.GetGroupRolesAsync(group);
+            if (!ProfileCurrent(version)) return;
+            GroupRoles = new(roles.Where(r=>VrcId.Is(r.RoleId,"grol")).Select(r=>new GroupRoleDisplay
+            { RoleId=r.RoleId, Name=r.Name, Description=r.Description, Permissions=r.Permissions }));
+            UserRoles = new(GroupRoles.Where(r=>member.RoleIds.Contains(r.RoleId)));
+            MemberJoinedAt = member.JoinedAt;
+            IsGroupMember = true;
+            StatusMessage = $"Verified membership · {user.DisplayName}";
         }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[ERROR] LoadUserProfile: {ex}");
-        }
-        finally
-        {
-            IsLoadingUser = false;
-        }
+        catch { if (ProfileCurrent(version)) StatusMessage = "Profile check failed. Select the user again."; }
+        finally { if (version == _generation) IsLoadingUser = false; }
     }
 
     [RelayCommand]
-    private async Task AssignRoleAsync()
-    {
-        if (SelectedUserProfile == null || SelectedRoleToAssign == null)
-        {
-            StatusMessage = "Select a user and role first";
-            return;
-        }
-
-        var groupId = _mainViewModel.GroupId;
-        if (string.IsNullOrWhiteSpace(groupId))
-        {
-            StatusMessage = "Please set a Group ID in the sidebar first";
-            return;
-        }
-
-        IsLoadingUser = true;
-        try
-        {
-            var success = await _apiService.AssignGroupRoleAsync(groupId, SelectedUserProfile.UserId, SelectedRoleToAssign.RoleId);
-            if (success)
-            {
-                StatusMessage = $"Assigned {SelectedRoleToAssign.Name} to {SelectedUserProfile.DisplayName}";
-                if (!UserRoles.Any(r => r.RoleId == SelectedRoleToAssign.RoleId))
-                {
-                    UserRoles.Add(SelectedRoleToAssign);
-                }
-            }
-            else
-            {
-                StatusMessage = "Failed to assign role";
-            }
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Error: {ex.Message}";
-        }
-        finally
-        {
-            IsLoadingUser = false;
-        }
-    }
+    private Task AssignRoleAsync() => ChangeRoleAsync(SelectedRoleToAssign, true);
 
     [RelayCommand]
-    private async Task RemoveRoleAsync(GroupRoleDisplay role)
+    private Task RemoveRoleAsync(GroupRoleDisplay role) => ChangeRoleAsync(role, false);
+
+    private async Task ChangeRoleAsync(GroupRoleDisplay? role, bool add)
     {
-        if (SelectedUserProfile == null || role == null) return;
-
-        var groupId = _mainViewModel.GroupId;
-        if (string.IsNullOrWhiteSpace(groupId)) return;
-
+        var version = _generation;
+        var person = SelectedUserProfile;
+        var group = _scope.Group;
+        if (IsLoadingUser || person == null || role == null || string.IsNullOrEmpty(group)) return;
+        var user = person.UserId;
+        var id = role.RoleId;
+        bool Valid() => ProfileCurrent(version) && SelectedUserProfile == person && person.UserId == user &&
+            IsGroupMember && role.RoleId == id && GroupRoles.Contains(role) &&
+            (add ? SelectedRoleToAssign == role && !UserRoles.Any(r=>r.RoleId==id) : UserRoles.Contains(role));
+        if (!Valid()) { StatusMessage = "Check the current member and role before continuing."; return; }
         IsLoadingUser = true;
         try
         {
-            var success = await _apiService.RemoveGroupRoleAsync(groupId, SelectedUserProfile.UserId, role.RoleId);
-            if (success)
-            {
-                StatusMessage = $"Removed {role.Name} from {SelectedUserProfile.DisplayName}";
-                UserRoles.Remove(role);
-            }
-            else
-            {
-                StatusMessage = "Failed to remove role";
-            }
+            var ok = await Journal.ChangeAsync(_apiService,group,user,id,add,Valid,
+                RosterCache ?? App.Services.GetRequiredService<ICacheService>());
+            if (!Valid()) return;
+            if (!ok) { StatusMessage = "Unconfirmed. Use Members → Verify roles."; return; }
+            if (add) UserRoles.Add(role); else UserRoles.Remove(role);
+            StatusMessage = $"{(add ? "Assigned" : "Removed")} {role.Name} · {person.DisplayName}";
         }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Error: {ex.Message}";
-        }
-        finally
-        {
-            IsLoadingUser = false;
-        }
+        catch { if (ProfileCurrent(version)) StatusMessage = "Check Members → Verify roles before retrying."; }
+        finally { if (version == _generation) IsLoadingUser = false; }
     }
 
     [RelayCommand]
     private async Task KickUserAsync()
     {
-        if (SelectedUserProfile == null) return;
+        if (SelectedUserProfile == null || !ProfileCurrent(_generation)) return;
 
         var groupId = _mainViewModel.GroupId;
         if (string.IsNullOrWhiteSpace(groupId))
@@ -394,7 +360,7 @@ public partial class UserSearchViewModel : ObservableObject
     [RelayCommand]
     private async Task BanUserAsync()
     {
-        if (SelectedUserProfile == null) return;
+        if (SelectedUserProfile == null || !ProfileCurrent(_generation)) return;
 
         var groupId = _mainViewModel.GroupId;
         if (string.IsNullOrWhiteSpace(groupId))
@@ -469,13 +435,16 @@ public partial class UserSearchViewModel : ObservableObject
             return;
         }
 
+        var generation = _generation;
         var recipient = SelectedUserProfile.UserId;
+        bool ActiveRecipient() => ProfileCurrent(generation) && SelectedUserProfile?.UserId == recipient;
+        if (!ActiveRecipient()) return;
         if (!GroupInvitePresentation.Confirm(groupId, new[] { $"{SelectedUserProfile.DisplayName} ({recipient})" })) { StatusMessage = "Cancelled"; return; }
         IsLoadingUser = true;
         try
         {
-            var outcome = await _apiService.SendTrackedAsync(groupId, recipient, () => _mainViewModel.GroupId == groupId);
-            StatusMessage = outcome.Message;
+            var outcome = await _apiService.SendTrackedAsync(groupId, recipient, ActiveRecipient);
+            if (ActiveRecipient()) StatusMessage = outcome.Message;
         }
         catch (Exception ex)
         {
@@ -490,7 +459,7 @@ public partial class UserSearchViewModel : ObservableObject
     [RelayCommand]
     private async Task WarnUserAsync()
     {
-        if (SelectedUserProfile == null) return;
+        if (SelectedUserProfile == null || !ProfileCurrent(_generation)) return;
 
         var groupId = _mainViewModel.GroupId;
         if (string.IsNullOrWhiteSpace(groupId))

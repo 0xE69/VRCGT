@@ -252,10 +252,12 @@ public class AutoCloserService : IAutoCloserService, IDisposable
                     continue;
                 }
 
+                Task Note(string reasonText,bool closed=false) => CloserNote.RecordAsync(_cache,session.Group.GroupId,instance.Location,
+                    instance.OpenedById,reasonText,closed);
                 if (session.Group.AutoCloserWhitelist is { Count: > 0 } whitelist)
                 {
-                    if (instance.OpenedById == null) { unknown++; continue; }
-                    if (whitelist.ContainsKey(instance.OpenedById)) { protectedCount++; continue; }
+                    if (instance.OpenedById == null) { unknown++; await Note("Skipped · opener unknown"); continue; }
+                    if (whitelist.ContainsKey(instance.OpenedById)) { protectedCount++; await Note("Skipped · whitelisted"); continue; }
                 }
 
                 var reason = RuleReason(instance, settings, allowedRegions, allowedAccess);
@@ -268,6 +270,7 @@ public class AutoCloserService : IAutoCloserService, IDisposable
                         (session.Group.AutoCloserWhitelist is not { Count: > 0 } current ||
                          instance.OpenedById != null && !current.ContainsKey(instance.OpenedById));
                     var closeResult = await CloseAsync(instance.WorldId, instance.InstanceId, CanClose);
+                    await Note($"{closeResult} · {reason}",closeResult==CloseInstanceResult.Closed);
                     if (!IsCurrent(session)) return;
                     
                     if (closeResult == CloseInstanceResult.Closed)

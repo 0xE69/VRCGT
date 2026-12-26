@@ -27,6 +27,8 @@ public static class ModerationDialogHelper
         try
         {
             var apiService = App.Services.GetRequiredService<IVRChatApiService>();
+            var scope = GroupSession.Capture(apiService,groupId);
+            if (!scope.Matches(apiService)) return null;
             var evidence = "Continue to review the reason before submitting.";
             if (actionType == "ban")
             {
@@ -39,10 +41,12 @@ public static class ModerationDialogHelper
                 }
                 evidence = $"{proof.Reason} · Checked now. Permissions will be checked again before sending.";
             }
+            if (!scope.Matches(apiService)) return null;
             if (actionType is "ban" or "kick" && !ActionReview.Confirm(
                 actionType == "ban" ? "Review ban" : "Review kick", groupId,
                 [$"{targetDisplayName}  ·  {targetUserId}"], evidence))
                 return null;
+            if (!scope.Matches(apiService)) return null;
             var moderationService = App.Services.GetRequiredService<IModerationService>();
             var viewModel = new ModerationDialogViewModel(
                 moderationService,
@@ -62,7 +66,7 @@ public static class ModerationDialogHelper
             
             var result = dialog.ShowDialog();
             
-            if (result == true && viewModel.DialogResult)
+            if (result == true && viewModel.DialogResult && scope.Matches(apiService))
             {
                 return viewModel.Request;
             }

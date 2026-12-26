@@ -15,16 +15,18 @@ internal sealed class PendingActions(Func<AppDbContext> open, string group)
     private PendingItem? _verified;
     internal bool Verified(PendingItem item) => _verified == item;
 
-    internal async Task<List<PendingItem>> ReadAsync(bool archive = false, string? subject = null)
+    internal async Task<List<PendingItem>> ReadAsync(bool archive = false, string? subject = null, int? timelineLimit = null)
     {
         using var db = open();
         string role = $"pending.role.{group}.", security = $"ps.{group}.", join = $"pj.{group}.";
         if (archive) { role="reviewed."+role; security="reviewed."+security; join="reviewed."+join; }
         var rows = await db.AppSettings.AsNoTracking().Where(x => (subject == null || x.Value.StartsWith(subject + "|")) && (x.Key.StartsWith(role) ||
-            x.Key.StartsWith(security) || x.Key.StartsWith(join))).OrderByDescending(x => x.LastUpdated).ToListAsync();
+            x.Key.StartsWith(security) || x.Key.StartsWith(join))).OrderByDescending(x => x.LastUpdated)
+            .ThenByDescending(x=>x.Id).Take(archive ? timelineLimit ?? int.MaxValue : int.MaxValue).ToListAsync();
         List<PendingItem> items = [];
         foreach (var row in rows)
         {
+            if (JoinDecisionJournal.InFlight(row.Key)) continue;
             var parts = row.Value.Split('|');
             if (parts.Length < 3 || !VrcId.Is(parts[0],"usr")) continue;
             bool request = row.Key.StartsWith(join), automatic = row.Key.StartsWith(security);
@@ -32,7 +34,8 @@ internal sealed class PendingActions(Func<AppDbContext> open, string group)
                 : automatic ? "Security removal" : parts[2]=="True" ? "Assign role" : "Remove role",
                 parts[0], request ? "" : parts[1], automatic ? parts[2] : ""));
         }
-        var moderation = await db.AppSettings.FromSql($"""
+        // Member history reads moderation separately with its own outcome filter and page limit.
+        List<VRCGroupTools.Data.Models.AppSettingEntity> moderation = timelineLimit.HasValue ? [] : await db.AppSettings.FromSql($"""
             SELECT * FROM AppSettings AS m WHERE m.Key GLOB {$"moderation.v1.{group}.*"}
               AND CASE WHEN json_valid(m.Value) THEN json_extract(m.Value,'$.Outcome')=0 END
               AND EXISTS(SELECT 1 FROM AppSettings r WHERE r.Key='reviewed.'||m.Key)={archive}
@@ -49,11 +52,13 @@ internal sealed class PendingActions(Func<AppDbContext> open, string group)
         }
         foreach (var batch in items.Chunk(250))
         {
-            var keys = batch.Select(i=>CheckKey(i.Key)).ToArray();
+            var keys = batch.SelectMany(i=>new[]{CheckKey(i.Key),"notes."+i.Key.Replace("reviewed.","")}).ToArray();
             var proof = await db.AppSettings.AsNoTracking().Where(x=>keys.Contains(x.Key))
                 .ToDictionaryAsync(x=>x.Key);
             foreach(var item in batch)
-                if(proof.TryGetValue(CheckKey(item.Key),out var check) && check.LastUpdated >= item.At)
+                if(proof.TryGetValue("notes."+item.Key.Replace("reviewed.",""),out var notes))
+                    item.LastCheck = notes.Value.Trim();
+                else if(proof.TryGetValue(CheckKey(item.Key),out var check) && check.LastUpdated >= item.At)
                     item.LastCheck = $"{DateTime.SpecifyKind(check.LastUpdated,DateTimeKind.Utc).ToLocalTime():g} · {check.Value}";
         }
         return items.OrderByDescending(x=>x.At).ToList();
@@ -87,6 +92,7 @@ internal sealed class PendingActions(Func<AppDbContext> open, string group)
         if(proof==null) db.AppSettings.Add(proof=new(){Key=key});
         proof.LastUpdated=DateTime.UtcNow;
         proof.Value=result;
+        await AppendAsync(db,row.Key,result);
         await db.SaveChangesAsync();
         row.LastCheck=$"{DateTime.Now:g} · {result}";
         return result;
@@ -119,9 +125,18 @@ internal sealed class PendingActions(Func<AppDbContext> open, string group)
             " Use Members → Verify roles to refresh the roster and clear the pending change.");
     }
 
+    private static async Task AppendAsync(AppDbContext db,string marker,string message)
+    {
+        var key = "notes."+marker;
+        var notes = await db.AppSettings.SingleOrDefaultAsync(x=>x.Key==key);
+        if (notes == null) db.AppSettings.Add(notes = new(){Key=key,Value=""});
+        notes.LastUpdated = DateTime.UtcNow;
+        notes.Value += $"{notes.LastUpdated:u} · {message}\n";
+    }
+
     internal async Task<bool> ReviewAsync(PendingItem item, string actor, string note)
     {
-        if (!VrcId.Is(actor,"usr") || string.IsNullOrWhiteSpace(note) || note.Length > 500 ||
+        if (JoinDecisionJournal.InFlight(item.Key) || !VrcId.Is(actor,"usr") || string.IsNullOrWhiteSpace(note) || note.Length > 500 ||
             !(item.Key.StartsWith($"pj.{group}.") || item.Key.StartsWith($"moderation.v1.{group}.")) || !(await ReadAsync()).Any(i=>i.Key==item.Key && i.Value==item.Value)) return false;
         using var db = open();
         using var tx = await db.Database.BeginTransactionAsync();
@@ -137,6 +152,7 @@ internal sealed class PendingActions(Func<AppDbContext> open, string group)
         if (proof == null) db.AppSettings.Add(proof = new(){Key=key});
         proof.LastUpdated = DateTime.UtcNow;
         proof.Value = $"Reviewed manually by {actor} · outcome unconfirmed · {note.Trim()}";
+        await AppendAsync(db,item.Key,proof.Value);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         return true;

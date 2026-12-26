@@ -192,12 +192,16 @@ internal static class WorkspaceTests
         Check(recovery.UpgradeReview().Contains("No encrypted recovery"), "Missing recovery copy not reported");
         var encrypted = recovery.Run()!;
         Query(clean.DatabasePath, """
+            UPDATE AppSettings SET Key='moderation.v1.demo.member.new' WHERE Key='moderation.v1.demo.member.receipt';
             UPDATE AppSettings SET Value='[{"UserId":"member","RoleIds":["staff","shared"]},{"UserId":"new","RoleIds":["extra"]}]' WHERE Key='group_members_demo';
             INSERT INTO AppSettings(Key,Value,LastUpdated) VALUES('pj.demo.row','test',datetime('now'));
             CREATE TABLE DrillOnly(Value TEXT);
             INSERT INTO DrillOnly VALUES('test');
             """);
         var comparison = recovery.Compare(encrypted);
+        var diff=recovery.GroupDifferences(encrypted,"demo");
+        Check(diff.Contains("Backup only · moderation.v1.demo.member.receipt") && diff.Contains("Current only · moderation.v1.demo.member.new") &&
+            recovery.GroupDifferences(encrypted,"other").Count==0,"Equal totals must expose substituted receipts for this group only");
         Check(comparison.Contains("demo · unreviewed moderation 1 → 1") && comparison.Contains("Schema differences") && comparison.Contains("DrillOnly   missing → 1") &&
             comparison.Contains("Role assignments · 1 backup only · 1 current only") && comparison.Contains("− host") &&
             comparison.Contains("+ staff") && (long)Query(clean.DatabasePath, "SELECT count(*) FROM DrillOnly")! == 1,

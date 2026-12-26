@@ -49,12 +49,22 @@ static class ReviewRegressionTests
             yield return ("Strict identity final central guard invalidates after pacing: "+change,async()=>
             {
                 using var f=new PresenceTests.Harness(PresenceTests.Json(PresenceTests.User,"offline"));await f.Discover();Check(await f.Eligible(),"Expected validated precondition");
-                ApiPacing.Hold(f.Api, 500);f.Handler.AllowWrites=false;
-                var pending=f.AttemptGuarded();Check(!pending.IsCompleted,"Pacing not exercised");
+                f.Handler.AllowWrites=false;
+                var gate=(SemaphoreSlim)typeof(RequestSchedule).GetField("_gate",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(f.Api.Schedule)!;
+                await gate.WaitAsync();
+                Task pending;
+                try
+                {
+                pending=f.AttemptGuarded();
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                while (f.Api.Schedule.Queued==0 && !pending.IsCompleted) await Task.Delay(1,timeout.Token);
+                Check(!pending.IsCompleted,"Pacing not exercised");
                 if(captured=="account")typeof(VRChatApiService).GetProperty("CurrentUserId")!.SetValue(f.Api,"usr_88888888-8888-8888-8888-888888888888");
                 if(captured=="auth")typeof(VRChatApiService).GetProperty("IsLoggedIn")!.SetValue(f.Api,true);
                 if(captured=="group")f.Settings.GroupId="grp_88888888-8888-8888-8888-888888888888";
                 if(captured=="off")f.Vm.StopAutoInvite();
+                }
+                finally { gate.Release(); }
                 await pending;Check(!f.Guard()&&f.Handler.Writes==0,"Stale identity/consent reached write transport");
             });
         }

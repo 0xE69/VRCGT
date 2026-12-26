@@ -363,19 +363,29 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
         var version = _filterVersion;
         bool CanSend() => version == _filterVersion && session == _session && IsMonitoring && AutoAcceptEnabled && Current(groupId);
 
+        int skipped = 0, confirmed = 0;
         foreach (var row in requestsToAccept) row.Outcome = Waiting;
         try
         {
             foreach (var request in requestsToAccept)
             {
                 if (!CanSend()) return;
-                if (await Decide(request, groupId, "accept", () => CanSend() && (!Only18Plus || request.IsEnriched && request.Request.IsAgeVerified)) != JoinDecision.Confirmed) break;
+                if (string.IsNullOrWhiteSpace(request.Request.Identity))
+                {
+                    request.Outcome = "Missing request identity · review manually";
+                    skipped++;
+                    continue;
+                }
+                var result = await Decide(request,groupId,"accept",CanSend);
+                if (result == JoinDecision.Stopped && request.Outcome == Changed && CanSend()) { skipped++; continue; }
+                if (result != JoinDecision.Confirmed) break;
+                confirmed++;
                 if (request != requestsToAccept[^1]) await Task.Delay(500);
             }
         }
         finally { FinishQueue(); }
 
-        if (CanSend()) StatusMessage = "Automatic review complete. See each request for its result.";
+        if (CanSend()) StatusMessage = $"{confirmed} confirmed · {skipped} need review · {requestsToAccept.Count-confirmed-skipped} stopped or unconfirmed";
     }
 
     [RelayCommand]
@@ -460,6 +470,7 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
         finally { FinishQueue(); IsLoading = false; UpdateSelectedCount(); }
     }
 
+    private const string Changed = "Changed or no longer eligible · refresh";
     private async Task<JoinDecision> Decide(JoinRequestItemViewModel row, string group, string action, Func<bool> valid)
     {
         var key = (row.Request.UserId, row.Request.Identity);
@@ -478,12 +489,12 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
             if (!Ready() || string.IsNullOrWhiteSpace(key.Identity) || matches.Length != 1 ||
                 matches[0].Identity != key.Identity || matches[0].RequestId != row.Request.RequestId || (Only18Plus && matches[0].ConflictingAge))
             {
-                row.Outcome = "Changed or no longer eligible · refresh";
+                row.Outcome = Changed;
                 return JoinDecision.Stopped;
             }
             verified = true;
             row.Outcome = "Submitting · awaiting response";
-            result = await Journal.SendAsync(group, key.UserId, key.Identity, action, Ready, _apiService);
+            result = await Journal.SendAsync(group, key.UserId, key.Identity, action, Ready, _apiService, row.Request.CreatedAt);
         }
         catch when (!verified) { row.Outcome = "Check failed · not sent"; return JoinDecision.Stopped; }
         catch { result = JoinDecision.Unknown; }

@@ -25,6 +25,7 @@
         <Grid MinHeight="490">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="190"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <DockPanel Margin="0,0,0,15">
+                <Button DockPanel.Dock="Right" Content="Group health" Click="Health_Click" Style="{StaticResource VrcQuietButton}" Margin="8,0,0,0" VerticalAlignment="Center"/>
                 <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource VrcSecondaryButton}" VerticalAlignment="Center"/>
                 <Border Style="{StaticResource VrcHeaderIcon}"><md:PackIcon Kind="ViewDashboardOutline" Style="{StaticResource VrcHeaderGlyph}"/></Border>
                 <StackPanel>

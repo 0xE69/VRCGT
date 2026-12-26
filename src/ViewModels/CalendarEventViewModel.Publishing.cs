@@ -161,6 +161,9 @@ public partial class CalendarEventViewModel
             {
                 approved.GroupId = approvedGroup!; approved.ExternalId = report.Publication.TargetId;
                 approved.ExternalImageId = report.Upload.TargetId;
+                approved.PublishedFingerprint = approved.Fingerprint();
+                source.PublishedFields = approved.PublishedFields = approved.FieldHashes();
+                source.PublishedFingerprint = approved.PublishedFingerprint;
                 source.ExternalId = approved.ExternalId; source.ExternalImageId = approved.ExternalImageId;
                 await _eventService.AddOrUpdateEventAsync(approved);
                 Events = new ObservableCollection<CalendarEvent>(await _eventService.GetEventsAsync());

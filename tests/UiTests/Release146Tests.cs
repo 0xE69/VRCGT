@@ -198,6 +198,7 @@ internal static class Release146Tests
             var status = new CalendarEvidence(Open);
             Check((await status.DescribeAsync(g, saved.Id, cal)).Contains("No publication receipt"), "Draft has no implied publication");
             saved.ExternalId = "event-1";
+            saved.PublishedFields=saved.FieldHashes(); saved.PublishedFingerprint=saved.Fingerprint();
             await cal.AddOrUpdateEventAsync(saved);
             using (var db = Open())
             {
@@ -208,10 +209,14 @@ internal static class Release146Tests
                 await db.SaveChangesAsync();
             }
             await delivery.RecordAsync(g, "audit-event", DeliveryState.ServerError);
+            saved.Name+=" edited";
+            await cal.AddOrUpdateEventAsync(saved);
             var summary = await status.DescribeAsync(g, saved.Id, cal);
+            Check(summary.Contains("saved draft changed · title"),"Identify changed publication fields");
             Check(summary.Contains("Confirmed") && summary.Contains("Server error") &&
               await status.ForAuditAsync(g, "audit-event", cal) == summary && await status.ForAuditAsync("other", "audit-event", cal) == null,
               "Confirmed publication independent of failed Discord delivery");
+            saved.Name="Saved"; await cal.AddOrUpdateEventAsync(saved);
         }
         workspace.Write(("event_templates.json", "{"));
         using (var broken = new CalendarEventService(api, null!, folder, () => DateTime.UtcNow, workspace))

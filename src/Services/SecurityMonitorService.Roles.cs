@@ -120,7 +120,7 @@ public partial class SecurityMonitorService
                             cancelled = true;
                             return false;
                         }
-                        if (!Guard() || !await _apiService.ChangeIncidentRoleAsync(groupId, userId, role, false, Guard))
+                        if (!Guard() || !await new RoleChangeJournal(_createContext).ChangeAsync(_apiService,groupId,userId,role,false,Guard,_cacheService,intent.Key))
                         {
                             if (cancelled) db.AppSettings.Remove(intent);
                             else incident.Details += "\nUnconfirmed role removal. Review Pending actions.";
@@ -134,7 +134,6 @@ public partial class SecurityMonitorService
                         incident.RemovedRoleIds = string.Join(",", removed);
                         // A later error must not lose the IDs needed for recovery.
                         await db.SaveChangesAsync();
-                        await UpdateRoleCacheAsync(groupId, userId, role, false);
                     }
                     incident.Details += $"\nAutomatically removed {removed.Count} of {roles.Length} role(s).";
                 }
@@ -147,12 +146,6 @@ public partial class SecurityMonitorService
         }
         await db.SaveChangesAsync();
         LoggingService.Info("SECURITY", $"Incident {incident.IncidentId}: {RoleIds(incident.RemovedRoleIds).Length} roles removed.");
-    }
-
-    private async Task UpdateRoleCacheAsync(string groupId, string userId, string roleId, bool add)
-    {
-        try { await _cacheService.EditCachedMemberAsync(groupId, userId, roleId, add); }
-        catch (Exception ex) { LoggingService.Warn("SECURITY", $"Could not update cached role ({ex.GetType().Name})."); }
     }
 
     public async Task<IncidentRestoreResult> RestorePermissionsAsync(string groupId, string incidentId, Func<string, bool> confirm)
@@ -181,6 +174,10 @@ public partial class SecurityMonitorService
                 await ReconcileCompletedAsync(db, groupId);
                 return new(true, "All recorded roles were already restored.");
             }
+            var verification = new RoleChangeJournal(_createContext);
+            if ((await verification.PendingAsync(groupId)).Contains(target) &&
+                await verification.VerifyAsync(_apiService,groupId,target,Current) == null)
+                return new(false,"Verify the previous role change before restoring.");
             var member = await _apiService.GetGroupMemberAsync(groupId, target);
             if (!Current() || member?.UserId != target || !member.HasVerifiedRoles)
                 return new(false, "Could not verify current group membership and roles. No changes made.");
@@ -207,7 +204,8 @@ public partial class SecurityMonitorService
             foreach (var role in assignments)
             {
                 if (!Current()) break;
-                if (!await _apiService.ChangeIncidentRoleAsync(groupId, target, role.RoleId, true, Current))
+                var journal = new RoleChangeJournal(_createContext);
+                if (!await journal.ChangeAsync(_apiService,groupId,target,role.RoleId,true,Current,_cacheService))
                 {
                     failed.Add(role.Name);
                     continue;
@@ -220,7 +218,6 @@ public partial class SecurityMonitorService
                     incident.ResolvedAt ??= DateTime.UtcNow;
                 }
                 await db.SaveChangesAsync();
-                await UpdateRoleCacheAsync(groupId, target, role.RoleId, true);
             }
             incident.RestoredRoleIds = string.Join(",", done);
             var complete = done.Count == removed.Length;

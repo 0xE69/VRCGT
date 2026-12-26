@@ -23,6 +23,20 @@ public sealed partial class InstanceHistoryViewModel(MainViewModel main, IVRChat
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanReopen))] private HistoryRoom? _selected;
     [ObservableProperty] private string _count = "";
     public string[] States { get; } = ["All states", "Open", "Closed", "Unknown"];
+    internal async Task<List<string>?> TimelineAsync()
+    {
+        var room=Selected;
+        var group=_group;
+        if(room==null || group==null || group!=main.GroupId) return null;
+        var notes=await cache.LoadAsync<List<CloserNote>>("closer_notes_"+group)??[];
+        var visits=await cache.LoadAsync<List<StaffVisit>>("staff_visits_v1_"+group)??[];
+        if(room!=Selected || group!=main.GroupId || !_all.Contains(room)) return null;
+        var reset=main.ManagedGroups.FirstOrDefault(g=>g.GroupId==group)?.StaffHistoryFromUtc??DateTime.MinValue;
+        var until=_all.Where(r=>r.Address.Key==room.Address.Key && r.OpenedUtc>room.OpenedUtc)
+            .Select(r=>r.OpenedUtc).Min()??DateTime.UtcNow;
+        return room.Timeline(visits.Where(v=>v.StartUtc>=reset),notes,until);
+    }
+
     public bool CanReopen => Selected is { Live: false } && main.InstanceCreatorVM != null;
 
     public void ChangeGroup(string? group)

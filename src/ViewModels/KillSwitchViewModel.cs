@@ -276,8 +276,10 @@ public partial class KillSwitchViewModel : ObservableObject
                 // Keep it after an ambiguous network failure so recovery remains possible.
                 var dispatched = false;
                 bool Guard() => dispatched = Current();
-                if (Current() && await _apiService.ChangeIncidentRoleAsync(scope.Group, target.UserId, target.RoleId, false, Guard))
+                if (Current() && await new RoleChangeJournal(_openDatabase).ChangeAsync(_apiService, scope.Group, target.UserId, target.RoleId, false, Guard, _cacheService))
+                {
                     removed++;
+                }
                 else if (!dispatched)
                 {
                     db.RoleSnapshots.Remove(row);

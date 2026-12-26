@@ -1,3 +1,4 @@
+using VRCGroupTools.Services;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -346,7 +347,16 @@ public partial class KillSwitchViewModel
                     ProgressText = $"Restoring {ProgressCurrent + 1} of {ProgressTotal}  ·  {user.DisplayName}";
                     if (!row.IsRestored)
                     {
-                        if (await _apiService.ChangeIncidentRoleAsync(snapshot.GroupId, user.UserId, role.RoleId, true, Current))
+                        var journal = new RoleChangeJournal(_openDatabase);
+                        if ((await journal.PendingAsync(snapshot.GroupId)).Contains(user.UserId) &&
+                            await journal.VerifyAsync(_apiService,snapshot.GroupId,user.UserId,Current) == null)
+                        {
+                            receipts.Add($"{user.DisplayName} · {role.RoleName} · Verify roles in Members before retrying");
+                            failed++;
+                            ProgressCurrent++;
+                            continue;
+                        }
+                        if (await journal.ChangeAsync(_apiService,snapshot.GroupId,user.UserId,role.RoleId,true,Current,_cacheService))
                         {
                             row.IsRestored = true;
                             row.RestoredAt = DateTime.UtcNow;

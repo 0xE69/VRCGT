@@ -70,7 +70,7 @@ public sealed class RosterHealthText : TextBlock
             var snapshot = await Task.Run(() => ledger.ReadMembershipAsync(group));
             summary = Describe(snapshot,DateTime.UtcNow);
             if (snapshot != null)
-                history = $"\n{snapshot.Held?.Count ?? 0} invitation holds · Recent roster activity\n" +
+                history = $"\n{snapshot.Held?.Count ?? 0} invitation holds · Removed accounts stay on hold until verified rejoin.\nRecent roster activity\n" +
                     string.Join("\n", snapshot.RecentChanges ?? []);
         }
         catch { summary = "Roster · Local snapshot unavailable"; }

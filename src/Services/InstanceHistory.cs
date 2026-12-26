@@ -33,7 +33,7 @@ public sealed record RoomAddress(string Key, string Region, string Access, bool 
 public sealed record LocalRoom(RoomAddress Address, DateTime SeenUtc, string WorldName, List<InstanceJoin> Joins);
 public sealed record RoomScan(List<LocalRoom> Rooms, int Files, int Skipped);
 public sealed record RoomSnapshot(RoomAddress Address, DateTime SeenUtc, string Name, DateTime? CreatedUtc, bool Queue);
-public sealed record RoomEvent(RoomAddress Address, DateTime At, bool Opening, string? ActorId, string? ActorName, string? Title);
+public sealed record RoomEvent(RoomAddress Address, DateTime At, bool Opening, string? ActorId, string? ActorName, string? Title, string? Terminal=null);
 public sealed class InstanceArchive
 {
     public string? GroupId { get; set; }
@@ -144,6 +144,31 @@ public sealed class InstanceLogReader
 public sealed partial class HistoryRoom(RoomAddress address) : ObservableObject
 {
     public RoomAddress Address { get; } = address;
+    internal List<(DateTime At,string? Kind)> Terminals {get;}=[];
+    internal List<string> Timeline(IEnumerable<StaffVisit> visits,IEnumerable<CloserNote> notes,DateTime until)
+    {
+        List<(DateTime At,string Text)> facts=[];
+        if(OpenedUtc is DateTime opened) facts.Add((opened,"Opened · "+Opener));
+        foreach(var t in Terminals.Distinct()) facts.Add((t.At,t.Kind switch {
+            "delete"=>"Audit · deleted","close"=>"Audit · closed",_=>"Audit · closed or deleted"}));
+        foreach(var j in Joins) facts.Add((j.AtUtc,"Joined · "+j.Name));
+        if(OpenedUtc is DateTime from)
+        {
+            var end=ClosedUtc is DateTime close && close<until ? close : until;
+            foreach(var v in visits.Where(v=>v.Room==Address.Key && v.StartUtc>=from && v.StartUtc<end))
+            {
+                var stop=v.EndUtc<end?v.EndUtc:end;
+                if(stop>=v.StartUtc) facts.Add((v.StartUtc,$"Staff observed · {v.UserId} · {(stop-v.StartUtc).TotalMinutes:0.#} min"));
+            }
+            foreach(var n in notes.Where(n=>n.Key==Address.Key && n.At>=from && n.At<until &&
+                (n.At<=end || (n.Closed && n.At<=end.AddSeconds(30)))))
+                facts.Add((n.At,"Auto Closer · "+n.Reason+" · "+(n.Opener??"Opener unknown")));
+        }
+        var lines=facts.OrderBy(f=>f.At).Select(f=>$"{f.At.ToLocalTime():dd MMM yyyy HH:mm:ss}    {f.Text}").ToList();
+        if(OpenedUtc==null) lines.Insert(0,"Opening unknown · staff and closer observations cannot be attributed.");
+        if(ClosedUtc==null) lines.Add(Live?"Open at last refresh":"Closing time unknown");
+        return lines;
+    }
     public DateTime? OpenedUtc { get; set; }
     public DateTime? ClosedUtc { get; set; }
     public DateTime LastSeenUtc { get; set; }
@@ -228,7 +253,7 @@ public static class InstanceHistory
             var address = RoomAddress.Parse(e.TargetId, group);
             if (address == null) continue;
             var opening = e.EventType == "group.instance.create";
-            facts.Add(new(address, Utc(e.CreatedAt), opening, opening ? e.ActorId : null, opening ? e.ActorName : null, e.WorldName));
+            facts.Add(new(address, Utc(e.CreatedAt), opening, opening ? e.ActorId : null, opening ? e.ActorName : null, e.WorldName, opening ? null : e.EventType.Split('.').Last()));
         }
         archive.Events = facts.OrderBy(e => e.At).ThenByDescending(e => e.Opening).ToList();
         foreach (var e in archive.Events)
@@ -250,8 +275,12 @@ public static class InstanceHistory
             }
             else
             {
-                if (row?.ClosedUtc == at) continue;
+                // Consecutive terminal signals do not prove a second session.
+                if (row?.ClosedUtc is DateTime closed && (closed == at ||
+                    (!archive.Rooms.Any(v=>v.Address.Key==address.Key && v.SeenUtc>closed && v.SeenUtc<=at) &&
+                     !(archive.Seen.TryGetValue(address.Key,out var visit) && visit.SeenUtc>closed && visit.SeenUtc<=at)))) { row.Terminals.Add((at,e.Terminal)); continue; }
                 if (row == null || row.ClosedUtc.HasValue) rows.Add(row = new(address));
+                row.Terminals.Add((at,e.Terminal));
                 row.ClosedUtc = at;
             }
             row.LastSeenUtc = at;
@@ -300,5 +329,25 @@ public static class InstanceHistory
             row.Joins = row.Joins.Distinct().OrderByDescending(j => j.AtUtc).ToList();
         }
         return all.OrderByDescending(r => r.Live).ThenByDescending(r => r.OpenedUtc ?? r.LastSeenUtc).ToList();
+    }
+}
+
+internal sealed record CloserNote(string Key, DateTime At, string Reason, string? Opener, bool Closed=false)
+{
+    internal static async Task RecordAsync(ICacheService cache,string group,string location,string? opener,string reason,bool closed=false)
+    {
+        try
+        {
+            var room=GroupActivityReader.RoomKey(location,group);
+            if(room==null) return;
+            var key="closer_notes_"+group;
+            var notes=await cache.LoadAsync<List<CloserNote>>(key)??[];
+            var now=DateTime.UtcNow;
+            if(!closed && notes.LastOrDefault(n=>n.Key==room) is {} last && last.Opener==opener &&
+                last.Reason==reason && last.At>now.AddMinutes(-5)) return;
+            notes.Add(new(room,now,reason,opener,closed));
+            await cache.SaveAsync(key,notes.TakeLast(2000).ToList());
+        }
+        catch(Exception){LoggingService.Warn("AUTO-CLOSER","Could not record local decision");}
     }
 }

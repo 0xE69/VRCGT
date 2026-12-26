@@ -51,7 +51,7 @@ internal sealed record ShiftHandover(string Events, string Coverage, string Case
             var id = hosts.GetValueOrDefault(e.Id,"");
             var status = id == "" ? "Needs host" : !staff.TryGetValue(id,out var name) ? "Host no longer on staff" :
                 Away(id) ? $"On leave · {name}" : $"Host · {name}";
-            result.Add(new(e.Id,e.Name.ReplaceLineEndings(" "),local,until,id,status,staff.Keys.Count(user => !Away(user))));
+            result.Add(new(e.Id,e.Name.ReplaceLineEndings(" ") + (e.SeriesLabel=="" ? "" : " · "+e.SeriesLabel),local,until,id,status,staff.Keys.Count(user => !Away(user))));
         }
         return result.Select(slot => slot.Host.Length > 0 && result.Any(other =>
                 other.Host == slot.Host && Overlaps(slot,other))

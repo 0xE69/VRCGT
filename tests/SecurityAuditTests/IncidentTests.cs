@@ -16,7 +16,7 @@ internal static class IncidentTests
     {
         var f = await Fixture.Create(root);
         f.CurrentGroupId = Group;
-        f.Member = new() { UserId = Target, HasVerifiedRoles = true };
+        f.Member = new() { UserId = Target, IsVerifiedMember = true, HasVerifiedRoles = true };
         using var db = f.Context();
         db.SecurityIncidents.Add(new SecurityIncidentEntity {
             GroupId = Group, IncidentId = "incident", ActorUserId = Target, ActorDisplayName = "Sample",

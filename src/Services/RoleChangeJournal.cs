@@ -20,14 +20,18 @@ internal sealed class RoleChangeJournal(Func<AppDbContext> open)
         return values.Select(v => v.Split('|')[0]).ToHashSet();
     }
 
-    public async Task<bool> ChangeAsync(IVRChatApiService api, string group, string user, string role, bool add, Func<bool> valid)
+    public async Task<bool> ChangeAsync(IVRChatApiService api, string group, string user, string role, bool add, Func<bool> valid,
+        ICacheService? cache = null, string? securityIntent = null)
     {
         await Gate.WaitAsync();
         try
         {
             using var db = open();
             string key = Key(group, user, role);
-            if (await db.AppSettings.AnyAsync(x => x.Key == key))
+            var security = $"ps.{group}.";
+            var pair = $"{user}|{role}|";
+            if (await db.AppSettings.AnyAsync(x => x.Key == key ||
+                (x.Key.StartsWith(security) && x.Key != securityIntent && x.Value.StartsWith(pair))))
                 throw new InvalidOperationException("Previous role change unconfirmed. Choose Verify roles before retrying.");
             if (!valid()) return false;
             var entry = new AppSettingEntity { Key = key, Value = $"{user}|{role}|{add}|{Guid.NewGuid()}", LastUpdated = DateTime.UtcNow };
@@ -41,7 +45,24 @@ internal sealed class RoleChangeJournal(Func<AppDbContext> open)
                 return false;
             }
             var success = Guard() && await api.ChangeIncidentRoleAsync(group, user, role, add, Guard);
-            if (!success && !cancelledBeforeDispatch) return false;
+            if (!success && !cancelledBeforeDispatch)
+            {
+                if (cache is CacheService { Roster: { } ledger })
+                    await ledger.MarkIncompleteAsync(group,"Unverified role change",[]);
+                if (securityIntent == null) return false;
+                // The incident's own durable intent remains pending for verification.
+            }
+            if (success && cache != null)
+            {
+                try { await cache.EditCachedMemberAsync(group,user,role,add); }
+                catch (Exception ex)
+                {
+                    LoggingService.Warn("ROLES",$"Confirmed change needs roster refresh ({ex.GetType().Name}).");
+                    if (cache is CacheService { Roster: { } failed })
+                        await failed.MarkIncompleteAsync(group,"Role cache write failed",[]);
+                    return true;
+                }
+            }
             await db.AppSettings.Where(x => x.Key == key && x.Value == entry.Value).ExecuteDeleteAsync();
             return success;
         }

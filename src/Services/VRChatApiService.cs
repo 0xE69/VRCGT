@@ -2586,8 +2586,8 @@ public class GroupJoinRequest
 {
     public bool ConflictingAge { get; set; }
     public string? RequestId { get; set; }
-    public string? Identity => !string.IsNullOrWhiteSpace(CreatedAt) ? CreatedAt :
-        !string.IsNullOrWhiteSpace(RequestId) ? "request:" + RequestId : null;
+    public string? Identity => !string.IsNullOrWhiteSpace(RequestId) ? "request:" + RequestId :
+        !string.IsNullOrWhiteSpace(CreatedAt) ? CreatedAt : null;
     public string UserId { get; set; } = string.Empty;
     public string DisplayName { get; set; } = string.Empty;
     public string? ProfilePicUrl { get; set; }

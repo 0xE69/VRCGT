@@ -144,7 +144,7 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
     public string Recover(string file) => Unpack(file);
 
     private sealed record Snapshot(Dictionary<string,string> Schema, Dictionary<string,long> Rows,
-        Dictionary<(string Group, string User), HashSet<string>> Roles, Dictionary<string,long> ByGroup, long Moderation, long Pending, long Unresolved, long UncertainInvites, long Reviewed, long Checks);
+        Dictionary<(string Group, string User), HashSet<string>> Roles, HashSet<string> ReceiptKeys, Dictionary<string,long> ByGroup, long Moderation, long Pending, long Unresolved, long UncertainInvites, long Reviewed, long Checks);
 
     private static Snapshot Inspect(string path)
     {
@@ -197,20 +197,28 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
             return (long)cmd.ExecuteScalar()!;
         }
         cmd.CommandText = """
-            SELECT json_extract(m.Value,'$.Group'), COUNT(*) FROM AppSettings m
+            SELECT json_extract(m.Value,'$.Group'), m.Key FROM AppSettings m
             WHERE m.Key GLOB 'moderation.v1.*' AND CASE WHEN json_valid(m.Value) THEN json_extract(m.Value,'$.Outcome')=0 END
               AND NOT EXISTS (SELECT 1 FROM AppSettings r WHERE r.Key='reviewed.'||m.Key)
-            GROUP BY 1
             """;
         var byGroup = new Dictionary<string,long>();
+        var receipts = new HashSet<string>();
         using (var reader = cmd.ExecuteReader())
-            while (reader.Read()) byGroup[reader.IsDBNull(0) ? "Unknown group" : reader.GetString(0)] = reader.GetInt64(1);
+            while (reader.Read())
+            {
+                var group = reader.IsDBNull(0) ? "Unknown group" : reader.GetString(0);
+                receipts.Add(reader.GetString(1));
+                byGroup[group] = byGroup.GetValueOrDefault(group)+1;
+            }
+        cmd.CommandText = "SELECT Key FROM AppSettings WHERE Key GLOB 'pj.*' OR Key GLOB 'ps.*' OR Key GLOB 'pending.role.*'";
+        using (var reader = cmd.ExecuteReader())
+            while (reader.Read()) receipts.Add(reader.GetString(0));
         var moderation = byGroup.Values.Sum();
         var pending = moderation + Count("SELECT COUNT(*) FROM AppSettings WHERE Key GLOB 'pending.role.*' OR Key GLOB 'ps.*' OR Key GLOB 'pj.*'");
         var unresolved = Count("SELECT COUNT(*) FROM SecurityIncidents WHERE IsResolved=0");
         var invites = tables.Contains("GroupInviteLedger") ?
             Count("SELECT COUNT(*) FROM GroupInviteLedger WHERE State IN ('Unknown','InFlight')") : 0;
-        return new(schema, counts, roles, byGroup, moderation, pending, unresolved, invites,
+        return new(schema, counts, roles, receipts, byGroup, moderation, pending, unresolved, invites,
             Count("SELECT COUNT(*) FROM AppSettings WHERE Key GLOB 'reviewed.*'"),
             Count("SELECT COUNT(*) FROM AppSettings WHERE Key GLOB 'proof.*'"));
     }
@@ -223,7 +231,25 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
         return $"Next 30 days · {scheduled} scheduled · about {estimate / 1048576d:N1} MB at current size, excluding manual copies";
     }
 
-    public string Compare(string file)
+    public string Compare(string file) =>
+        Rehearse(file,(a,b)=>Differences(a,b,"Verified disposable workspace"));
+
+    internal List<string> GroupDifferences(string file,string group) => Rehearse(file,(a,b)=>
+    {
+        List<string> lines=[];
+        bool Match(string key) => new[]{"pj.","ps.","pending.role.","moderation.v1."}.Any(p=>key.StartsWith(p+group+".",StringComparison.Ordinal));
+        foreach(var key in a.ReceiptKeys.Except(b.ReceiptKeys).Where(Match).Order()) lines.Add("Backup only · "+key);
+        foreach(var key in b.ReceiptKeys.Except(a.ReceiptKeys).Where(Match).Order()) lines.Add("Current only · "+key);
+        foreach(var key in a.Roles.Keys.Union(b.Roles.Keys).Where(k=>k.Group==group).OrderBy(k=>k.User))
+        {
+            if(!a.Roles.TryGetValue(key,out var before)) lines.Add("Current roster only · "+key.User);
+            else if(!b.Roles.TryGetValue(key,out var after)) lines.Add("Backup roster only · "+key.User);
+            else if(!before.SetEquals(after)) lines.Add($"Roles · {key.User} · {string.Join(", ",before)} → {string.Join(", ",after)}");
+        }
+        return lines;
+    });
+
+    private T Rehearse<T>(string file,Func<Snapshot,Snapshot,T> compare)
     {
         var directory = Directory.CreateTempSubdirectory("VRCGT-rehearsal-");
         var drill = new WorkspaceDatabase(directory.FullName);
@@ -233,7 +259,7 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
             drill.Prepare();
             drill.Migrate();
             WorkspaceDatabase.Verify(drill.DatabasePath);
-            return Differences(Inspect(drill.DatabasePath), Inspect(workspace.DatabasePath), "Verified disposable workspace");
+            return compare(Inspect(drill.DatabasePath),Inspect(workspace.DatabasePath));
         }
         finally
         {
@@ -267,6 +293,7 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
         {
             label + " · Active workspace unchanged",
             $"Unreviewed moderation   {saved.Moderation} → {live.Moderation}",
+            $"Join reminders   {saved.ReceiptKeys.Count(k=>k.StartsWith("pj."))} → {live.ReceiptKeys.Count(k=>k.StartsWith("pj."))}",
             $"Pending actions   {saved.Pending} → {live.Pending}    ·    Open incidents   {saved.Unresolved} → {live.Unresolved}",
             $"Reviewed reminders   {saved.Reviewed} → {live.Reviewed}    ·    Verification records   {saved.Checks} → {live.Checks}",
             $"Uncertain invitations   {saved.UncertainInvites} → {live.UncertainInvites}",
@@ -274,6 +301,10 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
         };
         foreach (var groupId in saved.ByGroup.Keys.Union(live.ByGroup.Keys).Order())
             lines.Add($"{groupId} · unreviewed moderation {saved.ByGroup.GetValueOrDefault(groupId)} → {live.ByGroup.GetValueOrDefault(groupId)} · Activity Centre → Pending actions");
+        foreach (var key in saved.ReceiptKeys.Except(live.ReceiptKeys).Order())
+            lines.Add($"Backup only · {key}");
+        foreach (var key in live.ReceiptKeys.Except(saved.ReceiptKeys).Order())
+            lines.Add($"Current only · {key}");
         var common = saved.Roles.Keys.Intersect(live.Roles.Keys).ToList();
         var removed = common.Sum(k => saved.Roles[k].Except(live.Roles[k]).Count());
         var added = common.Sum(k => live.Roles[k].Except(saved.Roles[k]).Count());

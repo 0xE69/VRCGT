@@ -89,7 +89,7 @@ public sealed partial class PeopleRecords
         var decision = await db.ModerationActions.AsNoTracking().SingleOrDefaultAsync(d=>d.GroupId==group &&
             d.ActionId==id && (d.ActorUserId==participant || d.TargetUserId==participant));
         var receipt = await db.AppSettings.FromSql($"""
-            SELECT * FROM AppSettings WHERE Key GLOB 'moderation.v1.*' AND json_valid(Value)
+            SELECT * FROM AppSettings WHERE Key GLOB {$"moderation.v1.{group}.*"} AND json_valid(Value)
               AND json_extract(Value,'$.Group')={group} AND json_extract(Value,'$.Id')={id}
               AND (json_extract(Value,'$.Actor')={participant} OR json_extract(Value,'$.Target')={participant})
             """).AsNoTracking().SingleOrDefaultAsync();
@@ -137,9 +137,11 @@ public sealed partial class PeopleRecords
         var byPair = decisions.ToLookup(d => (d.ActorUserId, d.TargetUserId));
         var merged = new HashSet<string>();
         var timeline = new List<PeopleEvent>();
+        foreach(var receipt in await new JoinDecisionJournal(open).HistoryAsync(group,user,limit))
+            timeline.Add(new(receipt.At,"Join request", $"{receipt.State} · {receipt.Action}\nOperator {receipt.Actor}") {Moderation=true});
         var review = new PendingActions(open, group);
         foreach(var archived in new[]{false,true})
-            foreach(var item in (await review.ReadAsync(archived,user)).Where(x=>!x.Key.Contains("moderation.v1.")))
+            foreach(var item in await review.ReadAsync(archived,user,timelineLimit:limit))
                 timeline.Add(new(item.At,archived?"Reviewed reminder":"Pending action",item.Details+"\n"+item.LastCheck)
                     { Moderation=true });
         var receiptKeys = decisions.Select(d=>$"moderation.v1.{group}.{d.TargetUserId}.{d.ActionId}").ToArray();
@@ -147,11 +149,12 @@ public sealed partial class PeopleRecords
         foreach (var uncertain in new[] { true, false })
         {
             var rows = await db.AppSettings.FromSql($"""
-                SELECT * FROM AppSettings WHERE Key GLOB 'moderation.v1.*' AND json_valid(Value)
+                SELECT * FROM AppSettings WHERE Key GLOB {$"moderation.v1.{group}.*"} AND json_valid(Value)
                     AND json_extract(Value,'$.Group') = {group}
                     AND (json_extract(Value,'$.Target') = {user} OR json_extract(Value,'$.Actor') = {user})
-                    AND CASE WHEN {uncertain} THEN json_extract(Value,'$.Outcome') = 0
-                             ELSE json_extract(Value,'$.Outcome') IN (2,3) END
+                    AND json_extract(Value,'$.Outcome') IN (0,2,3)
+                    AND (json_extract(Value,'$.Outcome')=0 AND NOT EXISTS
+                        (SELECT 1 FROM AppSettings r WHERE r.Key='reviewed.' || AppSettings.Key)) = {uncertain}
                 ORDER BY LastUpdated DESC, Key LIMIT {(uncertain ? -1 : limit)}
                 """).AsNoTracking().ToListAsync();
             receiptsForMember.AddRange(rows);

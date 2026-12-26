@@ -17,6 +17,24 @@ public class CalendarEvent
     public List<string> Languages { get; set; } = new();
     public List<string> Platforms { get; set; } = new();
     public List<string> Tags { get; set; } = new();
+    public Guid? SeriesId { get; set; }
+    public DateTime? OccurrenceDate { get; set; }
+    public bool EditedOccurrence { get; set; }
+    public List<DateTime> SkippedDates { get; set; } = [];
+    public string? PublishedFingerprint { get; set; }
+    public Dictionary<string,string>? PublishedFields { get; set; }
+    internal Dictionary<string,string> FieldHashes() => new Dictionary<string,object?> {
+        ["title"]=Name,["schedule"]=new {StartTime.Ticks,End=EndTime.Ticks,TimeZoneId},
+        ["description"]=Description,["artwork path"]=ThumbnailPath,["visibility"]=Visibility,
+        ["classification"]=new {Category,Tags,Languages,Platforms},["notification"]=SendNotification
+    }.ToDictionary(k=>k.Key,k=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(k.Value))));
+    internal string ChangedFields() => PublishedFields == null ? "" :
+        " · " + string.Join(", ",FieldHashes().Where(f=>PublishedFields.GetValueOrDefault(f.Key)!=f.Value).Select(f=>f.Key));
+    internal string SeriesLabel => SeriesId == null ? Recurrence?.Enabled == true ? "Series" : "" :
+        EditedOccurrence || !string.IsNullOrEmpty(ExternalId) || Followed ? "Exception" : "Occurrence";
+    internal string Fingerprint() => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+        JsonSerializer.SerializeToUtf8Bytes(new { GroupId,Name,Category,Description,Visibility,TimeZoneId,
+            Languages,Platforms,Tags,Start=StartTime.Ticks,End=EndTime.Ticks,ThumbnailPath,SendNotification })));
     public string? ExternalId { get; set; }
     public string? ExternalImageId { get; set; }
     public DateTime StartTime { get; set; }
@@ -285,7 +303,23 @@ public class CalendarEventService : ICalendarEventService, IDisposable
     public Task AddOrUpdateEventAsync(CalendarEvent evt)
         => Edit(() =>
         {
+            evt = Copy(evt);
             var existing = _events.FirstOrDefault(e => e.Id == evt.Id);
+            if (existing?.SeriesId != null)
+            {
+                evt.SeriesId = existing.SeriesId;
+                evt.OccurrenceDate = existing.OccurrenceDate;
+                evt.EditedOccurrence = true;
+            }
+            if (evt.Recurrence is { Enabled:true, Type:"None" or "" }) evt.Recurrence.Enabled = false;
+            if (existing != null && existing.GroupId != evt.GroupId && !string.IsNullOrEmpty(existing.GroupId))
+                throw new InvalidDataException("This event belongs to a different group.");
+            if (existing != null)
+            {
+                evt.SkippedDates = existing.SkippedDates;
+                evt.PublishedFingerprint ??= existing.PublishedFingerprint;
+                evt.PublishedFields ??= existing.PublishedFields;
+            }
             if (existing is null)
             {
                 _events.Add(evt);
@@ -294,12 +328,17 @@ public class CalendarEventService : ICalendarEventService, IDisposable
             {
                 var idx = _events.IndexOf(existing);
                 _events[idx] = evt;
+                if (evt.SeriesId==null && (existing.Recurrence?.Enabled==true || evt.Recurrence?.Enabled==true))
+                    GenerateRecurringEventsInternal(366,evt.Id,existing);
             }
         });
 
     public Task DeleteEventAsync(Guid id)
         => Edit(() =>
         {
+            var removed = _events.Find(e=>e.Id==id);
+            if (removed?.SeriesId is Guid series && removed.OccurrenceDate is DateTime date)
+                _events.Find(e=>e.Id==series)?.SkippedDates.Add(date);
             _events.RemoveAll(e => e.Id == id);
         });
 
@@ -542,12 +581,25 @@ public class CalendarEventService : ICalendarEventService, IDisposable
 
         });
 
-    private bool GenerateRecurringEventsInternal(int daysAhead)
+    private bool GenerateRecurringEventsInternal(int daysAhead,Guid? only=null,CalendarEvent? priorParent=null)
     {
         var utcNow = _utcNow();
         var newEvents = new List<CalendarEvent>();
 
-        foreach (var evt in _events.Where(e => e.Recurrence?.Enabled == true))
+        var originals = _events.Where(e=>e.SeriesId == null && (!only.HasValue || e.Id==only)).ToArray();
+        var previous = new Dictionary<(Guid,DateTime),Guid>();
+        foreach (var occurrence in _events.Where(e=>e.SeriesId.HasValue && !e.EditedOccurrence &&
+            string.IsNullOrEmpty(e.ExternalId) && !e.Followed && e.ExecutedRuleIds?.Count == 0).ToArray())
+        {
+            if (occurrence.SeriesId is not Guid parent || !originals.Any(e=>e.Id==parent) ||
+                !ScheduleTime.TryUtc(occurrence.StartTime,occurrence.TimeZoneId,out var at) ||
+                at <= utcNow || at > utcNow.AddDays(Math.Clamp(daysAhead,0,366))) continue;
+            previous[(parent,occurrence.OccurrenceDate ?? occurrence.StartTime.Date)] = occurrence.Id;
+            _events.Remove(occurrence);
+        }
+        // On edit regenerate through the last materialized date, with a minimum of one month.
+        if (priorParent != null) daysAhead=Math.Clamp((int)Math.Ceiling((previous.Keys.Select(x=>x.Item2).DefaultIfEmpty(utcNow).Max()-utcNow).TotalDays)+2,30,366);
+        foreach (var evt in originals.Where(e => e.Recurrence?.Enabled == true))
         {
             var rec = evt.Recurrence ?? new RecurrenceOptions();
             rec.Type ??= "None";
@@ -578,13 +630,16 @@ public class CalendarEventService : ICalendarEventService, IDisposable
                 "Weekly" => GetWeeklyOccurrences(rec, startFloor, horizon, baseTime),
                 "Monthly" => GetMonthlyOccurrences(rec, startFloor, horizon, baseTime),
                 "SpecificDates" => GetSpecificDateOccurrences(rec, startFloor, horizon, baseTime),
-                _ => GetLegacyIntervalOccurrences(baseStart, rec, horizon)
+                "LegacyInterval" => GetLegacyIntervalOccurrences(baseStart, rec, horizon),
+                _ => Array.Empty<DateTime>()
             };
 
             foreach (var nextStart in occurrences)
             {
                 if (nextStart <= baseStart || nextStart < startFloor || nextStart > horizon) continue;
                 
+                if (evt.SkippedDates.Contains(nextStart.Date) || _events.Any(e=>e.SeriesId==evt.Id &&
+                    e.OccurrenceDate==nextStart.Date)) continue;
                 // Do not create duplicates
                 if (_events.Concat(newEvents).Any(e => e.StartTime == nextStart && e.Name == evt.Name && e.GroupId == evt.GroupId && e.TimeZoneId == evt.TimeZoneId))
                 {
@@ -596,7 +651,9 @@ public class CalendarEventService : ICalendarEventService, IDisposable
 
                 newEvents.Add(new CalendarEvent
                 {
-                    Id = Guid.NewGuid(),
+                    Id = previous.TryGetValue((evt.Id,nextStart.Date),out var prior) ? prior : Guid.NewGuid(),
+                    SeriesId = evt.Id,
+                    OccurrenceDate = nextStart.Date,
                     Name = evt.Name,
                     Category = evt.Category,
                     Description = evt.Description,

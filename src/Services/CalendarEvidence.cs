@@ -30,6 +30,8 @@ internal sealed class CalendarEvidence(Func<AppDbContext> open)
         }
         var publication = state switch
         {
+            "Confirmed" when saved?.PublishedFingerprint == null => "Confirmed earlier · current content unverified",
+            "Confirmed" when saved.PublishedFingerprint != saved.Fingerprint() => "Confirmed earlier · saved draft changed" + saved.ChangedFields(),
             "InFlight" => "Unconfirmed · check VRChat",
             null when !string.IsNullOrWhiteSpace(saved?.ExternalId) => "Linked · no local confirmation",
             null => "No publication receipt",

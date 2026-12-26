@@ -110,6 +110,7 @@
         <DockPanel Grid.Row="3" Margin="0,13,0,10">
             <Button DockPanel.Dock="Right" Style="{StaticResource VrcPrimaryButton}" Command="{Binding QuickReopenCommand}" Content="Quick reopen"
                 IsEnabled="{Binding CanReopen}" Margin="12,0,0,0" ToolTip="Review a new instance in Instance creator. No one is moved or invited."/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource VrcQuietButton}" Content="Timeline" Click="Timeline_Click" Margin="8,0,0,0"/>
             <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="{Binding Selected.WorldName, FallbackValue=Select an instance}" Style="{StaticResource Cell}" FontWeight="SemiBold" FontSize="16"/>
                 <TextBlock Text="{Binding Selected.WorldDetails}" Style="{StaticResource Meta}" ToolTip="{Binding Selected.Address.WorldId}" Margin="0,3,0,0"/>

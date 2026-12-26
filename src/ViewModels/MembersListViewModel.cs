@@ -124,20 +124,6 @@ public partial class MembersListViewModel : ObservableObject
         finally { if (version == _loadVersion) IsBusy = false; }
     }
 
-    private async Task<string> SaveMemberChangeAsync(string groupId, string userId, string? roleId = null, bool add = false)
-    {
-        try
-        {
-            await _cacheService.EditCachedMemberAsync(groupId, userId, roleId, add);
-            return "";
-        }
-        catch (Exception ex)
-        {
-            LoggingService.Error("Members", ex, "Could not update the saved roster");
-            return " The SQLite copy could not be updated. Choose Refresh to sync it.";
-        }
-    }
-
     private void ReplaceMembers(List<GroupMember> rows)
     {
         var selected = SelectedRole;
@@ -272,18 +258,17 @@ public partial class MembersListViewModel : ObservableObject
             var session = _apiService.InvitationSession;
             bool Valid() => _mainViewModel.GroupId == groupId && SelectedMember == target &&
                 _apiService.InvitationSession == session && Members.Contains(target);
-            var success = await Journal.ChangeAsync(_apiService, groupId, target.UserId, role.RoleId, true, Valid);
+            var success = await Journal.ChangeAsync(_apiService, groupId, target.UserId, role.RoleId, true, Valid, _cacheService);
             if (!Valid()) return;
             if (success)
             {
-                var cacheStatus = await SaveMemberChangeAsync(groupId, target.UserId, role.RoleId, true);
                 if (groupId != _mainViewModel.GroupId) return;
                 target.RoleIds ??= new();
                 if (!target.RoleIds.Contains(role.RoleId)) target.RoleIds.Add(role.RoleId);
                 if (SelectedMember == target && !MemberRoles.Any(r => r.RoleId == role.RoleId)) MemberRoles.Add(role);
                 target.RoleOutcome = $"{role.Name} · assigned";
                 ReplaceMembers(Members.ToList());
-                Status = $"Role {role.Name} assigned.{cacheStatus}";
+                Status = $"Role {role.Name} assigned.";
             }
             else
             {
@@ -321,17 +306,16 @@ public partial class MembersListViewModel : ObservableObject
                 _apiService.InvitationSession == session && Members.Contains(target);
             if (!Valid() || !ReviewRemoval("Remove role", groupId, [$"{target.DisplayName} · {target.UserId}"],
                 $"Remove {role.Name} ({role.RoleId}) from this member?") || !Valid()) return;
-            var success = await Journal.ChangeAsync(_apiService, groupId, target.UserId, role.RoleId, false, Valid);
+            var success = await Journal.ChangeAsync(_apiService, groupId, target.UserId, role.RoleId, false, Valid, _cacheService);
             if (!Valid()) return;
             if (success)
             {
-                var cacheStatus = await SaveMemberChangeAsync(groupId, target.UserId, role.RoleId);
                 if (groupId != _mainViewModel.GroupId) return;
                 if (SelectedMember == target) MemberRoles.Remove(role);
                 target.RoleIds?.Remove(role.RoleId);
                 target.RoleOutcome = $"{role.Name} · removed";
                 ReplaceMembers(Members.ToList());
-                Status = $"Role {role.Name} removed.{cacheStatus}";
+                Status = $"Role {role.Name} removed.";
             }
             else
             {

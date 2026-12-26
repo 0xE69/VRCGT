@@ -304,7 +304,20 @@ public partial class CalendarEventViewModel : ObservableObject
             Draft.GroupId = _currentGroup();
         }
         
-        await _eventService.AddOrUpdateEventAsync(Draft);
+        var draft=Draft;
+        var children=(await _eventService.GetEventsAsync()).Where(e=>e.SeriesId==draft.Id && e.GroupId==draft.GroupId &&
+            ScheduleTime.TryUtc(e.StartTime,e.TimeZoneId,out var at) && at>DateTime.UtcNow).ToList();
+        if (children.Count>0)
+        {
+            var hosts=await new PeopleRecords(()=>new(),draft.GroupId).GetAsync("event-hosts",new Dictionary<Guid,string>());
+            var editable=children.Where(e=>e.SeriesLabel=="Occurrence" && e.ExecutedRuleIds?.Count==0).ToList();
+            var preview=$"Recalculate {editable.Count} upcoming dates and preserve {children.Count-editable.Count} exceptions?\n"+
+                $"{editable.Count(e=>hosts.ContainsKey(e.Id))} dates have hosts. Matching dates keep their hosts. Removed dates lose their slots. Review overlaps in Dashboard.\nNo posts will be sent.";
+            if (System.Windows.MessageBox.Show(preview,"Update series",System.Windows.MessageBoxButton.OKCancel,
+                System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.Cancel)!=System.Windows.MessageBoxResult.OK) return;
+        }
+        if (!ReferenceEquals(draft,Draft)) return;
+        await _eventService.AddOrUpdateEventAsync(draft);
         // Saving schedules is local only. Publishing requires the separate per-item artwork/content approval workflow.
         // Never let an edit or recurrence refresh implicitly upload or create a VRChat event.
         await _eventService.GenerateRecurringEventsAsync();
@@ -623,7 +636,7 @@ public partial class CalendarEventViewModel : ObservableObject
         Draft.Tags = ParseCsv(DraftTagsText);
         Draft.Platforms = BuildPlatforms(DraftPlatformWindows, DraftPlatformAndroid, DraftPlatformIos);
         var rec = Draft.Recurrence ??= new RecurrenceOptions();
-        rec.Enabled = Draft.Recurrence.Enabled;
+        rec.Enabled = Draft.Recurrence.Enabled && DraftRecurrenceType != "None";
         rec.Type = DraftRecurrenceType;
         rec.DaysOfWeek = BuildSelectedDays();
         rec.MonthDays = ParseMonthDays(DraftMonthDaysText);

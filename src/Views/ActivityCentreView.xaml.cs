@@ -9,10 +9,12 @@ public partial class ActivityCentreView : UserControl
 {
     public ActivityCentreView() => InitializeComponent();
 
-    private void Pending_Click(object sender, RoutedEventArgs e)
+    private void Pending_Click(object sender, RoutedEventArgs e) => ShowPending(this);
+
+    internal static void ShowPending(FrameworkElement source)
     {
         var api = App.Services.GetRequiredService<IVRChatApiService>();
-        if (Window.GetWindow(this) is not MainWindow owner || api.CurrentGroupId is not string group) return;
+        if (Window.GetWindow(source) is not MainWindow owner || api.CurrentGroupId is not string group) return;
         var session = api.InvitationSession;
         var store = new PendingActions(() => new(), group);
         var dialog = new Window { Owner = owner, Title = "Pending actions", Width = 860, Height = 475,
@@ -31,7 +33,7 @@ public partial class ActivityCentreView : UserControl
         DockAt(buttons,Dock.Bottom);
         var note = new TextBox { MaxLength=500, ToolTip="Record what you checked in VRChat. This cannot confirm an outcome.", Margin=new Thickness(0,4,0,6) };
         DockAt(note,Dock.Bottom);
-        DockAt(info,Dock.Bottom);
+        DockAt(new ScrollViewer {Content=info,MaxHeight=130,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Dock.Bottom);
         panel.Children.Add(table);
         dialog.Content = panel;
         bool archive = false;
@@ -59,6 +61,19 @@ public partial class ActivityCentreView : UserControl
             buttons.Children.Add(button);
         }
         ButtonFor("Pending",async ()=>{archive=false;await Load();});
+        ButtonFor("Join history",async ()=>
+        {
+            var rows = await new JoinDecisionJournal(()=>new()).HistoryAsync(group);
+            if (!Current()) return;
+            var list = new DataGrid { IsReadOnly=true,AutoGenerateColumns=false,ItemsSource=rows,Margin=new Thickness(14) };
+            foreach (var field in new[]{"When","Action","State","User","Actor"})
+                list.Columns.Add(new DataGridTextColumn { Header=field,Binding=new System.Windows.Data.Binding(field) });
+            var history = new Window {Owner=dialog,Title="Join history · Latest 200 attempts",Content=list,
+                Width=960,Height=470,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+            history.SetResourceReference(BackgroundProperty,"VrcCanvas");
+            history.SetResourceReference(ForegroundProperty,"VrcText");
+            history.ShowDialog();
+        });
         ButtonFor("Reviewed",async ()=>{archive=true;await Load();});
         ButtonFor("Reopen",async ()=>
         {
