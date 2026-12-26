@@ -29,6 +29,8 @@ public partial class ActivityCentreView : UserControl
         void DockAt(UIElement element,Dock dock) { DockPanel.SetDock(element,dock); panel.Children.Add(element); }
         DockAt(new TextBlock { Text = "Pending actions",FontSize = 21,FontWeight = FontWeights.SemiBold,Margin = new Thickness(0,0,0,14) },Dock.Top);
         DockAt(buttons,Dock.Bottom);
+        var note = new TextBox { MaxLength=500, ToolTip="Record what you checked in VRChat. This cannot confirm an outcome.", Margin=new Thickness(0,4,0,6) };
+        DockAt(note,Dock.Bottom);
         DockAt(info,Dock.Bottom);
         panel.Children.Add(table);
         dialog.Content = panel;
@@ -76,6 +78,15 @@ public partial class ActivityCentreView : UserControl
             if (table.SelectedItem is PendingItem row) { dialog.Close(); owner.ShowOperations(0,row.User); }
             return Task.CompletedTask;
         });
+        ButtonFor("Review with note", async () =>
+        {
+            if (archive || table.SelectedItem is not PendingItem row || string.IsNullOrWhiteSpace(note.Text))
+            { info.Text="Select a pending request and enter your review note below."; return; }
+            if (MessageBox.Show(dialog, "Archive this reminder as unconfirmed? No action will be sent.", "Manual review",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes || !Current()) return;
+            if (await store.ReviewAsync(row, api.CurrentUserId ?? "", note.Text)) await Load();
+            else info.Text="This entry requires verification or has changed. Reload and check again.";
+        });
         ButtonFor("Mark reviewed", async () =>
         {
             if (table.SelectedItem is not PendingItem row || verified != row) { info.Text = "Verify the selected entry first."; return; }
@@ -87,7 +98,7 @@ public partial class ActivityCentreView : UserControl
                 await Load();
             }
         });
-        table.SelectionChanged += (_,_) => { verified = null; info.Text = table.SelectedItem is PendingItem row ? row.Details + "\n" + row.LastCheck : ""; };
+        table.SelectionChanged += (_,_) => { note.Clear(); verified = null; info.Text = table.SelectedItem is PendingItem row ? row.Details + "\n" + row.LastCheck : ""; };
         dialog.Loaded += async (_,_) => await Run(Load);
         dialog.ShowDialog();
     }

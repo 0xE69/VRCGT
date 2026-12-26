@@ -44,7 +44,7 @@ public sealed class LocalEncounterHistoryReader
     {
         // Only expose the short ID. Private modifiers can disambiguate rooms but must not be retained verbatim.
         var id = instance.Split('~', 2)[0];
-        if (world == null || !ApprovalPublisher.Id(world, "wrld") || !Regex.IsMatch(id, @"^[0-9]{1,20}$")) return null;
+        if (world == null || !VrcId.Is(world, "wrld") || !Regex.IsMatch(id, @"^[0-9]{1,20}$")) return null;
         var hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(instance));
         return $"{world}:{id}:{Convert.ToHexString(hash.AsSpan(0, 12))}";
     }

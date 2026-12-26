@@ -156,7 +156,7 @@ public partial class BadgeScannerViewModel : ObservableObject
         if (!CanChangeScan) return null;
         InvalidateScan();
         var group = NormalizeGroupId(GroupId);
-        if (!ApprovalPublisher.Id(group, "grp"))
+        if (!VrcId.Is(group, "grp"))
         {
             StatusMessage = "Enter a valid group ID or group URL";
             return null;
@@ -169,7 +169,7 @@ public partial class BadgeScannerViewModel : ObservableObject
         scope.Session == _apiService.InvitationSession && scope.Group == NormalizeGroupId(GroupId);
 
     private bool CanModerate(ScanScope scope) => Current(scope) && scope == _ready &&
-        _apiService.IsLoggedIn && ApprovalPublisher.Id(scope.Actor, "usr") &&
+        _apiService.IsLoggedIn && VrcId.Is(scope.Actor, "usr") &&
         scope.Group == _apiService.CurrentGroupId;
 
     private static string CacheKey(ScanScope scope) => $"badge_scan_v2_{scope.Group}";
@@ -211,7 +211,7 @@ public partial class BadgeScannerViewModel : ObservableObject
             }, requireComplete: true);
             token.ThrowIfCancellationRequested();
             if (!Current(scope)) return;
-            if (members.Count == 0 || members.Any(m => !ApprovalPublisher.Id(m.UserId, "usr")) ||
+            if (members.Count == 0 || members.Any(m => !VrcId.Is(m.UserId, "usr")) ||
                 members.Select(m => m.UserId).Distinct(StringComparer.OrdinalIgnoreCase).Count() != members.Count)
             {
                 StatusMessage = "Empty or inconsistent member list. Previous cache retained.";
@@ -428,7 +428,7 @@ public partial class BadgeScannerViewModel : ObservableObject
             return;
         }
         var targets = AllResults.Where(r => r.CanSelect && (!selectedOnly || r.IsSelected) &&
-                !string.Equals(r.UserId, scope.Actor, StringComparison.OrdinalIgnoreCase) && ApprovalPublisher.Id(r.UserId, "usr"))
+                !string.Equals(r.UserId, scope.Actor, StringComparison.OrdinalIgnoreCase) && VrcId.Is(r.UserId, "usr"))
             .DistinctBy(r => r.UserId, StringComparer.OrdinalIgnoreCase)
             .Select(r => (Row: r, Id: r.UserId, Name: r.DisplayName)).ToArray();
         if (targets.Length == 0)

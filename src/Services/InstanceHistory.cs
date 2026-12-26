@@ -269,7 +269,7 @@ public static class InstanceHistory
         {
             var location = instance.FullLocation ?? $"{instance.WorldId}:{instance.InstanceId}";
             var address = RoomAddress.Parse(location, group);
-            if (address == null && !location.Contains("group(") && ApprovalPublisher.Id(instance.WorldId, "wrld"))
+            if (address == null && !location.Contains("group(") && VrcId.Is(instance.WorldId, "wrld"))
             {
                 // Compact group responses sometimes omit modifiers. Never guess between possible matches.
                 var number = instance.InstanceId.Split('~')[0];

@@ -38,7 +38,7 @@ public partial class BulkAccountLoginViewModel(IVRChatApiService api) : Observab
             if (_cancelled) { api.Logout(); return; }
             if (result.Success)
             {
-                if (!api.IsLoggedIn || !ApprovalPublisher.Id(api.CurrentUserId, "usr") || result.UserId != api.CurrentUserId)
+                if (!api.IsLoggedIn || !VrcId.Is(api.CurrentUserId, "usr") || result.UserId != api.CurrentUserId)
                 { api.Logout(); Status = "Could not verify the signed-in account."; return; }
                 Status = "Signed in."; SignedIn?.Invoke();
             }

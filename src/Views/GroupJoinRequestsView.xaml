@@ -54,6 +54,7 @@
                     <TextBlock DockPanel.Dock="Right" Text="Monitoring active" Margin="12,0,0,0" FontSize="12" Foreground="{DynamicResource VrcSuccess}" VerticalAlignment="Center" Visibility="{Binding IsMonitoring, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     <TextBlock Text="{Binding TotalRequests, StringFormat='{}{0:N0} pending'}" FontWeight="SemiBold" Margin="0,0,16,0" VerticalAlignment="Center" />
                     <TextBlock DockPanel.Dock="Right" Text="{Binding ReviewSummary}" FontSize="12" Margin="8,0" VerticalAlignment="Center" Foreground="{DynamicResource VrcMuted}"/>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding ProfileProgress}" Margin="6,0" VerticalAlignment="Center"/>
                     <TextBlock Text="{Binding StatusMessage}" ToolTip="{Binding StatusMessage}" Foreground="{DynamicResource VrcMuted}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 </DockPanel>
                 <Grid Grid.Row="1">
@@ -141,6 +142,7 @@
                 <Border Grid.Row="2" BorderBrush="{DynamicResource VrcBorder}" BorderThickness="0,1,0,0" Padding="16,6" MinHeight="40">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="Stop remaining" Command="{Binding StopRemainingCommand}" Style="{StaticResource VrcQuietButton}" Margin="0,0,8,0" Padding="8,4"/>
                             <Button Content="Reject selected" Command="{Binding RejectSelectedCommand}" Style="{StaticResource VrcSecondaryButton}" Foreground="{DynamicResource VrcDanger}" Margin="0,0,8,0" Padding="10,4" IsEnabled="{Binding SelectedCount, Converter={StaticResource PositiveCountConverter}}" />
                             <Button Content="Approve selected" Command="{Binding ApproveSelectedCommand}" Style="{StaticResource VrcPrimaryButton}" Padding="10,4" IsEnabled="{Binding SelectedCount, Converter={StaticResource PositiveCountConverter}}" />
                         </StackPanel>

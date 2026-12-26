@@ -11,7 +11,14 @@ namespace VRCGroupTools.Helpers;
 
 public static class ModerationDialogHelper
 {
-    public static Task<ModerationActionRequest?> ShowModerationDialogAsync(
+    internal static async Task<bool> CheckBanAsync(IVRChatApiService api, GroupBanTarget target)
+    {
+        var proof = await GroupBanWorkflow.InspectAsync(api, target);
+        if (!proof.Allowed) MessageBox.Show(proof.Reason, "Ban unavailable", MessageBoxButton.OK, MessageBoxImage.Information);
+        return proof.Allowed;
+    }
+
+    public static async Task<ModerationActionRequest?> ShowModerationDialogAsync(
         string actionType,
         string groupId,
         string targetUserId,
@@ -19,13 +26,24 @@ public static class ModerationDialogHelper
     {
         try
         {
+            var apiService = App.Services.GetRequiredService<IVRChatApiService>();
+            var evidence = "Continue to review the reason before submitting.";
+            if (actionType == "ban")
+            {
+                var proof = await GroupBanWorkflow.InspectAsync(apiService,
+                    new(groupId,targetUserId,targetDisplayName,apiService.CurrentUserId ?? ""));
+                if (!proof.Allowed)
+                {
+                    MessageBox.Show(proof.Reason, "Ban unavailable", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return null;
+                }
+                evidence = $"{proof.Reason} · Checked now. Permissions will be checked again before sending.";
+            }
             if (actionType is "ban" or "kick" && !ActionReview.Confirm(
                 actionType == "ban" ? "Review ban" : "Review kick", groupId,
-                [$"{targetDisplayName}  ·  {targetUserId}"], "Continue to review the reason before submitting."))
-                return Task.FromResult<ModerationActionRequest?>(null);
+                [$"{targetDisplayName}  ·  {targetUserId}"], evidence))
+                return null;
             var moderationService = App.Services.GetRequiredService<IModerationService>();
-            var apiService = App.Services.GetRequiredService<IVRChatApiService>();
-            
             var viewModel = new ModerationDialogViewModel(
                 moderationService,
                 groupId,
@@ -46,15 +64,15 @@ public static class ModerationDialogHelper
             
             if (result == true && viewModel.DialogResult)
             {
-                return Task.FromResult<ModerationActionRequest?>(viewModel.Request);
+                return viewModel.Request;
             }
             
-            return Task.FromResult<ModerationActionRequest?>(null);
+            return null;
         }
         catch (Exception ex)
         {
             LoggingService.Error("MODERATION-HELPER", $"Failed to show moderation dialog: {ex.Message}");
-            return Task.FromResult<ModerationActionRequest?>(null);
+            return null;
         }
     }
     
@@ -74,8 +92,21 @@ public static class ModerationDialogHelper
         if (!Current() || string.IsNullOrEmpty(actor)) return false;
         try
         {
+            if (action == "ban" && (!await GroupBanWorkflow.CanBanAsync(apiService,
+                new(groupId, target, request.TargetDisplayName, actor)) || !Current())) return false;
             var result = await moderationService.ExecuteAsync(groupId, request, actor, name,
                 () => apiService.DispatchModerationAsync(groupId, target, action, Current));
+            if (result == ModerationOutcome.Confirmed && action is "kick" or "ban" && !request.IsInstanceAction)
+            {
+                try { await App.Services.GetRequiredService<ICacheService>().EditCachedMemberAsync(groupId,target); }
+                catch (Exception error)
+                {
+                    LoggingService.Error("Members",error,"Could not update the saved roster");
+                    MessageBox.Show("VRChat confirmed the action. The local roster could not be updated. Pause invitations and refresh Members.", "Roster unavailable");
+                }
+            }
+            if (result == ModerationOutcome.Uncertain)
+                MessageBox.Show("An unconfirmed action needs review. Open Activity Centre → Pending actions before retrying.", "Review moderation", MessageBoxButton.OK, MessageBoxImage.Information);
             return result == ModerationOutcome.Confirmed;
         }
         catch (Exception ex)

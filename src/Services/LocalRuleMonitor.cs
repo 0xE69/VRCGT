@@ -48,11 +48,11 @@ public sealed class LocalRuleBook(Func<AppDbContext> open)
     };
     public static bool Valid(AuditRule r) => Events.ContainsKey(r.Trigger) && r.Name.Trim().Length is > 0 and <= 64
         && r.Count is >= 1 and <= 10000 && r.Minutes is >= 1 and <= 1440 && r.Cooldown is >= 1 and <= 10080
-        && (r.Exclude.Length == 0 || ApprovalPublisher.Id(r.Exclude, "usr"));
+        && (r.Exclude.Length == 0 || VrcId.Is(r.Exclude, "usr"));
 
     private T Access<T>(string group, Func<AppDbContext,RuleState,T> action, bool save)
     {
-        if (!ApprovalPublisher.Id(group, "grp")) throw new ArgumentException("Select a group first.");
+        if (!VrcId.Is(group, "grp")) throw new ArgumentException("Select a group first.");
         Gate.Wait();
         try
         {
@@ -201,7 +201,7 @@ public static class LocalRuleMonitor
     {
         var main = _main;
         var group = main?.GroupId;
-        if (_busy || main == null || main.ActivityCentreVM?.LocalChecksPaused == true || !ApprovalPublisher.Id(group,"grp")) return;
+        if (_busy || main == null || main.ActivityCentreVM?.LocalChecksPaused == true || !VrcId.Is(group,"grp")) return;
         _busy = true;
         try
         {

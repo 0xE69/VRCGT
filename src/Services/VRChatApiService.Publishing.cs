@@ -57,7 +57,7 @@ public partial class VRChatApiService : IApprovalPublicationTransport
         var body = await response.Content.ReadAsStringAsync();
         if (body.Length > 2 * 1024 * 1024) return new("Unknown");
         var created = JObject.Parse(body); var id = created["id"]?.Value<string>();
-        if (!ApprovalPublisher.Id(id, "file")) return new("Unknown");
+        if (!VrcId.Is(id, "file")) return new("Unknown");
         try
         {
             if (!IsLoggedIn || CurrentUserId != preview.Draft.AccountId) return new("SentUnverified", id);
@@ -74,7 +74,7 @@ public partial class VRChatApiService : IApprovalPublicationTransport
     {
         var draft = preview.Draft; var payload = JObject.Parse(preview.Payload);
         var session = Context(draft.GroupId);
-        if (imageId != null) { if (!ApprovalPublisher.Id(imageId,"file")) return new("NotSent"); payload["imageId"] = imageId; }
+        if (imageId != null) { if (!VrcId.Is(imageId,"file")) return new("NotSent"); payload["imageId"] = imageId; }
         else payload["imageId"] = JValue.CreateNull();
         var route = draft.Action == "event" ? $"calendar/{draft.GroupId}/event" : $"groups/{draft.GroupId}/posts" + (draft.Action == "news-update" ? "/" + draft.ExistingPostId : "");
         using var content = new StringContent(payload.ToString(Formatting.None), Encoding.UTF8, "application/json");
@@ -86,7 +86,7 @@ public partial class VRChatApiService : IApprovalPublicationTransport
         var body = await response.Content.ReadAsStringAsync();
         if (body.Length > 2 * 1024 * 1024) return new("Unknown");
         var created = JObject.Parse(body); var id = created["id"]?.Value<string>();
-        if (!ApprovalPublisher.Id(id, draft.Action == "event" ? "cal" : "not") || (draft.Action == "news-update" && id != draft.ExistingPostId)) return new("Unknown");
+        if (!VrcId.Is(id, draft.Action == "event" ? "cal" : "not") || (draft.Action == "news-update" && id != draft.ExistingPostId)) return new("Unknown");
         try
         {
             if (!IsLoggedIn || CurrentUserId != draft.AccountId) return new("SentUnverified", id);

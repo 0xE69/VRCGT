@@ -45,7 +45,7 @@ public partial class DashboardView : UserControl
         bool Current() => dialog.IsVisible && vm.Main.SelectedGroup == config;
         Dictionary<string,string> staff = [];
         Dictionary<string,StaffLeave> leave = [];
-        events.SelectionChanged += (_,_) =>
+        events.SelectionChanged += async (_,_) =>
         {
             save.IsEnabled=false;
             if (events.SelectedItem is not ShiftHandover.Slot slot) return;
@@ -59,6 +59,12 @@ public partial class DashboardView : UserControl
             message.Text += "\n" + ShiftHandover.Observation(slot,visits,DateTime.UtcNow,config.StaffHistoryFromUtc);
             save.IsEnabled=slot.Start.ToUniversalTime() > DateTime.UtcNow;
             choices.IsEnabled=save.IsEnabled;
+            try
+            {
+                var detail = await new CalendarEvidence(vm.OpenHistory).DescribeAsync(config.GroupId,slot.Id,calendar);
+                if (Current() && ReferenceEquals(events.SelectedItem,slot)) message.Text += "\n"+detail;
+            }
+            catch { if(Current() && ReferenceEquals(events.SelectedItem,slot)) message.Text += "\nEvent history unavailable."; }
         };
         async Task Load(Guid? selected = null)
         {

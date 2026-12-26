@@ -113,7 +113,7 @@ public partial class GameLogViewModel : ObservableObject
             foreach (var row in SeenUsers)
             {
                 var membership = GroupInviteEligibility.Membership(row.User.UserId, snapshot);
-                row.Membership = membership == GroupMembershipState.Unknown
+                row.Membership = membership == GroupMembershipState.Unknown && snapshot.Held?.Contains(row.User.UserId) != true
                     ? _checkedMembership.GetValueOrDefault((groupId, row.User.UserId), membership) : membership;
                 row.InviteState = states.GetValueOrDefault(row.User.UserId, GroupInviteState.None);
             }
@@ -218,7 +218,7 @@ public partial class GameLogViewModel : ObservableObject
                 var matches = (await _apiService.SearchUsersAsync(row.User.DisplayName))
                     .Where(user => string.Equals(user.DisplayName, row.User.DisplayName, StringComparison.OrdinalIgnoreCase))
                     .Take(2).ToList();
-                if (matches.Count != 1 || !ApprovalPublisher.Id(matches[0].UserId, "usr")) continue;
+                if (matches.Count != 1 || !VrcId.Is(matches[0].UserId, "usr")) continue;
                 var match = matches[0];
                 row.User.UserId = match.UserId;
                 row.User.ProfilePicUrl = match.ProfilePicUrl ?? string.Empty;
@@ -228,7 +228,7 @@ public partial class GameLogViewModel : ObservableObject
                 row.OnPropertiesChanged();
                 continue;
             }
-            if (!ApprovalPublisher.Id(row.User.UserId, "usr")) continue;
+            if (!VrcId.Is(row.User.UserId, "usr")) continue;
             var details = await _apiService.GetUserAsync(row.User.UserId);
             if (details?.UserId != row.User.UserId) continue;
             row.User.ProfilePicUrl = details.ProfilePicUrl ?? string.Empty;
@@ -294,11 +294,11 @@ public partial class GameLogViewModel : ObservableObject
     private async Task CheckVisibleMembershipAsync()
     {
         var group=SelectedGroupId; var account=_apiService.CurrentUserId; var auth=_apiService.InvitationSession;
-        if(IsLoading || !_apiService.IsLoggedIn || !ApprovalPublisher.Id(group??"","grp")) return;
+        if(IsLoading || !_apiService.IsLoggedIn || !VrcId.Is(group??"","grp")) return;
         IsLoading=true;
         try
         {
-            foreach(var row in FilteredUsers.Where(r=>r.Membership is GroupMembershipState.Unknown or GroupMembershipState.ApiError && ApprovalPublisher.Id(r.User.UserId,"usr") && !IsSelf(r.User.UserId) && r.InviteState is GroupInviteState.None or GroupInviteState.NotSent or GroupInviteState.Failed).Take(20).ToList())
+            foreach(var row in FilteredUsers.Where(r=>r.Membership is GroupMembershipState.Unknown or GroupMembershipState.ApiError && VrcId.Is(r.User.UserId,"usr") && !IsSelf(r.User.UserId) && r.InviteState is GroupInviteState.None or GroupInviteState.NotSent or GroupInviteState.Failed).Take(20).ToList())
             {
                 var state=await _apiService.CheckGroupMembershipAsync(group!,row.User.UserId);
                 if(SelectedGroupId!=group || _apiService.CurrentUserId!=account || _apiService.InvitationSession!=auth || !_apiService.IsLoggedIn) return;
@@ -332,7 +332,6 @@ public partial class GameLogViewModel : ObservableObject
     public Func<GroupBanTarget, Task<bool>>? CheckBanPermission { get; set; }
     public Func<GroupBanTarget, Task<ModerationActionRequest?>> ConfirmGroupBan { get; set; } = async target =>
     {
-        if (MessageBox.Show($"Ban {target.DisplayName} ({target.UserId}) from group {target.GroupId}?\n\nThis also applies to non-members. Continue to the moderation reason dialog?", "Confirm group ban", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return null;
         return await ModerationDialogHelper.ShowModerationDialogAsync("ban", target.GroupId, target.UserId, target.DisplayName);
     };
     public Func<GroupBanTarget, ModerationActionRequest, Task<bool>>? ExecuteGroupBan { get; set; }
@@ -346,7 +345,7 @@ public partial class GameLogViewModel : ObservableObject
         {
             StatusMessage = await GroupBanWorkflow.RunAsync(target,
                 () => ActionTarget == null ? null : ActionTarget with { GroupId = SelectedGroupId ?? "", ActingUserId = _apiService.CurrentUserId ?? "" },
-                CheckBanPermission ?? (t => GroupBanWorkflow.CanBanAsync(_apiService, t)),
+                CheckBanPermission ?? (t => ModerationDialogHelper.CheckBanAsync(_apiService, t)),
                 ConfirmGroupBan,
                 ExecuteGroupBan ?? ((t, request) => ModerationDialogHelper.ExecuteModerationActionAsync(t.GroupId, request, _apiService, App.Services.GetRequiredService<IModerationService>())));
         }
@@ -362,7 +361,7 @@ public partial class GameLogViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(groupId)) { StatusMessage = "Select a group first"; return; }
         var actor = _apiService.CurrentUserId; var auth = _apiService.InvitationSession;
         bool ContextValid() => _apiService.IsLoggedIn && actor == _apiService.CurrentUserId && auth == _apiService.InvitationSession && SelectedGroupId == groupId;
-        if (!ContextValid() || !ApprovalPublisher.Id(groupId,"grp")) { StatusMessage="Authenticate and select an exact group first."; return; }
+        if (!ContextValid() || !VrcId.Is(groupId,"grp")) { StatusMessage="Authenticate and select an exact group first."; return; }
         IsLoading = true;
         try
         {
@@ -416,7 +415,7 @@ public partial class GameLogUserViewModel : ObservableObject
     private GroupMembershipState _membership = GroupMembershipState.Unknown;
     [ObservableProperty]
     private GroupInviteState _inviteState = GroupInviteState.None;
-    public bool CanInvite => ApprovalPublisher.Id(User.UserId,"usr") && (_parent?.IsSelf(User.UserId) != true) && GroupInviteEligibility.CanSelect(User.UserId, Membership, InviteState);
+    public bool CanInvite => VrcId.Is(User.UserId,"usr") && (_parent?.IsSelf(User.UserId) != true) && GroupInviteEligibility.CanSelect(User.UserId, Membership, InviteState);
     public string GroupStatus => $"{Membership} · Invite: {InviteState} · {User.Source}";
     partial void OnMembershipChanged(GroupMembershipState value) { OnPropertyChanged(nameof(CanInvite)); OnPropertyChanged(nameof(GroupStatus)); if (!CanInvite) IsSelected = false; }
     partial void OnInviteStateChanged(GroupInviteState value) { OnPropertyChanged(nameof(CanInvite)); OnPropertyChanged(nameof(GroupStatus)); if (!CanInvite) IsSelected = false; }
@@ -426,7 +425,7 @@ public partial class GameLogUserViewModel : ObservableObject
     public GameLogUserViewModel(SeenUser user, GameLogViewModel? parent)
     {
         User = user;
-        HasRetainedId = ApprovalPublisher.Id(user.UserId, "usr");
+        HasRetainedId = VrcId.Is(user.UserId, "usr");
         _parent = parent;
     }
 

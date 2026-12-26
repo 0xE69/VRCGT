@@ -160,6 +160,7 @@ internal static class Program
             finally { app.Shutdown(); Dispatcher.CurrentDispatcher.InvokeShutdown(); }
             return 0;
         }
+        Task.Run(() => Release146Tests.Run(services.Root)).GetAwaiter().GetResult();
         Task.Run(() => PatchTests.Run(services.Root)).GetAwaiter().GetResult();
         if (args.Contains("--patch-only")) return 0;
         Task.Run(() => IntegrationTests.Run(services.Root)).GetAwaiter().GetResult();

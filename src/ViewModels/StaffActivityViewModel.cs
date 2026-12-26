@@ -141,7 +141,7 @@ public sealed partial class StaffActivityViewModel : ObservableObject
                 var roles = await _api.GetGroupRolesAsync(group.GroupId);
                 if (token.IsCancellationRequested) return;
                 var choices = Roles.ToDictionary(r => r.Id, r => r.Selected);
-                var all = roles.Where(r => ApprovalPublisher.Id(r.RoleId, "grol"))
+                var all = roles.Where(r => VrcId.Is(r.RoleId, "grol"))
                     .Select(r => new StaffRoleOption(r.RoleId, r.Name, choices.GetValueOrDefault(r.RoleId))).ToList();
                 _rolesLoaded = all.Count > 0;
                 Roles = all.Concat(Roles).DistinctBy(r => r.Id).OrderBy(r => r.Name).ToList();
@@ -363,7 +363,7 @@ public sealed partial class StaffActivityViewModel : ObservableObject
     {
         if (_group == null || Busy || _api.CurrentGroupId != _group.GroupId) return;
         var id = AvatarId.Trim().ToLowerInvariant();
-        if (!ApprovalPublisher.Id(id, "avtr")) { AvatarStatus = "Enter a complete avtr_ ID or select a result."; return; }
+        if (!VrcId.Is(id, "avtr")) { AvatarStatus = "Enter a complete avtr_ ID or select a result."; return; }
         var previous = _group.AvatarWatchlist;
         var next = new Dictionary<string, string>(previous);
         if (add) next[id] = string.IsNullOrWhiteSpace(Note) ? "Review" : Note.Trim();

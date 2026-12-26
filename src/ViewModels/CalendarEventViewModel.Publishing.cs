@@ -104,6 +104,21 @@ public partial class CalendarEventViewModel
         catch { StatusMessage = "Publication stopped. No automatic retry. Inspect durable history / VRChat before another attempt; outcome may be uncertain."; }
         finally { IsBusy = false; }
     }
+    [RelayCommand]
+    private async Task CheckEventAsync()
+    {
+        var id = Draft.Id;
+        var group = _currentGroup();
+        if (!VrcId.Is(group,"grp") || (!string.IsNullOrEmpty(Draft.GroupId) && Draft.GroupId != group))
+        { StatusMessage = "Select this event's group to review its history."; return; }
+        try
+        {
+            var detail = await new CalendarEvidence(()=>new()).DescribeAsync(group,id,_eventService);
+            if (Draft.Id == id && group == _currentGroup()) StatusMessage = detail;
+        }
+        catch { StatusMessage = "Event history unavailable. No changes were made."; }
+    }
+
     private PublicationDraft CurrentEvent()
     {
         if (!TryApplyScheduleFields()) throw new ArgumentException("Choose start/end dates and valid 24-hour HH:mm clocks.");

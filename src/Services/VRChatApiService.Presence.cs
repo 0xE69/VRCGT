@@ -12,7 +12,7 @@ public partial class VRChatApiService
     /// <summary>Read-only API corroboration. No log/profile claims, missing identity or fallback location.</summary>
     public async Task<UserPresence?> GetUserPresenceAsync(string userId, Func<bool> canRead, CancellationToken cancellationToken)
     {
-        if (!ApprovalPublisher.Id(userId, "usr") || !IsLoggedIn || !canRead()) return null;
+        if (!VrcId.Is(userId, "usr") || !IsLoggedIn || !canRead()) return null;
         var account = CurrentUserId;
         var generation = InvitationSession;
         bool Valid() => IsLoggedIn && CurrentUserId == account && InvitationSession == generation && canRead();

@@ -74,7 +74,7 @@ public sealed partial class GroupInviteLedger
         write.Parameters.AddWithValue("$utc", DateTime.UtcNow.ToString("O"));
         foreach (var user in users)
         {
-            var id = ApprovalPublisher.Id(user.UserId, "usr") ? user.UserId : "name:" + user.DisplayName;
+            var id = VrcId.Is(user.UserId, "usr") ? user.UserId : "name:" + user.DisplayName;
             readId.Value = writeId.Value = id;
             var previous = await read.ExecuteScalarAsync() as string;
             if (existingOnly && previous == null) continue;

@@ -56,6 +56,12 @@ public class DatabaseService : IDatabaseService
         {
             using var context = new AppDbContext();
             await context.Database.EnsureCreatedAsync();
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE INDEX IF NOT EXISTS IX_ReceiptActor ON AppSettings(json_extract(Value,'$.Group'),json_extract(Value,'$.Actor'),LastUpdated DESC)
+                    WHERE Key GLOB 'moderation.v1.*' AND json_valid(Value);
+                CREATE INDEX IF NOT EXISTS IX_ReceiptTarget ON AppSettings(json_extract(Value,'$.Group'),json_extract(Value,'$.Target'),LastUpdated DESC)
+                    WHERE Key GLOB 'moderation.v1.*' AND json_valid(Value);
+                """);
             
             // Add missing columns for existing databases
             await MigrateSchemaAsync(context);

@@ -389,7 +389,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             }
 
             // Login successful
-            if (!ApprovalPublisher.Id(data?["id"]?.ToString() ?? "", "usr"))
+            if (!VrcId.Is(data?["id"]?.ToString() ?? "", "usr"))
             {
                 Logout();
                 return new LoginResult { Message = "Could not verify the signed-in account." };
@@ -480,7 +480,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                 var userContent = await userResponse.Content.ReadAsStringAsync();
                 var userData = JsonConvert.DeserializeObject<JObject>(userContent);
 
-                if (!userResponse.IsSuccessStatusCode || !ApprovalPublisher.Id(userData?["id"]?.ToString() ?? "", "usr"))
+                if (!userResponse.IsSuccessStatusCode || !VrcId.Is(userData?["id"]?.ToString() ?? "", "usr"))
                 {
                     Logout();
                     return new LoginResult { Message = "Could not verify the signed-in account." };
@@ -522,7 +522,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
     }
 
     private static bool ValidRoles(JToken? roles) => roles is JArray array &&
-        array.All(id => id.Type == JTokenType.String && ApprovalPublisher.Id(id.ToString(), "grol"));
+        array.All(id => id.Type == JTokenType.String && VrcId.Is(id.ToString(), "grol"));
 
     public async Task<List<GroupMember>> GetGroupMembersAsync(string groupId, Action<int, int>? progressCallback = null, bool requireComplete = false)
     {
@@ -535,6 +535,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         var started = DateTime.UtcNow;
         var snapshotAccountId = CurrentUserId;
         var snapshotSession = InvitationSession;
+        var revision = (await _groupInviteLedger.ReadMembershipAsync(groupId))?.Revision ?? 0;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var failure = "Interrupted";
 
@@ -602,7 +603,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                         JoinedAt = memberData["joinedAt"]?.ToString(),
                         RoleIds = memberData["roleIds"]?.ToObject<List<string>>() ?? new List<string>()
                     };
-                    if (!ApprovalPublisher.Id(member.UserId, "usr") || !seen.Add(member.UserId) ||
+                    if (!VrcId.Is(member.UserId, "usr") || !seen.Add(member.UserId) ||
                         (memberData["groupId"]?.ToString() is { Length: > 0 } returned && returned != groupId))
                         throw new InvalidDataException("Invalid or duplicate membership");
                     members.Add(member);
@@ -627,7 +628,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             if (requireComplete) throw new InvalidOperationException("Account changed during refresh.");
             return [];
         }
-        if (complete) await _groupInviteLedger.CommitRosterAsync(new(groupId, seen, started, true, snapshotAccountId),members);
+        if (complete) await _groupInviteLedger.CommitRosterAsync(new(groupId, seen, started, true, snapshotAccountId),members,revision);
         else await _groupInviteLedger.MarkIncompleteAsync(groupId, failure, seen, started);
         if (requireComplete && !complete)
             throw new InvalidOperationException("The member refresh was interrupted. Saved members are still available.");
@@ -660,7 +661,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                 if (data.Count == 0) break;
                 foreach (var banData in data)
                 {
-                    if (!ApprovalPublisher.Id((string?)banData["userId"] ?? "", "usr") ||
+                    if (!VrcId.Is((string?)banData["userId"] ?? "", "usr") ||
                         ((string?)banData["groupId"] is string group && group != groupId))
                         throw new Newtonsoft.Json.JsonException("Invalid ban row.");
                     // Determine if it's an instance ban by checking for instanceId
@@ -1161,7 +1162,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
     public Task<bool> SendAutomaticGroupInviteAsync(string groupId, string userId, Func<bool> canSend, CancellationToken cancellationToken) => SendGroupInviteCoreAsync(groupId, userId, canSend, true, cancellationToken);
     private async Task<bool> RetainsInvitePermissionAsync(string groupId, string? account, long generation, CancellationToken token)
     {
-        if (!ApprovalPublisher.Id(groupId,"grp") || !ApprovalPublisher.Id(account,"usr")) return false;
+        if (!VrcId.Is(groupId,"grp") || !VrcId.Is(account,"usr")) return false;
         bool SameActor() => IsLoggedIn && CurrentUserId == account && InvitationSession == generation;
         try
         {
@@ -1209,7 +1210,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         var gateHeld = false;
         var denied = false;
         var rateLimited = false;
-        var recipient = ApprovalPublisher.Id(userId, "usr") ? userId : "selected recipient";
+        var recipient = VrcId.Is(userId, "usr") ? userId : "selected recipient";
         try
         {
             await _groupInviteDispatchGate.WaitAsync(cancellationToken);
@@ -1225,7 +1226,8 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             {
                 Content = new StringContent(JsonConvert.SerializeObject(new { userId }), Encoding.UTF8, "application/json")
             };
-            if (cancellationToken.IsCancellationRequested || !canSend() || !IsLoggedIn || InvitationSession != actingSession || CurrentUserId != actingUserId)
+            if (await _groupInviteLedger.OnHoldAsync(groupId,userId) || cancellationToken.IsCancellationRequested ||
+                !canSend() || !IsLoggedIn || InvitationSession != actingSession || CurrentUserId != actingUserId)
             {
                 await _groupInviteLedger.CompleteAsync(groupId, userId, GroupInviteState.NotSent);
                 throw new GroupInviteSuppressedException(GroupInviteState.NotSent);
@@ -1443,7 +1445,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
 
     public async Task<ModerationOutcome> DispatchModerationAsync(string group, string user, string action, Func<bool> current)
     {
-        if (!ApprovalPublisher.Id(user,"usr") || !ApprovalPublisher.Id(group,"grp") ||
+        if (!VrcId.Is(user,"usr") || !VrcId.Is(group,"grp") ||
             action is not ("kick" or "ban" or "warning") || !current()) return ModerationOutcome.Cancelled;
         if (action == "warning") return ModerationOutcome.Confirmed; // A warning is local only.
         var session = InvitationSession;
@@ -2108,7 +2110,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                 };
             }
             
-            if (!ApprovalPublisher.Id(data?["id"]?.ToString() ?? "", "usr"))
+            if (!VrcId.Is(data?["id"]?.ToString() ?? "", "usr"))
             {
                 Logout();
                 return new LoginResult { Message = "Could not verify the signed-in account." };
@@ -2333,121 +2335,6 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
         {
             Console.WriteLine($"[INVITE-API] Exception: {ex.Message}");
             return false;
-        }
-    }
-
-    public async Task<List<GroupJoinRequest>> GetGroupJoinRequestsAsync(string groupId)
-    {
-        try
-        {
-            var requests = new List<GroupJoinRequest>();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var session = InvitationSession;
-            for (var offset = 0; ; offset += 100)
-            {
-                if (session != InvitationSession) throw new OperationCanceledException();
-                await RateLimitAsync();
-                var url = $"groups/{groupId}/requests?apiKey={ApiKey}&n=100&offset={offset}";
-                using var response = await _httpClient.GetAsync(url);
-                var content = await response.Content.ReadAsStringAsync();
-
-                LogHttp("GROUP-REQUESTS", url, response, content);
-
-                if (!response.IsSuccessStatusCode)
-                {
-                    Console.WriteLine($"[GROUP-REQUESTS] Failed to get join requests: {response.StatusCode}");
-                    response.EnsureSuccessStatusCode();
-                }
-
-                var json = JsonConvert.DeserializeObject<JArray>(content);
-                if (json == null)
-                {
-                    throw new Newtonsoft.Json.JsonException("No request list returned.");
-                }
-
-
-                foreach (var item in json)
-                {
-                    var userObj = item["user"] as JObject;
-                    if (userObj == null || string.IsNullOrWhiteSpace(userObj["id"]?.ToString()))
-                        throw new Newtonsoft.Json.JsonException("Incomplete join request.");
-
-                    var tags = userObj["tags"]?.ToObject<List<string>>() ?? new List<string>();
-                    var id = userObj["id"]!.ToString();
-                    if (!ApprovalPublisher.Id(id,"usr") || !seen.Add(id) ||
-                        item["userId"] is { } user && user.ToString() != id ||
-                        item["groupId"] is { } owner && owner.ToString() != groupId)
-                        throw new InvalidDataException("Invalid or duplicate request identity.");
-                    var isAgeVerified = userObj["ageVerified"]?.Type == JTokenType.Boolean &&
-                        userObj["ageVerified"]!.Value<bool>() && userObj["ageVerificationStatus"]?.ToString()=="18+";
-
-                    requests.Add(new GroupJoinRequest
-                    {
-                        ConflictingAge = userObj["ageVerified"]?.Type == JTokenType.Boolean && !userObj["ageVerified"]!.Value<bool>() ||
-                            userObj["ageVerificationStatus"]?.ToString() is "unverified" or "not_verified",
-                        RequestId = item["id"]?.ToString(),
-                        UserId = userObj["id"]?.ToString() ?? "",
-                        DisplayName = userObj["displayName"]?.ToString() ?? "",
-                        ProfilePicUrl = userObj["currentAvatarImageUrl"]?.ToString() ?? userObj["profilePicOverride"]?.ToString(),
-                        CreatedAt = item["createdAt"]?.Type == JTokenType.Date
-                            ? item["createdAt"]!.Value<DateTime>().ToString("O") : item["createdAt"]?.ToString(),
-                        IsAgeVerified = isAgeVerified,
-                        Tags = tags
-                    });
-                }
-
-                if (session != InvitationSession) throw new OperationCanceledException();
-                if (json.Count < 100) break;
-            }
-            return requests;
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[GROUP-REQUESTS] Exception: {ex.Message}");
-            throw;
-        }
-    }
-
-    public async Task<bool> RespondToGroupJoinRequestAsync(string groupId, string userId, string action, Func<bool>? canSend = null)
-        => await DecideJoinAsync(groupId, userId, action, canSend ?? (() => true)) == JoinDecision.Confirmed;
-
-    public async Task<JoinDecision> DecideJoinAsync(string groupId, string userId, string action, Func<bool> canSend)
-    {
-        try
-        {
-            var queuedSession = InvitationSession;
-            await Schedule.WaitAsync(CancellationToken.None);
-
-            var payload = new
-            {
-                action = action // "accept" or "reject"
-            };
-
-            var url = $"groups/{groupId}/requests/{userId}?apiKey={ApiKey}";
-            using var request = new HttpRequestMessage(HttpMethod.Put, url)
-            {
-                Content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json")
-            };
-
-            if (!canSend() || queuedSession != InvitationSession || action is not ("accept" or "reject")) return JoinDecision.Stopped;
-            using var response = await _httpClient.SendAsync(request);
-            var content = await response.Content.ReadAsStringAsync();
-            LogHttp("GROUP-REQUEST-RESPOND", url, response, content);
-
-            if (!response.IsSuccessStatusCode)
-            {
-                Console.WriteLine($"[GROUP-REQUEST-RESPOND] Failed to {action} user {userId}: {response.StatusCode}");
-                return (int)response.StatusCode is 400 or 401 or 403 or 422
-                    ? JoinDecision.Rejected : JoinDecision.Unknown;
-            }
-
-            Console.WriteLine($"[GROUP-REQUEST-RESPOND] Successfully {action}ed user {userId}");
-            return JoinDecision.Confirmed;
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[GROUP-REQUEST-RESPOND] Exception: {ex.Message}");
-            return JoinDecision.Unknown;
         }
     }
 

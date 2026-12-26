@@ -105,7 +105,7 @@ internal sealed class DeliveryHistory(Func<AppDbContext> open)
         var item=await db.AuditLogs.AsNoTracking().Where(x=>x.GroupId==group && x.AuditLogId==id)
             .Select(x=>new{x.EventType,x.CreatedAt,x.ActorId,x.TargetId}).FirstOrDefaultAsync();
         if(item==null) return "No matching audit record in this workspace.";
-        string User(string? value)=> ApprovalPublisher.Id(value,"usr") ? value! : "Unavailable";
+        string User(string? value)=> VrcId.Is(value,"usr") ? value! : "Unavailable";
         var kind=item.EventType.All(c=>char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-') ? item.EventType : "Audit event";
         return $"{kind} · {item.CreatedAt:u}\nActor {User(item.ActorId)}\nTarget {User(item.TargetId)}";
     }
@@ -113,7 +113,17 @@ internal sealed class DeliveryHistory(Func<AppDbContext> open)
 
 internal sealed record DeliveryPage(List<DeliveryReceipt> Rows,int Skipped)
 {
-    public string Summary => $"{Rows.Count} receipts · {Rows.Count(r=>r.State==DeliveryState.Delivered)} delivered · " +
-        $"{Rows.Count(r=>r.State is DeliveryState.ServerError or DeliveryState.Rejected or DeliveryState.RateLimited)} failed · " +
-        $"{Rows.Count(r=>r.State==DeliveryState.CoolingDown && r.Owner==DeliveryReceipt.Run && r.RetryUtc>DateTimeOffset.UtcNow)} cooling down · {Skipped} damaged skipped";
+    public string Summary
+    {
+        get
+        {
+            var now = DateTimeOffset.UtcNow;
+            int sent = Rows.Count(r => r.State == DeliveryState.Delivered);
+            int failed = Rows.Count(r => r.State is DeliveryState.ServerError or DeliveryState.Rejected or DeliveryState.RateLimited);
+            int cooling = Rows.Count(r => r.State == DeliveryState.CoolingDown && r.Owner == DeliveryReceipt.Run && r.RetryUtc > now);
+            int pending = Rows.Count(r => r.State == DeliveryState.Sending && r.Owner == DeliveryReceipt.Run);
+            int unknown = Rows.Count - sent - failed - cooling - pending;
+            return $"{Rows.Count} receipts · {sent} delivered · {failed} failed · {cooling} cooling down · {pending} pending · {unknown} unconfirmed · {Skipped} damaged skipped";
+        }
+    }
 }

@@ -16,7 +16,7 @@ public partial class SecurityMonitorService
         foreach (var incident in open)
         {
             var removed = RoleIds(incident.RemovedRoleIds);
-            if (removed.Length > 0 && removed.All(id => ApprovalPublisher.Id(id, "grol")) &&
+            if (removed.Length > 0 && removed.All(id => VrcId.Is(id, "grol")) &&
                 !removed.Except(RoleIds(incident.RestoredRoleIds)).Any())
                 incident.IsResolved = true; // Historical resolution time is unknown.
         }
@@ -104,7 +104,7 @@ public partial class SecurityMonitorService
                     foreach (var role in roles)
                     {
                         if (!Allowed()) break;
-                        if (!ApprovalPublisher.Id(role, "grol")) continue;
+                        if (!VrcId.Is(role, "grol")) continue;
                         var intent = new AppSettingEntity
                         {
                             Key = $"ps.{groupId}.{Guid.NewGuid():N}",
@@ -163,16 +163,16 @@ public partial class SecurityMonitorService
             var account = _apiService.CurrentUserId;
             var session = _apiService.InvitationSession;
             bool Current() => Active(groupId, account, session);
-            if (!Current() || !ApprovalPublisher.Id(groupId, "grp"))
+            if (!Current() || !VrcId.Is(groupId, "grp"))
                 return new(false, "Select the original group and sign in before restoring permissions.");
 
             using var db = _createContext();
             var incident = await db.SecurityIncidents.SingleOrDefaultAsync(i => i.GroupId == groupId && i.IncidentId == incidentId);
-            if (incident?.RolesRemoved != true || !ApprovalPublisher.Id(incident.ActorUserId, "usr"))
+            if (incident?.RolesRemoved != true || !VrcId.Is(incident.ActorUserId, "usr"))
                 return new(false, "No recoverable incident for this group.");
             var target = incident.ActorUserId;
             var removed = RoleIds(incident.RemovedRoleIds);
-            if (removed.Length == 0 || removed.Any(id => !ApprovalPublisher.Id(id, "grol")))
+            if (removed.Length == 0 || removed.Any(id => !VrcId.Is(id, "grol")))
                 return new(false, "The incident has no valid list of removed roles. Review the group audit log.");
 
             var done = RoleIds(incident.RestoredRoleIds).Intersect(removed).ToHashSet();

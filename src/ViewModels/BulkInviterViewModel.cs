@@ -130,7 +130,7 @@ public partial class BulkInviterViewModel : ObservableObject
     private static string LocalExclusion(string id, BulkInviteContext context, IEnumerable<string> senders,
         GroupInviteState state, bool automatic)
     {
-        if (!ApprovalPublisher.Id(id, "usr")) return "Invalid user ID";
+        if (!VrcId.Is(id, "usr")) return "Invalid user ID";
         if (id == context.AccountId || senders.Contains(id)) return "Sender account";
         return state is GroupInviteState.Sent or GroupInviteState.Unknown or GroupInviteState.InFlight ||
             automatic && state == GroupInviteState.Failed ? $"Invite history · {state}" : "";
@@ -171,6 +171,7 @@ public partial class BulkInviterViewModel : ObservableObject
             foreach (var id in ids)
             {
                 var reason = LocalExclusion(id, context, senders.Select(a => a.AccountId), history.GetValueOrDefault(id), sqlite);
+                if (reason.Length == 0 && roster?.Held?.Contains(id) == true) reason = "Removed member · invitation on hold";
                 if (reason.Length == 0 && roster?.MemberIds.Contains(id) == true) reason = "Member in local cache";
                 if (reason.Length > 0) { held++; counts[reason] = counts.GetValueOrDefault(reason) + 1; }
                 if (Results.Count < 500) Results.Add(new BulkInviteResult { UserId = id, Outcome = reason.Length > 0 ? "Hold" : "Review",

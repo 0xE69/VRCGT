@@ -386,12 +386,11 @@ public partial class MembersListViewModel : ObservableObject
             if (!Current()) return;
             if (success)
             {
-                var cacheStatus = await SaveMemberChangeAsync(groupId, target.UserId);
                 if (_mainViewModel.GroupId != groupId) return;
                 ReplaceMembers(Members.Where(m => m.UserId != target.UserId).ToList());
                 ShowMemberPanel = false;
                 SelectedMember = null;
-                Status = $"Member kicked: {request.Reason}.{cacheStatus}";
+                Status = $"Member kicked: {request.Reason}.";
             }
             else
             {
@@ -418,7 +417,6 @@ public partial class MembersListViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(groupId)) return;
         
         var pinned = new GroupBanTarget(groupId, target.UserId, target.DisplayName, _apiService.CurrentUserId ?? "");
-        if (!await GroupBanWorkflow.CanBanAsync(_apiService, pinned)) { Status = "Ban permission unavailable."; return; }
         var session = _apiService.InvitationSession;
         var actor = _apiService.CurrentUserId;
         bool Current() => _mainViewModel.GroupId == groupId && SelectedMember == target &&
@@ -432,7 +430,7 @@ public partial class MembersListViewModel : ObservableObject
         );
         
         if (request == null || request.TargetUserId != target.UserId || !Current()) return; // User cancelled
-        if (_mainViewModel.GroupId != groupId || SelectedMember != target || _apiService.CurrentUserId != pinned.ActingUserId || request.TargetUserId != target.UserId || !await GroupBanWorkflow.CanBanAsync(_apiService, pinned)) { Status = "Group/user/account/permission changed; ban not sent."; return; }
+        if (_mainViewModel.GroupId != groupId || SelectedMember != target || _apiService.CurrentUserId != pinned.ActingUserId || request.TargetUserId != target.UserId) { Status = "Group/user/account/permission changed; ban not sent."; return; }
         
         IsBusy = true;
         Status = $"Banning {target.DisplayName}...";
@@ -446,14 +444,13 @@ public partial class MembersListViewModel : ObservableObject
             if (!Current()) return;
             if (success)
             {
-                var cacheStatus = await SaveMemberChangeAsync(groupId, target.UserId);
                 if (_mainViewModel.GroupId != groupId) return;
                 ReplaceMembers(Members.Where(m => m.UserId != target.UserId).ToList());
                 ShowMemberPanel = false;
                 var bannedUserName = target.DisplayName;
                 var bannedUserId = target.UserId;
                 SelectedMember = null;
-                Status = $"Member banned: {request.Reason}.{cacheStatus}";
+                Status = $"Member banned: {request.Reason}.";
                 
                 // Send Discord notification
                 try

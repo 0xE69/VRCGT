@@ -105,7 +105,7 @@ public sealed class ApprovalPublisher
         payload["imageId"] = JValue.CreateNull();
         return new(draft, payload.ToString(Formatting.None), image);
     }
-    public static bool Id(string? value, string prefix) => Regex.IsMatch(value ?? "", @"\A" + prefix + @"_[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}\z");
+    public static bool Id(string? value, string prefix) => VrcId.Is(value, prefix);
     public async Task<PublicationReport> PublishAsync(Func<PublicationDraft> current, Func<PublicationPreview, Task<bool>> confirm)
     {
         var preview = Preview(current());

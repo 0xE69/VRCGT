@@ -27,7 +27,7 @@ var vm=new GroupJoinRequestsViewModel(api,settings){Journal=new(Open),AutoAccept
 var flags=BindingFlags.NonPublic|BindingFlags.Instance;
 void Set(string name,object val)=>vm.GetType().GetField(name,flags)!.SetValue(vm,val);
 Set("_rosterActor",api.CurrentUserId!);Set("_rosterSession",1L);Set("_rosterGroup",g);Set("_isMonitoring",true);
-foreach(var id in new[]{u,Fake.Me}){var row=new JoinRequestItemViewModel(new(){UserId=id,IsAgeVerified=false},vm);vm.JoinRequests.Add(row);vm.FilteredJoinRequests.Add(row);}
+foreach(var id in new[]{u,Fake.Me}){var row=new JoinRequestItemViewModel(new(){UserId=id,RequestId="pending",IsAgeVerified=false},vm);vm.JoinRequests.Add(row);vm.FilteredJoinRequests.Add(row);}
 Fake.BeforeDispatch=()=>vm.Only18Plus=true;
 await (Task)vm.GetType().GetMethod("AutoAcceptPendingAsync",flags)!.Invoke(vm,new object[]{0,g})!;
 Check(vm.FilteredJoinRequests.Count==0 && Fake.Writes==0,"Cancel filtered dispatch");
@@ -136,7 +136,8 @@ public class Fake:DispatchProxy{
  public static int Writes;
  public static Action? BeforeDispatch;
  protected override object? Invoke(MethodInfo? m,object?[]? a){
- if(m!.Name=="DecideJoinAsync"){BeforeDispatch!();if(!((Func<bool>)a![3]!)())return Task.FromResult(JoinDecision.Stopped);Writes++;return Task.FromResult(JoinDecision.Confirmed);}
+ if(m!.Name=="GetGroupJoinRequestsAsync")return Task.FromResult(new List<GroupJoinRequest>{new(){UserId="usr_22222222-2222-2222-2222-222222222222",RequestId="pending"}});
+ if(m.Name=="DecideJoinAsync"){BeforeDispatch!();if(!((Func<bool>)a![3]!)())return Task.FromResult(JoinDecision.Stopped);Writes++;return Task.FromResult(JoinDecision.Confirmed);}
  return m.Name switch{
  "get_IsLoggedIn"=>true,"get_CurrentGroupId"=>Group,"get_CurrentUserId"=>Me,
  "get_InvitationSession"=>1L,"ChangeIncidentRoleAsync"=>Task.FromResult(false),_=>throw new Exception(m.Name)};}

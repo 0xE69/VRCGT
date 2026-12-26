@@ -86,7 +86,7 @@ public partial class BulkInviterViewModel
     private BulkInviteContext? ReadContext()
     {
         var group = _group(); var account = _apiService.CurrentUserId;
-        return _apiService.IsLoggedIn && ApprovalPublisher.Id(group, "grp") && ApprovalPublisher.Id(account, "usr")
+        return _apiService.IsLoggedIn && VrcId.Is(group, "grp") && VrcId.Is(account, "usr")
             ? new(group!, account!, _apiService.InvitationSession, Only18Plus, SkipNewUsers, SkipUsers, SkipKnown) : null;
     }
     private bool ContextValid(BulkInviteContext context) => IsRunning && _runCancel?.IsCancellationRequested == false && ReadContext() == context

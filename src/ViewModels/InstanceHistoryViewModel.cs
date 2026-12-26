@@ -55,7 +55,7 @@ public sealed partial class InstanceHistoryViewModel(MainViewModel main, IVRChat
     {
         var group = _group;
         var token = _lifetime.Token;
-        if (Busy || !ApprovalPublisher.Id(group, "grp") || !Current(group, token)) return;
+        if (Busy || !VrcId.Is(group, "grp") || !Current(group, token)) return;
         Busy = true;
         Status = "Reading saved audit events and local VRChat logs…";
         try
@@ -164,7 +164,7 @@ public sealed partial class InstanceHistoryViewModel(MainViewModel main, IVRChat
                 for (int i = 0; i < limit && Current(group, token); i++)
                 {
                     var next = Rows.Prepend(Selected).FirstOrDefault(r => r is { World: null } &&
-                        !_attempted.Contains(r.Address.WorldId) && ApprovalPublisher.Id(r.Address.WorldId, "wrld"));
+                        !_attempted.Contains(r.Address.WorldId) && VrcId.Is(r.Address.WorldId, "wrld"));
                     if (next == null) break;
                     var id = next.Address.WorldId;
                     _attempted.Add(id);
@@ -192,7 +192,7 @@ public sealed partial class InstanceHistoryViewModel(MainViewModel main, IVRChat
     private void QuickReopen()
     {
         if (!CanReopen || Selected is not { } room || !_all.Contains(room) || _group != main.GroupId ||
-            !ApprovalPublisher.Id(_group, "grp") || !ApprovalPublisher.Id(room.Address.WorldId, "wrld")) return;
+            !VrcId.Is(_group, "grp") || !VrcId.Is(room.Address.WorldId, "wrld")) return;
         main.InstanceCreatorVM!.PrepareReopen(room);
         main.SelectModuleCommand.Execute("InstanceCreator");
     }

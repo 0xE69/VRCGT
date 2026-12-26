@@ -25,6 +25,7 @@ public sealed class PeopleDesk : UserControl
     private readonly ComboBox _choices = new() { Width = 320, Margin = new(4), DisplayMemberPath = "Label",
         ToolTip = "Choose a local decision to review" };
     private readonly Button _link;
+    private int _historyLimit = 200;
     private PeopleEvent[] _history = [];
     private readonly TextBlock _case = Label("");
     private readonly TextBlock _coverage = Label("");
@@ -60,7 +61,7 @@ public sealed class PeopleDesk : UserControl
     {
         _main = main;
         _group = main.GroupId;
-        if (ApprovalPublisher.Id(_group, "grp")) _store = new(open, _group);
+        if (VrcId.Is(_group, "grp")) _store = new(open, _group);
         _cache = App.Services.GetRequiredService<ICacheService>();
         _api = App.Services.GetRequiredService<IVRChatApiService>();
         _attach = ActionButton("Attach text", Attach);
@@ -102,7 +103,7 @@ public sealed class PeopleDesk : UserControl
         _period.SelectionChanged += (_, _) => Run(LoadTeam);
         Page("Member history",
             Line(_query, _results, ActionButton("Open member", Open), ActionButton("VRChat profile", Profile), ActionButton("Reload", Load)),
-            _profile, Line(_historySearch, _moderation), _events, _detail, Line(_choices, _link),
+            _profile, Line(_historySearch, _moderation, ActionButton("Open receipt", OpenReceipt), ActionButton("Load 200 more", () => { _historyLimit += 200; return Open(); })), _events, _detail, Line(_choices, _link),
             Label("Save privately in this workspace. Reports are unverified and never trigger moderation."),
             Line(_kind, _body, _avatar, _attach, ActionButton("Save", Save)));
         Page("Staff goals",
@@ -197,7 +198,8 @@ public sealed class PeopleDesk : UserControl
         if (!InstanceOpeners.IsUserId(id)) throw new ArgumentException("Select one cached member or enter a full user ID.");
         id = id.ToLowerInvariant();
         var person = _roster.FirstOrDefault(m => m.UserId == id);
-        var timeline = await Task.Run(() => _store!.TimelineAsync(id));
+        if (_user != id) _historyLimit = 200;
+        var timeline = await Task.Run(() => _store!.TimelineAsync(id, _historyLimit));
         var archive = await _cache.LoadAsync<InstanceArchive>("instance_history_v1_" + _group);
         if (archive?.GroupId == _group)
             timeline.AddRange(archive.Rooms.SelectMany(r => r.Joins.Where(j => j.UserId == id)
@@ -214,7 +216,19 @@ public sealed class PeopleDesk : UserControl
         _profile.Text = $"{person?.DisplayName ?? "Outside cached roster"}   ·   {id}\nJoined  {person?.JoinedAt ?? "Unknown"}   ·   Saved roles  {_roles.Summary(person?.RoleIds)}   ·   Invitation  {invite}";
         _history = timeline.OrderByDescending(e => e.Utc).ToArray();
         FilterHistory();
-        _status.Text = $"Local history   ·   {timeline.Count} records, including up to 200 recent audit events.";
+        _status.Text = $"Local history   ·   {timeline.Count} records, including up to {_historyLimit:N0} recent audit events.";
+    }
+
+    private async Task OpenReceipt()
+    {
+        var user = _user;
+        var reference = _historySearch.Text.Trim();
+        if (reference.Length == 0 && _events.SelectedItem is PeopleEvent row)
+            reference = row.DecisionId ?? row.AuditId ?? "";
+        if (reference.Length == 0 || string.IsNullOrEmpty(user)) throw new ArgumentException("Select a decision or enter a receipt or linked audit ID.");
+        var detail = await _store!.LookupAsync(user, reference);
+        if (Current && user == _user)
+            MessageBox.Show(detail ?? "No matching receipt or reviewed audit link for this member.", "Moderation receipt", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void FilterHistory()

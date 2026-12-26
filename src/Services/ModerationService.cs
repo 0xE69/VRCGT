@@ -24,6 +24,9 @@ public interface IModerationService
 public class ModerationService : IModerationService
 {
     internal Func<AppDbContext> Open { get; init; } = () => new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string,bool> Sending = new();
+    internal static bool InFlight(string key) => Sending.ContainsKey(key);
+
     public ModerationService(IDatabaseService databaseService) { }
 
     public async Task<ModerationOutcome> ExecuteAsync(string groupId, ModerationActionRequest request,
@@ -63,16 +66,33 @@ public class ModerationService : IModerationService
         var evidence = new ModerationReceipt(actionId, groupId, actorUserId, entity.TargetUserId,
             entity.ActionType, actionTime, ModerationOutcome.Uncertain);
         var row = new AppSettingEntity { Key = evidence.Key, Value = evidence.Json(), LastUpdated = actionTime };
-        context.AppSettings.Add(row);
-        await context.SaveChangesAsync();
-        ModerationOutcome outcome;
-        try { outcome = await dispatch(); }
-        catch { return ModerationOutcome.Uncertain; }
-        row.Value = (evidence with { Outcome = outcome }).Json();
-        row.LastUpdated = DateTime.UtcNow;
-        if (outcome == ModerationOutcome.Confirmed) context.ModerationActions.Add(entity);
-        await context.SaveChangesAsync();
-        return outcome;
+        Sending[evidence.Key] = true;
+        try
+        {
+            using (var transaction = await context.Database.BeginTransactionAsync())
+            {
+                var prefix = $"moderation.v1.{groupId}.{entity.TargetUserId}.";
+                var pending = await context.AppSettings.FromSql($"""
+                    SELECT * FROM AppSettings AS m WHERE m.Key GLOB {prefix+"*"}
+                      AND CASE WHEN json_valid(m.Value) THEN json_extract(m.Value,'$.Outcome')=0 AND
+                        json_extract(m.Value,'$.Action')={entity.ActionType} ELSE 1 END
+                      AND NOT EXISTS (SELECT 1 FROM AppSettings r WHERE r.Key='reviewed.'||m.Key)
+                    """).AnyAsync();
+                if (pending) return ModerationOutcome.Uncertain;
+                context.AppSettings.Add(row);
+                await context.SaveChangesAsync();
+                await transaction.CommitAsync();
+            }
+            ModerationOutcome outcome;
+            try { outcome = await dispatch(); }
+            catch { return ModerationOutcome.Uncertain; }
+            row.Value = (evidence with { Outcome = outcome }).Json();
+            row.LastUpdated = DateTime.UtcNow;
+            if (outcome == ModerationOutcome.Confirmed) context.ModerationActions.Add(entity);
+            await context.SaveChangesAsync();
+            return outcome;
+        }
+        finally { Sending.TryRemove(evidence.Key, out _); }
     }
 
     public async Task<InfractionHistory> GetInfractionHistoryAsync(string groupId, string userId, string? specificReason = null)

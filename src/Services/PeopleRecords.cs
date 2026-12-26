@@ -32,13 +32,13 @@ public sealed record TeamResult(string Id, string Member, string Observed, strin
 
 public sealed partial class PeopleRecords(Func<AppDbContext> open, string group)
 {
-    private readonly string _root = ApprovalPublisher.Id(group, "grp")
+    private readonly string _root = VrcId.Is(group, "grp")
         ? $"people.v1.{group}." : throw new ArgumentException("Choose a managed group.");
 
     public async Task SaveAsync(PeopleRecord entry)
     {
-        if (!ApprovalPublisher.Id(entry.Subject, "usr") || !ApprovalPublisher.Id(entry.Author, "usr")
-            || (entry.Avatar.Length != 0 && !ApprovalPublisher.Id(entry.Avatar, "avtr"))
+        if (!VrcId.Is(entry.Subject, "usr") || !VrcId.Is(entry.Author, "usr")
+            || (entry.Avatar.Length != 0 && !VrcId.Is(entry.Avatar, "avtr"))
             || entry.Kind is not ("Note" or "Report") || string.IsNullOrWhiteSpace(entry.Text)
             || entry.Text.Length > 2500 || entry.Evidence.Length > 32768)
             throw new ArgumentException("Check the user, avatar ID and report details.");
@@ -47,7 +47,7 @@ public sealed partial class PeopleRecords(Func<AppDbContext> open, string group)
 
     public async Task ReviewAsync(PeopleRecord entry, string reviewer, string state)
     {
-        if (entry.Kind != "Report" || !ApprovalPublisher.Id(reviewer, "usr") || state is not ("Reviewed" or "Dismissed" or "Open"))
+        if (entry.Kind != "Report" || !VrcId.Is(reviewer, "usr") || state is not ("Reviewed" or "Dismissed" or "Open"))
             throw new ArgumentException("Select a report to review.");
         using var db = open();
         var key = _root + "entry." + entry.Id;

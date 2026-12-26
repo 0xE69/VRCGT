@@ -32,7 +32,7 @@ public partial class VRChatApiService
             if (!Current()) return SessionCheck.Changed;
             if (data["requiresTwoFactorAuth"] is JArray { Count: > 0 }) return SessionCheck.SignInRequired;
             var actual = data["id"]?.ToString() ?? "";
-            if (!ApprovalPublisher.Id(actual, "usr")) return SessionCheck.Unavailable;
+            if (!VrcId.Is(actual, "usr")) return SessionCheck.Unavailable;
             return actual == expectedId ? SessionCheck.Verified : SessionCheck.AccountMismatch;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }

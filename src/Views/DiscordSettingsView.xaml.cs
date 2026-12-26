@@ -12,6 +12,13 @@ public partial class DiscordSettingsView : UserControl
         string detail;
         try { detail=await new Services.DeliveryHistory(()=>new()).EventAsync(group,row.EventId); }
         catch { detail="Audit record unavailable."; }
+        try
+        {
+            if (App.Services.GetService(typeof(Services.ICalendarEventService)) is Services.ICalendarEventService calendar &&
+                await new Services.CalendarEvidence(()=>new()).ForAuditAsync(group,row.EventId,calendar) is string evidence)
+                detail += "\n" + evidence;
+        }
+        catch { /* Keep the original audit detail when calendar data is unavailable. */ }
         if(IsLoaded && vm.DeliveryGroup==group && ReferenceEquals(rows,vm.DeliveryRows))
             System.Windows.MessageBox.Show(System.Windows.Window.GetWindow(this),
                 $"{row.EventId} · {row.Outcome}\n{detail}", "Local audit record");

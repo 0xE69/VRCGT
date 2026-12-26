@@ -25,7 +25,7 @@ public sealed class GroupActivityReader
 
     internal static string? RoomKey(string? location, string groupId)
     {
-        if (string.IsNullOrEmpty(location) || location.Length > 2048 || !ApprovalPublisher.Id(groupId, "grp")) return null;
+        if (string.IsNullOrEmpty(location) || location.Length > 2048 || !VrcId.Is(groupId, "grp")) return null;
         var parts = location.Split(':', 2);
         if (parts.Length != 2) return null;
         var groups = parts[1].Split('~').Where(x => x.StartsWith("group(", StringComparison.Ordinal)).ToList();
@@ -108,7 +108,7 @@ public sealed class GroupActivityReader
             if (scanAvatars && room != null && body.Contains("avtr_", StringComparison.Ordinal))
             {
                 var id = Avatar.Match(body).Groups["id"].Value;
-                if (ApprovalPublisher.Id(id, "avtr")) result.References.Add(new(id.ToLowerInvariant(), when));
+                if (VrcId.Is(id, "avtr")) result.References.Add(new(id.ToLowerInvariant(), when));
             }
             const string prefix = "[Behaviour] ";
             if (!body.StartsWith(prefix, StringComparison.Ordinal)) continue;

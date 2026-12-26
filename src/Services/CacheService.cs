@@ -117,9 +117,11 @@ public class CacheService : ICacheService
     private readonly IDatabaseService _db;
     internal static readonly SemaphoreSlim RosterWrites = new(1, 1);
 
+    internal GroupInviteLedger? Roster { get; init; }
     public CacheService(IDatabaseService databaseService)
     {
         _db = databaseService;
+        if (databaseService is DatabaseService) Roster = new();
         Console.WriteLine("[CACHE] CacheService initialized with DatabaseService (SQLite)");
     }
 
@@ -133,7 +135,8 @@ public class CacheService : ICacheService
     public async Task SaveAsync<T>(string key, T data)
     {
         bool roster = key.StartsWith("group_members_", StringComparison.Ordinal);
-        if (roster && data is SavedRoster { Persisted: true }) return;
+        // Only the ledger commits a paged response. A partial page cannot replace the complete cache.
+        if (roster && data is SavedRoster) return;
         if (roster) await RosterWrites.WaitAsync();
         try { await _db.SaveSettingAsync(key, JsonSerializer.Serialize(data)); }
         finally { if (roster) RosterWrites.Release(); }
@@ -142,34 +145,34 @@ public class CacheService : ICacheService
 
     public async Task ReplaceCachedRolesAsync(string groupId, string userId, List<string> roles)
     {
-        var key = $"group_members_{groupId}";
-        await RosterWrites.WaitAsync();
-        try
+        await ChangeAsync(groupId, userId, false, members =>
         {
-            var members = await LoadAsync<List<GroupMember>>(key);
-            if (members?.Find(m => m.UserId == userId) is not { } member) return;
-            member.RoleIds = roles.ToList();
-            await _db.SaveSettingAsync(key, JsonSerializer.Serialize(members));
-        }
-        finally { RosterWrites.Release(); }
+            if (members.Find(m => m.UserId == userId) is { } member) member.RoleIds = roles.ToList();
+        });
     }
 
-    public async Task EditCachedMemberAsync(string groupId, string userId, string? roleId = null, bool add = false)
-    {
-        var key = $"group_members_{groupId}";
-        await RosterWrites.WaitAsync();
-        try
+    public Task EditCachedMemberAsync(string groupId, string userId, string? roleId = null, bool add = false)
+        => ChangeAsync(groupId, userId, roleId == null, members =>
         {
-            var members = await LoadAsync<List<GroupMember>>(key);
-            var member = members?.Find(m => m.UserId == userId);
-            if (members == null || member == null) return;
             if (roleId == null) members.RemoveAll(m => m.UserId == userId);
-            else
+            else if (members.Find(m => m.UserId == userId) is { } member)
             {
                 member.RoleIds ??= new();
                 if (add && !member.RoleIds.Contains(roleId)) member.RoleIds.Add(roleId);
                 if (!add) member.RoleIds.Remove(roleId);
             }
+        });
+
+    private async Task ChangeAsync(string group, string user, bool remove, Action<List<GroupMember>> change)
+    {
+        if (Roster != null) { await Roster.EditRosterAsync(group, user, remove, change); return; }
+        var key = $"group_members_{group}";
+        await RosterWrites.WaitAsync();
+        try
+        {
+            var members = await LoadAsync<List<GroupMember>>(key);
+            if (members == null) return;
+            change(members);
             await _db.SaveSettingAsync(key, JsonSerializer.Serialize(members));
         }
         finally { RosterWrites.Release(); }

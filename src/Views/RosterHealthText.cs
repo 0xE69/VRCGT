@@ -53,7 +53,7 @@ public sealed class RosterHealthText : TextBlock
         var failure = snapshot.FailedUtc is DateTime at ? $" · {snapshot.Failure} at {at.ToLocalTime():dd MMM HH:mm}" : "";
         var roles = snapshot.RolesComplete == true ? "roles checked" : "role coverage unknown";
         var delta = snapshot.Added.HasValue ? $" · +{snapshot.Added} / −{snapshot.Removed} · {snapshot.RoleChanges} role changes" : "";
-        return $"Roster · {(stale ? "Stale or incomplete" : "Complete")} · {snapshot.MemberIds.Count:N0} IDs · {roles}{delta} · " +
+        return $"Roster r{snapshot.Revision} · {(snapshot.ConflictUtc != null ? "Refresh conflict · " : "")}{(stale ? "Stale or incomplete" : "Complete")} · {snapshot.MemberIds.Count:N0} IDs · {roles}{delta} · " +
             (last == default ? "No successful refresh" : $"Last success {last.ToLocalTime():dd MMM HH:mm} ({age})") + failure;
     }
     private async void Refresh()
@@ -63,16 +63,19 @@ public sealed class RosterHealthText : TextBlock
         Text = "Roster · No group selected";
         ToolTip = null;
         if (string.IsNullOrWhiteSpace(group)) return;
-        string summary;
+        string summary, history = "";
         try
         {
             var ledger = App.Services.GetService<GroupInviteLedger>() ?? new GroupInviteLedger();
             var snapshot = await Task.Run(() => ledger.ReadMembershipAsync(group));
             summary = Describe(snapshot,DateTime.UtcNow);
+            if (snapshot != null)
+                history = $"\n{snapshot.Held?.Count ?? 0} invitation holds · Recent roster activity\n" +
+                    string.Join("\n", snapshot.RecentChanges ?? []);
         }
         catch { summary = "Roster · Local snapshot unavailable"; }
         if (version != _generation || group != _main?.GroupId) return;
         Text = summary;
-        ToolTip = summary + $"\nGroup {group} · VRChat member list compared with previous local cache.\nRefresh in Members. Cached absence alone does not confirm eligibility.";
+        ToolTip = summary + $"\nGroup {group} · VRChat member list compared with previous local cache.\nRefresh in Members. Cached absence alone does not confirm eligibility." + history;
     }
 }

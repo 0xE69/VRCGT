@@ -230,7 +230,7 @@ public partial class BansListViewModel : ObservableObject
         {
             Status = await GroupBanWorkflow.RunAsync(target,
                 () => !Valid(scope) || SelectedSearchResult != selected || SelectedSearchResult == null ? null : new GroupBanTarget(_mainViewModel.GroupId ?? "", SelectedSearchResult.UserId, SelectedSearchResult.DisplayName, _apiService.CurrentUserId ?? ""),
-                t => GroupBanWorkflow.CanBanAsync(_apiService, t),
+                t => ModerationDialogHelper.CheckBanAsync(_apiService, t),
                 async t =>
                 {
                     return await ModerationDialogHelper.ShowModerationDialogAsync("ban", t.GroupId, t.UserId, t.DisplayName);

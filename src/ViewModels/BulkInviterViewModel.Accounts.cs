@@ -59,7 +59,7 @@ public partial class BulkInviterViewModel
             if (_accountStore != null)
             {
                 var saved = await _accountStore.LoadAsync();
-                _savedAccounts.Clear(); _savedAccounts.AddRange(saved.Where(a => ApprovalPublisher.Id(a.UserId, "usr")).DistinctBy(a => a.UserId));
+                _savedAccounts.Clear(); _savedAccounts.AddRange(saved.Where(a => VrcId.Is(a.UserId, "usr")).DistinctBy(a => a.UserId));
                 foreach (var item in _savedAccounts)
                 {
                     cancellation.Token.ThrowIfCancellationRequested();
@@ -157,7 +157,7 @@ public partial class BulkInviterViewModel
     private async Task<bool> RenewAccountAsync(BulkInviteAccount target, IVRChatApiService api)
     {
         if (!Accounts.Contains(target) || target.IsMain || !api.IsLoggedIn ||
-            !ApprovalPublisher.Id(api.CurrentUserId, "usr") || api.CurrentUserId != target.AccountId ||
+            !VrcId.Is(api.CurrentUserId, "usr") || api.CurrentUserId != target.AccountId ||
             api.CurrentUserId == _apiService.CurrentUserId)
         {
             AccountStatus = $"Sign in as {target.DisplayName}. The account you used did not match this row.";
@@ -189,7 +189,7 @@ public partial class BulkInviterViewModel
 
     public async Task<bool> AddAuthenticatedAccountAsync(IVRChatApiService api, bool remember, BulkInvitePacer? pacer = null)
     {
-        if (IsRunning || !api.IsLoggedIn || !ApprovalPublisher.Id(api.CurrentUserId, "usr")) return false;
+        if (IsRunning || !api.IsLoggedIn || !VrcId.Is(api.CurrentUserId, "usr")) return false;
         if (_accountStore != null && !_accountsLoaded) { await LoadAccountsAsync(); if (!_accountsLoaded) return false; }
         EnsureMainAccount();
         var existing = Accounts.FirstOrDefault(a => a.AccountId == api.CurrentUserId);

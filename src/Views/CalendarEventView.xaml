@@ -2,6 +2,7 @@
     <DockPanel>
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+                <Button Content="Check status" Command="{Binding CheckEventCommand}" Margin="0,0,8,0" Style="{StaticResource VrcQuietButton}"/>
                 <Button Content="Plan hosts" Click="Hosts_Click" Margin="0,0,8,0" Style="{StaticResource VrcQuietButton}"/>
                 <Button Content="Save local draft" Command="{Binding SaveEventCommand}" Style="{StaticResource VrcSecondaryButton}" Margin="0,0,8,0"/>
                 <Button Content="Review event" Command="{Binding PublishEventCommand}" Style="{StaticResource VrcPrimaryButton}"/>

@@ -41,7 +41,7 @@ public partial class InstanceInviterViewModel
     {
         var group = _settingsService.CurrentGroupId ?? _settingsService.Settings.GroupId;
         var account = _apiService.CurrentUserId;
-        if (!_apiService.IsLoggedIn || !ApprovalPublisher.Id(account ?? "", "usr") || !ApprovalPublisher.Id(group ?? "", "grp")) return null;
+        if (!_apiService.IsLoggedIn || !VrcId.Is(account ?? "", "usr") || !VrcId.Is(group ?? "", "grp")) return null;
         if (CurrentInstanceOnly)
         {
             var visit = _instanceInviterService.GetCurrentInstance();
@@ -70,7 +70,7 @@ public partial class InstanceInviterViewModel
             }
             await DiscoverAutoUsersAsync();
             var reviewRows = FilteredInstanceUsers.Where(row => !hasSelection || selection.Contains(row.User.UserId));
-            var reviewed = reviewRows.Select(r => r.User.UserId).Where(id => ApprovalPublisher.Id(id, "usr")).Distinct(StringComparer.Ordinal).ToArray();
+            var reviewed = reviewRows.Select(r => r.User.UserId).Where(id => VrcId.Is(id, "usr")).Distinct(StringComparer.Ordinal).ToArray();
             var includeFuture = !hasSelection && IncludeFutureHistory;
             var scope = CurrentInstanceOnly ? "this visit only. Leaving or rejoining stops invitations" : "current and past instances";
             var filters = $"{(CurrentInstanceOnly ? "Current instance only" : _instanceInviterService.EncounterHistoryDiagnostic)}\nHistory scope: {reviewed.Length:N0} {(hasSelection ? "selected" : "visible")} exact IDs from {scope}.\nInclude future exact-ID local encounters: {includeFuture}.\n18+={Only18Plus}; skip Visitor={SkipVisitors}, New={SkipNewUsers}, User={SkipUsers}, Known={SkipKnown}; minimum time={(SkipJustJoined ? MinInstanceTimeSeconds + "s" : "off")}; search={SearchQuery}\n\nKeep this view open. {AutoGroupInviteSession.PacingDescription} Server limits can extend waits. Members, unverified identities, unresolved memberships and previous attempts are skipped.\n\nExact recipients:\n{string.Join("\n", reviewed)}";
@@ -185,7 +185,7 @@ public partial class InstanceInviterViewModel
             return seen;
         }
         if (context != null && generation == _autoGeneration && ReadAutoContext() == context && _futureHistoryAuthorised && AutoInviteEnabled)
-            _approvedHistory.UnionWith(fresh.Select(u => u.UserId).Where(id => ApprovalPublisher.Id(id, "usr")));
+            _approvedHistory.UnionWith(fresh.Select(u => u.UserId).Where(id => VrcId.Is(id, "usr")));
 
         var users = retained.Select(r => new InstanceUser { UserId = r.UserId, DisplayName = r.DisplayName,
             JoinTime = r.LastSeenAt, IsAgeVerified = r.IsAgeVerified, Tags = r.Tags, ProfilePicUrl = r.ProfilePicUrl,
@@ -196,14 +196,14 @@ public partial class InstanceInviterViewModel
 
     private void ShowEncounters(List<InstanceUser> users)
     {
-        static string RowKey(InstanceUser user) => ApprovalPublisher.Id(user.UserId, "usr") ? user.UserId : "name:" + user.DisplayName;
+        static string RowKey(InstanceUser user) => VrcId.Is(user.UserId, "usr") ? user.UserId : "name:" + user.DisplayName;
         var previous = InstanceUsers.ToDictionary(row => RowKey(row.User), StringComparer.Ordinal);
         var rows = new List<InstanceUserViewModel>(users.Count);
         foreach (var user in users)
         {
             ApplyKnownDetails(user);
             var membership = MembershipOf(user.UserId);
-            var description = !ApprovalPublisher.Id(user.UserId, "usr") ? "Name only · VRChat user ID unavailable"
+            var description = !VrcId.Is(user.UserId, "usr") ? "Name only · VRChat user ID unavailable"
                 : user.UserId == _apiService.CurrentUserId ? "Your account"
                 : membership == GroupMembershipState.ApiError ? "Membership check failed · skipped"
                 : membership == GroupMembershipState.Unknown && _exactMembership.ContainsKey(user.UserId) ? "Membership unresolved · skipped"
@@ -265,7 +265,7 @@ public partial class InstanceInviterViewModel
     {
         if (CurrentInstanceOnly && (_displayedVisit == null || !_visitIds.Contains(user.UserId) ||
             _displayedVisit != _identityScope?.ClientSession)) return false;
-        if (!ApprovalPublisher.Id(user.UserId, "usr") || user.UserId == _apiService.CurrentUserId) return false;
+        if (!VrcId.Is(user.UserId, "usr") || user.UserId == _apiService.CurrentUserId) return false;
         var membership = MembershipOf(user.UserId);
         if (membership != GroupMembershipState.CachedNonMember &&
             !(allowPendingMembership && membership is GroupMembershipState.Unknown or GroupMembershipState.ApiError)) return false;

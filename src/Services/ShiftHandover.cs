@@ -58,13 +58,23 @@ internal sealed record ShiftHandover(string Events, string Coverage, string Case
             ? slot with { Status = "Overlap · " + slot.Status } : slot).OrderBy(e => e.Start.ToUniversalTime()).ToList();
     }
 
+    private static async Task<List<GroupMember>?> VerifiedRosterAsync(ICacheService cache, string group)
+    {
+        var ledger = (cache as CacheService)?.Roster;
+        var snapshot = ledger == null ? null : await ledger.ReadMembershipAsync(group);
+        if (ledger != null && snapshot is not { IsComplete:true, RolesComplete:true }) return null;
+        var rows = await cache.LoadAsync<List<GroupMember>>("group_members_" + group);
+        if (ledger != null && (await ledger.ReadMembershipAsync(group))?.Revision != snapshot?.Revision) return null;
+        return rows;
+    }
+
     internal static async Task<(List<Slot> Slots, Dictionary<string,string> Staff, Dictionary<string,StaffLeave> Leave)> PlanningAsync(
         GroupConfiguration config, ICacheService cache, ICalendarEventService calendar, PeopleRecords store, bool recent = false)
     {
         var staff = new Dictionary<string,string>(config.StaffMembers);
         if (config.StaffRoles.Count > 0)
         {
-            var roster = await cache.LoadAsync<List<GroupMember>>("group_members_" + config.GroupId)
+            var roster = await VerifiedRosterAsync(cache, config.GroupId)
                 ?? throw new InvalidOperationException("Refresh members before assigning staff.");
             foreach (var member in roster.Where(m => m.RoleIds?.Any(config.StaffRoles.ContainsKey) == true))
                 staff[member.UserId] = member.DisplayName;
@@ -105,7 +115,7 @@ internal sealed record ShiftHandover(string Events, string Coverage, string Case
             var staff = new Dictionary<string, string>(config.StaffMembers);
             if (config.StaffRoles.Count > 0)
             {
-                var roster = await cache.LoadAsync<List<GroupMember>>("group_members_" + group);
+                var roster = await VerifiedRosterAsync(cache, group);
                 if (roster == null) return result with { Coverage = "Refresh members for coverage" };
                 foreach (var member in roster.Where(m => m.RoleIds?.Any(config.StaffRoles.ContainsKey) == true))
                     staff[member.UserId] = member.DisplayName;

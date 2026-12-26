@@ -29,17 +29,27 @@ public sealed partial class GroupInviteLedger
         var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
-        command.CommandText = "CREATE TABLE IF NOT EXISTS GroupInviteLedger (GroupId TEXT NOT NULL, UserId TEXT NOT NULL, State TEXT NOT NULL, UpdatedUtc TEXT NOT NULL, PRIMARY KEY(GroupId,UserId))";
+        command.CommandText = "CREATE TABLE IF NOT EXISTS GroupMembershipSnapshots (GroupId TEXT PRIMARY KEY, Snapshot TEXT NOT NULL); CREATE TABLE IF NOT EXISTS GroupInviteLedger (GroupId TEXT NOT NULL, UserId TEXT NOT NULL, State TEXT NOT NULL, UpdatedUtc TEXT NOT NULL, PRIMARY KEY(GroupId,UserId))";
         await command.ExecuteNonQueryAsync();
         return connection;
     }
+    internal async Task<bool> OnHoldAsync(string groupId, string userId)
+    {
+        using var connection = await OpenAsync();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT EXISTS (SELECT 1 FROM GroupMembershipSnapshots s, json_each(s.Snapshot,'$.Held') h WHERE s.GroupId=$g AND h.value=$u)";
+        command.Parameters.AddWithValue("$g",groupId);
+        command.Parameters.AddWithValue("$u",userId);
+        return Convert.ToInt64(await command.ExecuteScalarAsync()) != 0;
+    }
+
     public Task<bool> TryClaimAsync(string groupId, string userId) => ClaimAsync(groupId, userId, true);
     public Task<bool> TryClaimAutomaticAsync(string groupId, string userId) => ClaimAsync(groupId, userId, false);
     private async Task<bool> ClaimAsync(string groupId, string userId, bool manual)
     {
         using var connection = await OpenAsync();
         using var command = connection.CreateCommand();
-        command.CommandText = "INSERT INTO GroupInviteLedger(GroupId,UserId,State,UpdatedUtc) VALUES ($g,$u,'InFlight',$t) ON CONFLICT(GroupId,UserId) DO UPDATE SET State='InFlight',UpdatedUtc=$t WHERE GroupInviteLedger.State " + (manual ? "IN ('Failed','NotSent')" : "= 'NotSent'");
+        command.CommandText = "INSERT INTO GroupInviteLedger(GroupId,UserId,State,UpdatedUtc) SELECT $g,$u,'InFlight',$t WHERE NOT EXISTS (SELECT 1 FROM GroupMembershipSnapshots s, json_each(s.Snapshot,'$.Held') h WHERE s.GroupId=$g AND h.value=$u) ON CONFLICT(GroupId,UserId) DO UPDATE SET State='InFlight',UpdatedUtc=$t WHERE GroupInviteLedger.State " + (manual ? "IN ('Failed','NotSent')" : "= 'NotSent'");
         Parameters(command, groupId, userId);
         return await command.ExecuteNonQueryAsync() == 1;
     }
@@ -83,20 +93,31 @@ public sealed partial class GroupInviteLedger
             var previous = await ReadMembershipAsync(groupId);
             if (started.HasValue && (previous?.AttemptUtc ?? previous?.CapturedUtc) > started.Value) return;
             var snapshot = previous ?? new GroupMembershipSnapshot(groupId, partial, default, false);
-            await WriteMembershipAsync(snapshot with { IsComplete = false, FailedUtc = DateTime.UtcNow, Failure = reason, AttemptUtc = started ?? DateTime.UtcNow });
+            await WriteMembershipAsync(snapshot with { IsComplete = false, FailedUtc = DateTime.UtcNow, Failure = reason, AttemptUtc = started ?? DateTime.UtcNow }, expected: previous?.Revision ?? 0);
         }
         finally { MembershipGate.Release(); }
     }
-    internal async Task CommitRosterAsync(GroupMembershipSnapshot snapshot, SavedRoster members)
+    internal async Task CommitRosterAsync(GroupMembershipSnapshot snapshot, SavedRoster members, long? expectedRevision = null)
     {
         await MembershipGate.WaitAsync();
         try
         {
             var previous = await ReadMembershipAsync(snapshot.GroupId);
-            if ((previous?.AttemptUtc ?? previous?.CapturedUtc) > snapshot.CapturedUtc)
-                throw new InvalidOperationException("A newer refresh superseded these members.");
+            if ((expectedRevision.HasValue && expectedRevision != (previous?.Revision ?? 0)) || (previous?.AttemptUtc ?? previous?.CapturedUtc) > snapshot.CapturedUtc)
+            {
+                if (previous != null)
+                    await WriteMembershipAsync((previous with { ConflictUtc = DateTime.UtcNow }).Record("Discarded older refresh"), expected: previous.Revision);
+                throw new InvalidOperationException("A newer roster change superseded this refresh. Refresh again.");
+            }
             await CacheService.RosterWrites.WaitAsync();
-            try { await WriteMembershipAsync(snapshot with { RolesComplete=true, AttemptUtc=snapshot.CapturedUtc }, members); }
+            try
+            {
+                var next = snapshot with { Revision=(previous?.Revision ?? 0)+1, RolesComplete=true,
+                    AttemptUtc=snapshot.CapturedUtc, RecentChanges=previous?.RecentChanges,
+                    // Absence, including after a refresh, does not establish that a ban was lifted.
+                    Held=previous?.Held?.Except(snapshot.MemberIds).ToHashSet() };
+                await WriteMembershipAsync(next.Record($"Full refresh · {members.Count:N0} members"), members, previous?.Revision ?? 0);
+            }
             finally { CacheService.RosterWrites.Release(); }
         }
         finally { MembershipGate.Release(); }
@@ -107,17 +128,62 @@ public sealed partial class GroupInviteLedger
         await MembershipGate.WaitAsync();
         try
         {
-            if ((await ReadMembershipAsync(snapshot.GroupId))?.CapturedUtc > snapshot.CapturedUtc) return;
-            await WriteMembershipAsync(snapshot);
+            var prior = await ReadMembershipAsync(snapshot.GroupId);
+            if ((prior?.AttemptUtc ?? prior?.CapturedUtc) > snapshot.CapturedUtc) return;
+            await WriteMembershipAsync(snapshot with { Revision = (prior?.Revision ?? 0)+1, Held = prior?.Held }, expected: prior?.Revision ?? 0);
         }
         finally { MembershipGate.Release(); }
     }
-    private async Task WriteMembershipAsync(GroupMembershipSnapshot snapshot, SavedRoster? members = null)
+    internal async Task EditRosterAsync(string group, string user, bool remove, Action<List<GroupMember>> mutate)
+    {
+        await MembershipGate.WaitAsync();
+        try
+        {
+            await CacheService.RosterWrites.WaitAsync();
+            try
+            {
+                var previous = await ReadMembershipAsync(group) ?? new(group, [], default, false);
+                using var db = await OpenAsync();
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = "SELECT Value FROM AppSettings WHERE Key=$key";
+                cmd.Parameters.AddWithValue("$key", "group_members_" + group);
+                var roster = new SavedRoster();
+                if (await cmd.ExecuteScalarAsync() is string data)
+                    roster.AddRange(System.Text.Json.JsonSerializer.Deserialize<List<GroupMember>>(data) ?? throw new System.IO.InvalidDataException());
+                else if (!remove && previous.CapturedUtc == default) return;
+                bool consistent = previous.MemberIds.SetEquals(roster.Select(m=>m.UserId));
+                var before = roster.Find(m => m.UserId == user)?.RoleIds?.ToHashSet() ?? [];
+                mutate(roster);
+                var after = roster.Find(m => m.UserId == user)?.RoleIds?.ToHashSet() ?? [];
+                var change = remove ? "Removed · invitation on hold" : $"Roles +{after.Except(before).Count()} / −{before.Except(after).Count()}";
+                var held = previous.Held ?? [];
+                if (remove) held.Add(user);
+                var edited = previous with {
+                    MemberIds = roster.Select(m => m.UserId).ToHashSet(), Held = held,
+                    Revision = previous.Revision + 1, AttemptUtc = DateTime.UtcNow,
+                    IsComplete = previous.IsComplete && consistent
+                };
+                await WriteMembershipAsync(edited.Record($"{change} · {user}"), roster, previous.Revision);
+            }
+            finally { CacheService.RosterWrites.Release(); }
+        }
+        finally { MembershipGate.Release(); }
+    }
+
+    private async Task WriteMembershipAsync(GroupMembershipSnapshot snapshot, SavedRoster? members = null, long? expected = null)
     {
         using var connection = await OpenAsync();
         using var command = connection.CreateCommand();
         using var transaction = connection.BeginTransaction();
         command.Transaction = transaction;
+        if (expected.HasValue)
+        {
+            command.CommandText = "SELECT COALESCE(json_extract(Snapshot,'$.Revision'),0) FROM GroupMembershipSnapshots WHERE GroupId=$group";
+            command.Parameters.AddWithValue("$group",snapshot.GroupId);
+            if (Convert.ToInt64(await command.ExecuteScalarAsync()) != expected)
+                throw new InvalidOperationException("Roster changed concurrently. Refresh members.");
+            command.Parameters.Clear();
+        }
         if (members != null)
         {
             command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='AppSettings'";

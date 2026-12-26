@@ -93,7 +93,7 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
             new("closer", "Auto closer", "AutoCloser") { StopJob = () => closer.StopMonitoring() },
             new("bulk", "Bulk inviter", "InviterHub") { StopJob = () => main.InviterHubVM!.BulkInviterVM!.StopCommand.Execute(null) },
             new("auto", "Instance auto invite", "InviterHub") { StopJob = () => main.InviterHubVM!.InstanceInviterVM!.StopAutoInvite() },
-            new("requests", "Join requests", "GroupJoinRequests") { StopJob = () => main.GroupJoinRequestsVM!.IsMonitoring = false },
+            new("requests", "Join requests", "GroupJoinRequests") { StopJob = () => { main.GroupJoinRequestsVM!.StopRemainingCommand.Execute(null); main.GroupJoinRequestsVM.IsMonitoring = false; } },
             new("staff", "Staff attendance", "StaffActivity") { StopJob = () => main.StaffActivityVM!.SetPaused(true), ResumeJob = () => main.StaffActivityVM!.SetPaused(false) },
             new("previews", "Instance previews", "Discord") { StopJob = () => main.DiscordSettingsVM!.OpenInstances.PauseCommand.Execute(null) },
             new("drafts", "Calendar drafts", "CalendarEvents") { StopJob = () => main.CalendarEventVM!.PauseDraftChecksCommand.Execute(null) },
@@ -172,7 +172,7 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
             signal: invite.AutoInviteEnabled ? invite.StatusMessage?.GetHashCode() ?? 0 : 0);
 
         var joins = main.GroupJoinRequestsVM!;
-        active = joins.IsMonitoring;
+        active = joins.IsMonitoring || joins.Reviewing;
         Row("requests").Update(!active ? "Stopped" : joins.LastCheckFailed ? "Error" : "Running",
             active && joins.LastCheckFailed ? "Check failed. Verify request access." :
             joins.ReviewSummary,

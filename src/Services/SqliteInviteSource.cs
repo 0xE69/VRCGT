@@ -60,7 +60,7 @@ public sealed class SqliteInviteSource
             while (await reader.ReadAsync())
             {
                 var id = Convert.ToString(reader.GetValue(0))?.Trim().ToLowerInvariant();
-                if (!ApprovalPublisher.Id(id, "usr")) invalid++;
+                if (!VrcId.Is(id, "usr")) invalid++;
                 else if (!ids.Add(id!)) duplicates++;
             }
             return (ids.ToList(), invalid, duplicates);
@@ -78,7 +78,7 @@ public sealed class SqliteInviteSource
         while (await reader.ReadAsync(token))
         {
             var id = Convert.ToString(reader.GetValue(0))?.Trim().ToLowerInvariant();
-            if (ApprovalPublisher.Id(id, "usr")) ids.Add(id!);
+            if (VrcId.Is(id, "usr")) ids.Add(id!);
         }
         return ids.ToList();
     }, token);

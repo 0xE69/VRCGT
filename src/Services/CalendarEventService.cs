@@ -237,159 +237,189 @@ public class CalendarEventService : ICalendarEventService, IDisposable
         AtomicWrite(_automationPath, JsonSerializer.Serialize(_automationRules, _jsonOptions));
     }
 
+    private readonly object _calendarGate = new();
+
+    private T Copy<T>(T data) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(data, _jsonOptions), _jsonOptions)!;
+
+    // Stage the entire calendar while readers are excluded. A failed write restores the last committed objects.
+    private Task<T> Edit<T>(Func<T> operation)
+    {
+        lock (_calendarGate)
+        {
+            if (_loadFailed) throw new InvalidDataException("Repair calendar data before making changes.");
+            var previous = (_events, _templates, _automationRules);
+            try
+            {
+                (_events, _templates, _automationRules) = (Copy(_events), Copy(_templates), Copy(_automationRules));
+                var result = operation();
+                var committed = (Copy(_events), Copy(_templates), Copy(_automationRules));
+                Save();
+                (_events, _templates, _automationRules) = committed;
+                return Task.FromResult(result);
+            }
+            catch
+            {
+                (_events, _templates, _automationRules) = previous;
+                throw;
+            }
+        }
+    }
+
+    private Task Edit(Action operation) => Edit(() => { operation(); return true; });
+
     public Task<IReadOnlyList<CalendarEvent>> GetEventsAsync()
-        => Task.FromResult<IReadOnlyList<CalendarEvent>>(_events.OrderBy(e => e.StartTime).ToList());
+    {
+        lock (_calendarGate) return Task.FromResult<IReadOnlyList<CalendarEvent>>(Copy(_events.OrderBy(e => e.StartTime).ToList()));
+    }
 
     public Task<IReadOnlyList<EventTemplate>> GetTemplatesAsync()
-        => Task.FromResult<IReadOnlyList<EventTemplate>>(_templates.OrderBy(t => t.Name).ToList());
+    {
+        lock (_calendarGate) return Task.FromResult<IReadOnlyList<EventTemplate>>(Copy(_templates.OrderBy(t => t.Name).ToList()));
+    }
 
     public Task<IReadOnlyList<EventAutomationRule>> GetAutomationRulesAsync()
-        => Task.FromResult<IReadOnlyList<EventAutomationRule>>(_automationRules.ToList());
+    {
+        lock (_calendarGate) return Task.FromResult<IReadOnlyList<EventAutomationRule>>(Copy(_automationRules.ToList()));
+    }
 
     public Task AddOrUpdateEventAsync(CalendarEvent evt)
-    {
-        var existing = _events.FirstOrDefault(e => e.Id == evt.Id);
-        if (existing is null)
+        => Edit(() =>
         {
-            _events.Add(evt);
-        }
-        else
-        {
-            var idx = _events.IndexOf(existing);
-            _events[idx] = evt;
-        }
-        Save();
-        return Task.CompletedTask;
-    }
+            var existing = _events.FirstOrDefault(e => e.Id == evt.Id);
+            if (existing is null)
+            {
+                _events.Add(evt);
+            }
+            else
+            {
+                var idx = _events.IndexOf(existing);
+                _events[idx] = evt;
+            }
+        });
 
     public Task DeleteEventAsync(Guid id)
-    {
-        _events.RemoveAll(e => e.Id == id);
-        Save();
-        return Task.CompletedTask;
-    }
+        => Edit(() =>
+        {
+            _events.RemoveAll(e => e.Id == id);
+        });
 
     public Task<CalendarEvent?> DuplicateEventAsync(Guid id, DateTime newStart, DateTime newEnd)
-    {
-        var source = _events.FirstOrDefault(e => e.Id == id);
-        if (source is null) return Task.FromResult<CalendarEvent?>(null);
-        
-        // Ensure lists are initialized
-        source.Languages ??= new List<string>();
-        source.Platforms ??= new List<string>();
-        source.Tags ??= new List<string>();
-        source.Recurrence ??= new RecurrenceOptions();
-        
-        var clone = new CalendarEvent
+        => Edit<CalendarEvent?>(() =>
         {
-            Id = Guid.NewGuid(),
-            Name = source.Name,
-            Category = source.Category,
-            Description = source.Description,
-            Visibility = source.Visibility,
-            GroupId = source.GroupId,
-            TimeZoneId = source.TimeZoneId,
-            Languages = new List<string>(source.Languages),
-            Platforms = new List<string>(source.Platforms),
-            Tags = new List<string>(source.Tags),
-            ThumbnailPath = source.ThumbnailPath,
-            ExternalImageId = source.ExternalImageId,
-            SendNotification = source.SendNotification,
-            Followed = false,
-            StartTime = newStart,
-            EndTime = newEnd,
-            Recurrence = new RecurrenceOptions
+            var source = _events.FirstOrDefault(e => e.Id == id);
+            if (source is null) return null;
+
+            // Ensure lists are initialized
+            source.Languages ??= new List<string>();
+            source.Platforms ??= new List<string>();
+            source.Tags ??= new List<string>();
+            source.Recurrence ??= new RecurrenceOptions();
+
+            var clone = new CalendarEvent
             {
-                Enabled = source.Recurrence.Enabled,
-                IntervalDays = source.Recurrence.IntervalDays,
-                DaysOfWeek = new List<DayOfWeek>(source.Recurrence.DaysOfWeek ?? new()),
-                MonthDays = new List<int>(source.Recurrence.MonthDays ?? new()),
-                SpecificDates = new List<DateTime>(source.Recurrence.SpecificDates ?? new()),
-                Type = source.Recurrence.Type,
-                Until = source.Recurrence.Until
-            }
-        };
-        _events.Add(clone);
-        Save();
-        return Task.FromResult<CalendarEvent?>(clone);
-    }
+                Id = Guid.NewGuid(),
+                Name = source.Name,
+                Category = source.Category,
+                Description = source.Description,
+                Visibility = source.Visibility,
+                GroupId = source.GroupId,
+                TimeZoneId = source.TimeZoneId,
+                Languages = new List<string>(source.Languages),
+                Platforms = new List<string>(source.Platforms),
+                Tags = new List<string>(source.Tags),
+                ThumbnailPath = source.ThumbnailPath,
+                ExternalImageId = source.ExternalImageId,
+                SendNotification = source.SendNotification,
+                Followed = false,
+                StartTime = newStart,
+                EndTime = newEnd,
+                Recurrence = new RecurrenceOptions
+                {
+                    Enabled = source.Recurrence.Enabled,
+                    IntervalDays = source.Recurrence.IntervalDays,
+                    DaysOfWeek = new List<DayOfWeek>(source.Recurrence.DaysOfWeek ?? new()),
+                    MonthDays = new List<int>(source.Recurrence.MonthDays ?? new()),
+                    SpecificDates = new List<DateTime>(source.Recurrence.SpecificDates ?? new()),
+                    Type = source.Recurrence.Type,
+                    Until = source.Recurrence.Until
+                }
+            };
+            _events.Add(clone);
+            return clone;
+        });
 
     public Task AddOrUpdateTemplateAsync(EventTemplate template)
-    {
-        var existing = _templates.FirstOrDefault(t => t.Id == template.Id);
-        if (existing is null)
+        => Edit(() =>
         {
-            _templates.Add(template);
-        }
-        else
-        {
-            var idx = _templates.IndexOf(existing);
-            _templates[idx] = template;
-        }
-        Save();
-        return Task.CompletedTask;
-    }
+            var existing = _templates.FirstOrDefault(t => t.Id == template.Id);
+            if (existing is null)
+            {
+                _templates.Add(template);
+            }
+            else
+            {
+                var idx = _templates.IndexOf(existing);
+                _templates[idx] = template;
+            }
+        });
 
     public Task DeleteTemplateAsync(Guid id)
-    {
-        _templates.RemoveAll(t => t.Id == id);
-        Save();
-        return Task.CompletedTask;
-    }
+        => Edit(() =>
+        {
+            _templates.RemoveAll(t => t.Id == id);
+        });
 
     public Task<CalendarEvent?> CreateFromTemplateAsync(Guid templateId, DateTime start, DateTime end)
-    {
-        var template = _templates.FirstOrDefault(t => t.Id == templateId);
-        if (template is null) return Task.FromResult<CalendarEvent?>(null);
-        template.Languages ??= new List<string>();
-        template.Platforms ??= new List<string>();
-        template.Tags ??= new List<string>();
-
-        var evt = new CalendarEvent
+        => Edit<CalendarEvent?>(() =>
         {
-            Id = Guid.NewGuid(),
-            Name = template.Name,
-            Category = template.Category,
-            Description = template.Description,
-            Visibility = template.Visibility,
-            GroupId = template.GroupId,
-            TimeZoneId = template.TimeZoneId,
-            Languages = new List<string>(template.Languages),
-            Platforms = new List<string>(template.Platforms),
-            Tags = new List<string>(template.Tags),
-            ThumbnailPath = template.ThumbnailPath,
-            ExternalImageId = null,
-            SendNotification = template.SendNotification,
-            StartTime = start,
-            EndTime = end
-        };
-        _events.Add(evt);
-        Save();
-        return Task.FromResult<CalendarEvent?>(evt);
-    }
+            var template = _templates.FirstOrDefault(t => t.Id == templateId);
+            if (template is null) return null;
+            template.Languages ??= new List<string>();
+            template.Platforms ??= new List<string>();
+            template.Tags ??= new List<string>();
+
+            var evt = new CalendarEvent
+            {
+                Id = Guid.NewGuid(),
+                Name = template.Name,
+                Category = template.Category,
+                Description = template.Description,
+                Visibility = template.Visibility,
+                GroupId = template.GroupId,
+                TimeZoneId = template.TimeZoneId,
+                Languages = new List<string>(template.Languages),
+                Platforms = new List<string>(template.Platforms),
+                Tags = new List<string>(template.Tags),
+                ThumbnailPath = template.ThumbnailPath,
+                ExternalImageId = null,
+                SendNotification = template.SendNotification,
+                StartTime = start,
+                EndTime = end
+            };
+            _events.Add(evt);
+            return evt;
+        });
 
     public Task AddOrUpdateAutomationRuleAsync(EventAutomationRule rule)
-    {
-        var existing = _automationRules.FirstOrDefault(r => r.Id == rule.Id);
-        if (existing is null)
+        => Edit(() =>
         {
-            _automationRules.Add(rule);
-        }
-        else
-        {
-            var idx = _automationRules.IndexOf(existing);
-            _automationRules[idx] = rule;
-        }
-        Save();
-        return Task.CompletedTask;
-    }
+            var existing = _automationRules.FirstOrDefault(r => r.Id == rule.Id);
+            if (existing is null)
+            {
+                _automationRules.Add(rule);
+            }
+            else
+            {
+                var idx = _automationRules.IndexOf(existing);
+                _automationRules[idx] = rule;
+            }
+        });
 
     public Task DeleteAutomationRuleAsync(Guid id)
-    {
-        _automationRules.RemoveAll(r => r.Id == id);
-        Save();
-        return Task.CompletedTask;
-    }
+        => Edit(() =>
+        {
+            _automationRules.RemoveAll(r => r.Id == id);
+        });
 
     // Scheduling only prepares drafts; publication always requires separate per-item approval.
     public async Task RunAutomationChecksAsync(System.Threading.CancellationToken cancellation = default)
@@ -401,6 +431,7 @@ public class CalendarEventService : ICalendarEventService, IDisposable
             using var fileLock = new FileStream((_workspace?.DatabasePath ?? _pendingPath) + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             var now = _utcNow();
             var pending = ReadPendingPosts();
+            lock (_calendarGate)
             foreach (var rule in _automationRules.Where(r => r.Enabled))
             foreach (var evt in _events)
             {
@@ -442,7 +473,7 @@ public class CalendarEventService : ICalendarEventService, IDisposable
     }
     public async Task SavePostDraftAsync(ScheduledPostDraft post)
     {
-        if (!ApprovalPublisher.Id(post.GroupId, "grp") || string.IsNullOrWhiteSpace(post.Key)) throw new ArgumentException("Select the exact group and draft.");
+        if (!VrcId.Is(post.GroupId, "grp") || string.IsNullOrWhiteSpace(post.Key)) throw new ArgumentException("Select the exact group and draft.");
         await _scheduleGate.WaitAsync();
         try
         {
@@ -465,53 +496,51 @@ public class CalendarEventService : ICalendarEventService, IDisposable
 
     public Task ExportDataAsync(string filePath)
     {
-        var data = new
+        lock (_calendarGate)
         {
-            Events = _events,
-            Templates = _templates,
-            Rules = _automationRules
-        };
-        var json = JsonSerializer.Serialize(data, _jsonOptions);
-        File.WriteAllText(filePath, json);
+            var data = new
+            {
+                Events = _events,
+                Templates = _templates,
+                Rules = _automationRules
+            };
+            var json = JsonSerializer.Serialize(data, _jsonOptions);
+            File.WriteAllText(filePath, json);
+        }
         return Task.CompletedTask;
     }
     
     public Task ImportDataAsync(string filePath)
-    {
-        if (!File.Exists(filePath)) return Task.CompletedTask;
-        try
+        => Edit(() =>
         {
-            var json = File.ReadAllText(filePath);
-            var data = JsonSerializer.Deserialize<ExportData>(json, _jsonOptions);
-            
-            if (data?.Events != null) _events.AddRange(data.Events);
-            if (data?.Templates != null) _templates.AddRange(data.Templates);
-            if (data?.Rules != null) _automationRules.AddRange(data.Rules);
-            
-            // Deduplicate by ID
-            _events = _events.GroupBy(e => e.Id).Select(g => g.First()).ToList();
-            _templates = _templates.GroupBy(t => t.Id).Select(g => g.First()).ToList();
-            _automationRules = _automationRules.GroupBy(r => r.Id).Select(r => r.First()).ToList();
-            
-            Save();
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[EVENTS] Import failed: {ex.Message}");
-        }
-        return Task.CompletedTask;
-    }
+            if (!File.Exists(filePath)) return;
+            try
+            {
+                var json = File.ReadAllText(filePath);
+                var data = JsonSerializer.Deserialize<ExportData>(json, _jsonOptions);
+
+                if (data?.Events != null) _events.AddRange(data.Events);
+                if (data?.Templates != null) _templates.AddRange(data.Templates);
+                if (data?.Rules != null) _automationRules.AddRange(data.Rules);
+
+                // Deduplicate by ID
+                _events = _events.GroupBy(e => e.Id).Select(g => g.First()).ToList();
+                _templates = _templates.GroupBy(t => t.Id).Select(g => g.First()).ToList();
+                _automationRules = _automationRules.GroupBy(r => r.Id).Select(r => r.First()).ToList();
+
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidDataException("Calendar import failed.", ex);
+            }
+        });
 
     public Task GenerateRecurringEventsAsync(int daysAhead = 30)
-    {
-        var created = GenerateRecurringEventsInternal(daysAhead);
-        if (created)
+        => Edit(() =>
         {
-            Save();
-        }
+            GenerateRecurringEventsInternal(daysAhead);
 
-        return Task.CompletedTask;
-    }
+        });
 
     private bool GenerateRecurringEventsInternal(int daysAhead)
     {

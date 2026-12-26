@@ -144,7 +144,7 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
     public string Recover(string file) => Unpack(file);
 
     private sealed record Snapshot(Dictionary<string,string> Schema, Dictionary<string,long> Rows,
-        Dictionary<(string Group, string User), HashSet<string>> Roles, long Pending, long Unresolved, long UncertainInvites, long Reviewed, long Checks);
+        Dictionary<(string Group, string User), HashSet<string>> Roles, Dictionary<string,long> ByGroup, long Moderation, long Pending, long Unresolved, long UncertainInvites, long Reviewed, long Checks);
 
     private static Snapshot Inspect(string path)
     {
@@ -196,11 +196,21 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
             cmd.CommandText = sql;
             return (long)cmd.ExecuteScalar()!;
         }
-        var pending = Count("SELECT COUNT(*) FROM AppSettings WHERE Key GLOB 'pending.role.*' OR Key GLOB 'ps.*' OR Key GLOB 'pj.*'");
+        cmd.CommandText = """
+            SELECT json_extract(m.Value,'$.Group'), COUNT(*) FROM AppSettings m
+            WHERE m.Key GLOB 'moderation.v1.*' AND CASE WHEN json_valid(m.Value) THEN json_extract(m.Value,'$.Outcome')=0 END
+              AND NOT EXISTS (SELECT 1 FROM AppSettings r WHERE r.Key='reviewed.'||m.Key)
+            GROUP BY 1
+            """;
+        var byGroup = new Dictionary<string,long>();
+        using (var reader = cmd.ExecuteReader())
+            while (reader.Read()) byGroup[reader.IsDBNull(0) ? "Unknown group" : reader.GetString(0)] = reader.GetInt64(1);
+        var moderation = byGroup.Values.Sum();
+        var pending = moderation + Count("SELECT COUNT(*) FROM AppSettings WHERE Key GLOB 'pending.role.*' OR Key GLOB 'ps.*' OR Key GLOB 'pj.*'");
         var unresolved = Count("SELECT COUNT(*) FROM SecurityIncidents WHERE IsResolved=0");
         var invites = tables.Contains("GroupInviteLedger") ?
             Count("SELECT COUNT(*) FROM GroupInviteLedger WHERE State IN ('Unknown','InFlight')") : 0;
-        return new(schema, counts, roles, pending, unresolved, invites,
+        return new(schema, counts, roles, byGroup, moderation, pending, unresolved, invites,
             Count("SELECT COUNT(*) FROM AppSettings WHERE Key GLOB 'reviewed.*'"),
             Count("SELECT COUNT(*) FROM AppSettings WHERE Key GLOB 'proof.*'"));
     }
@@ -244,7 +254,8 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
         var latest = List().FirstOrDefault();
         if (latest != null) return $"Last encrypted backup {latest.Created:g} → current\n" + Compare(latest.File);
         var live = Inspect(workspace.DatabasePath);
-        return $"Current database verified · {live.Pending} pending actions · {live.Unresolved} open incidents · {live.UncertainInvites} uncertain invitations · {live.Reviewed} reviewed · {live.Checks} checks.\n" +
+        return $"Current database verified · {live.Pending} pending actions ({live.Moderation} moderation) · {live.Unresolved} open incidents · {live.UncertainInvites} uncertain invitations · {live.Reviewed} reviewed · {live.Checks} checks.\n" +
+            string.Concat(live.ByGroup.Select(x=>$"{x.Key} · {x.Value} unreviewed · Activity Centre → Pending actions\n")) +
             "No encrypted recovery copy found. Use Operations → Recovery to back up before updating.";
     }
 
@@ -255,11 +266,14 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
         var lines = new List<string>
         {
             label + " · Active workspace unchanged",
+            $"Unreviewed moderation   {saved.Moderation} → {live.Moderation}",
             $"Pending actions   {saved.Pending} → {live.Pending}    ·    Open incidents   {saved.Unresolved} → {live.Unresolved}",
             $"Reviewed reminders   {saved.Reviewed} → {live.Reviewed}    ·    Verification records   {saved.Checks} → {live.Checks}",
             $"Uncertain invitations   {saved.UncertainInvites} → {live.UncertainInvites}",
             changes.Count == 0 ? "Schema matches" : $"Schema differences ({changes.Count}) · {string.Join(", ", changes.Take(12))}"
         };
+        foreach (var groupId in saved.ByGroup.Keys.Union(live.ByGroup.Keys).Order())
+            lines.Add($"{groupId} · unreviewed moderation {saved.ByGroup.GetValueOrDefault(groupId)} → {live.ByGroup.GetValueOrDefault(groupId)} · Activity Centre → Pending actions");
         var common = saved.Roles.Keys.Intersect(live.Roles.Keys).ToList();
         var removed = common.Sum(k => saved.Roles[k].Except(live.Roles[k]).Count());
         var added = common.Sum(k => live.Roles[k].Except(saved.Roles[k]).Count());

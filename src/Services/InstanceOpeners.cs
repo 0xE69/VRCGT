@@ -6,7 +6,7 @@ internal static class InstanceOpeners
 {
     private const string Creation = "group.instance.create";
 
-    internal static bool IsUserId(string? id) => ApprovalPublisher.Id(id, "usr");
+    internal static bool IsUserId(string? id) => VrcId.Is(id, "usr");
 
     // Group instance ownership identifies the group. Only the creation actor
     // identifies the member who opened that exact world and instance.
@@ -14,7 +14,7 @@ internal static class InstanceOpeners
         ICacheService cache, IVRChatApiService api, bool allowLookup)
     {
         var locations = instances.Where(i => i.InstanceId.Split('~').Contains($"group({groupId})") &&
-                ApprovalPublisher.Id(i.WorldId, "wrld"))
+                VrcId.Is(i.WorldId, "wrld"))
             .Select(i => i.Location).ToHashSet(StringComparer.Ordinal);
         if (locations.Count == 0) return;
 

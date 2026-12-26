@@ -8,7 +8,7 @@ public partial class VRChatApiService
     // Identity and optional filter metadata come from the same real response. Legacy GetUserAsync remains unchanged.
     public async Task<UserDetails?> GetExactUserIdentityAsync(string userId)
     {
-        if (!ApprovalPublisher.Id(userId,"usr") || !IsLoggedIn) return null;
+        if (!VrcId.Is(userId,"usr") || !IsLoggedIn) return null;
         var account=CurrentUserId; var generation=InvitationSession;
         try
         {
@@ -47,7 +47,7 @@ public partial class VRChatApiService
 
     private async Task<GroupMembershipState> ReadMembershipAsync(string groupId, string userId, int interval, CancellationToken token)
     {
-        if (!ApprovalPublisher.Id(groupId,"grp") || !ApprovalPublisher.Id(userId,"usr") || !IsLoggedIn) return GroupMembershipState.Unknown;
+        if (!VrcId.Is(groupId,"grp") || !VrcId.Is(userId,"usr") || !IsLoggedIn) return GroupMembershipState.Unknown;
         var account=CurrentUserId; var generation=InvitationSession;
         await _membershipReadGate.WaitAsync(token);
         try

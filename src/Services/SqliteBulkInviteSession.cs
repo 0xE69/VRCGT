@@ -74,7 +74,7 @@ public sealed class SqliteBulkInviteSession : IDisposable
             LastScanUtc = DateTime.UtcNow;
             var added = 0;
             foreach (var id in ids)
-                if (ApprovalPublisher.Id(id, "usr") && _seen.Add(id)) { _queue.Enqueue(id); added++; }
+                if (VrcId.Is(id, "usr") && _seen.Add(id)) { _queue.Enqueue(id); added++; }
             _status($"Last scan {DateTime.Now:HH:mm:ss}: {added} new users · {QueueCount} queued · checks every 60s");
             for (var i = 0; i < _senders.Length && !_queue.IsEmpty; i++)
                 if (_senders[i].IsCompleted) _senders[i] = DrainAsync(_processors[i]);

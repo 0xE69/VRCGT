@@ -594,7 +594,7 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
             {
                 var row = selected[i];
                 var user = row.User;
-                var idForLog = ApprovalPublisher.Id(user.UserId, "usr") ? user.UserId : "(invalid user ID)";
+                var idForLog = VrcId.Is(user.UserId, "usr") ? user.UserId : "(invalid user ID)";
                 currentRow = $"[{i + 1}/{total}] {idForLog}";
                 if (StopForChangedContext()) return;
                 if (MembershipOf(user.UserId) is GroupMembershipState.Unknown or GroupMembershipState.ApiError)

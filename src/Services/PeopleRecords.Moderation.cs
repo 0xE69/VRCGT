@@ -80,46 +80,101 @@ public sealed partial class PeopleRecords
         catch (JsonException) { return []; }
     }
 
-    public async Task<List<PeopleEvent>> TimelineAsync(string user)
+    internal async Task<string?> LookupAsync(string participant, string reference)
+    {
+        if (string.IsNullOrWhiteSpace(reference) || reference.Length > 160) return null;
+        using var db = open();
+        var link = await db.AppSettings.AsNoTracking().SingleOrDefaultAsync(x=>x.Key==LinkPrefix+reference);
+        var id = link?.Value ?? reference;
+        var decision = await db.ModerationActions.AsNoTracking().SingleOrDefaultAsync(d=>d.GroupId==group &&
+            d.ActionId==id && (d.ActorUserId==participant || d.TargetUserId==participant));
+        var receipt = await db.AppSettings.FromSql($"""
+            SELECT * FROM AppSettings WHERE Key GLOB 'moderation.v1.*' AND json_valid(Value)
+              AND json_extract(Value,'$.Group')={group} AND json_extract(Value,'$.Id')={id}
+              AND (json_extract(Value,'$.Actor')={participant} OR json_extract(Value,'$.Target')={participant})
+            """).AsNoTracking().SingleOrDefaultAsync();
+        var entry = receipt == null ? null : JsonSerializer.Deserialize<ModerationReceipt>(receipt.Value);
+        if (entry != null && (entry.Key != receipt!.Key || entry.Group != group || entry.Id != id)) return null;
+        if (decision == null)
+            return entry == null || link != null ? null :
+                $"{entry.Action} · {entry.Outcome} · {entry.At:u}\nReceipt {id}\nModerator {entry.Actor}\nMember {entry.Target}";
+        var prefix = LinkPrefix;
+        link ??= await db.AppSettings.AsNoTracking().SingleOrDefaultAsync(x=>x.Key.StartsWith(prefix) && x.Value==id);
+        string auditText = "";
+        if (link != null)
+        {
+            var auditId = link.Key[prefix.Length..];
+            var audit = await db.AuditLogs.AsNoTracking().SingleOrDefaultAsync(a=>a.GroupId==group && a.AuditLogId==auditId);
+            if (audit == null || !Matches(audit,decision)) return null;
+            auditText = $"\nReviewed audit · {auditId} · {audit.CreatedAt:u}";
+            var incidents = await db.SecurityIncidents.AsNoTracking().Where(i=>i.GroupId==group && i.ActorUserId==decision.ActorUserId).ToListAsync();
+            var keys = incidents.Select(i=>IncidentKey(group,i.IncidentId)).ToArray();
+            var evidence = await db.AppSettings.AsNoTracking().Where(s=>keys.Contains(s.Key)).ToDictionaryAsync(s=>s.Key,s=>s.Value);
+            foreach (var incident in incidents.Where(i=>EventIds(evidence.GetValueOrDefault(IncidentKey(group,i.IncidentId),"[]")).Contains(auditId))) auditText += "\n"+Receipt(incident);
+        }
+        var outcome = entry == null ? "Local record" : decision.ActionType == "warning" ? "Recorded locally" : entry.Outcome.ToString();
+        return Decision(decision) + "\nOutcome · " + outcome + auditText;
+    }
+
+    public async Task<List<PeopleEvent>> TimelineAsync(string user, int limit = 200)
     {
         using var db = open();
         var audits = await db.AuditLogs.AsNoTracking().Where(a => a.GroupId == group && (a.ActorId == user || a.TargetId == user))
-            .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id).Take(200).ToListAsync();
+            .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id).Take(limit).ToListAsync();
         var decisions = await db.ModerationActions.AsNoTracking().Where(d => d.GroupId == group &&
-            (d.TargetUserId == user || d.ActorUserId == user)).OrderByDescending(d => d.ActionTime).ToListAsync();
+            (d.TargetUserId == user || d.ActorUserId == user)).OrderByDescending(d => d.ActionTime).ThenByDescending(d=>d.ActionId).Take(limit).ToListAsync();
         string prefix = LinkPrefix, incidentPrefix = IncidentKey(group, "");
         var eventKeys = audits.Select(a => prefix + a.AuditLogId).ToArray();
         var decisionIds = decisions.Select(d => d.ActionId).ToArray();
-        var byPair = decisions.ToLookup(d => (d.ActorUserId, d.TargetUserId));
         var links = await db.AppSettings.AsNoTracking().Where(s => eventKeys.Contains(s.Key) ||
             (s.Key.StartsWith(prefix) && decisionIds.Contains(s.Value)))
             .ToDictionaryAsync(s => s.Key, s => s.Value);
         var used = links.Values.ToHashSet();
+        var missing = used.Except(decisionIds).ToArray();
+        if (missing.Length > 0)
+            decisions.AddRange(await db.ModerationActions.AsNoTracking().Where(d=>d.GroupId==group &&
+                (d.ActorUserId==user || d.TargetUserId==user) && missing.Contains(d.ActionId)).ToListAsync());
+        var byPair = decisions.ToLookup(d => (d.ActorUserId, d.TargetUserId));
         var merged = new HashSet<string>();
         var timeline = new List<PeopleEvent>();
         var review = new PendingActions(open, group);
         foreach(var archived in new[]{false,true})
-            foreach(var item in (await review.ReadAsync(archived)).Where(x=>x.User==user))
+            foreach(var item in (await review.ReadAsync(archived,user)).Where(x=>!x.Key.Contains("moderation.v1.")))
                 timeline.Add(new(item.At,archived?"Reviewed reminder":"Pending action",item.Details+"\n"+item.LastCheck)
                     { Moderation=true });
-        string receiptPrefix = $"moderation.v1.{group}.{user}.";
-        var receiptsForMember = await db.AppSettings.AsNoTracking().Where(x=>x.Key.StartsWith(receiptPrefix))
-            .OrderByDescending(x=>x.LastUpdated).Take(500).ToListAsync();
+        var receiptKeys = decisions.Select(d=>$"moderation.v1.{group}.{d.TargetUserId}.{d.ActionId}").ToArray();
+        var receiptsForMember = await db.AppSettings.AsNoTracking().Where(x=>receiptKeys.Contains(x.Key)).ToListAsync();
+        foreach (var uncertain in new[] { true, false })
+        {
+            var rows = await db.AppSettings.FromSql($"""
+                SELECT * FROM AppSettings WHERE Key GLOB 'moderation.v1.*' AND json_valid(Value)
+                    AND json_extract(Value,'$.Group') = {group}
+                    AND (json_extract(Value,'$.Target') = {user} OR json_extract(Value,'$.Actor') = {user})
+                    AND CASE WHEN {uncertain} THEN json_extract(Value,'$.Outcome') = 0
+                             ELSE json_extract(Value,'$.Outcome') IN (2,3) END
+                ORDER BY LastUpdated DESC, Key LIMIT {(uncertain ? -1 : limit)}
+                """).AsNoTracking().ToListAsync();
+            receiptsForMember.AddRange(rows);
+        }
         var confirmed = new HashSet<string>();
         foreach (var row in receiptsForMember)
         {
             ModerationReceipt? entry;
             try { entry = JsonSerializer.Deserialize<ModerationReceipt>(row.Value); }
             catch (JsonException) { continue; }
-            if (entry == null || entry.Key != row.Key || entry.Target != user || entry.Group != group) continue;
-            if (entry.Outcome == ModerationOutcome.Confirmed) confirmed.Add(entry.Id);
+            if (entry == null || entry.Key != row.Key || (entry.Target != user && entry.Actor != user) || entry.Group != group) continue;
+            if (entry.Outcome == ModerationOutcome.Confirmed)
+            {
+                if (byPair[(entry.Actor,entry.Target)].Any(d=>d.ActionId==entry.Id && d.ActionType==entry.Action))
+                    confirmed.Add(entry.Id);
+            }
             else timeline.Add(new(entry.At, entry.Outcome.ToString(),
-                $"{entry.Action} · {entry.Outcome} · excluded from totals\nReceipt {entry.Id}\nModerator {entry.Actor}\nMember {entry.Target}") { Moderation = true });
+                $"{entry.Action} · {entry.Outcome} · excluded from totals\nReceipt {entry.Id}\nModerator {entry.Actor}\nMember {entry.Target}") { Moderation = true, DecisionId = entry.Id });
         }
         string Summary(ModerationActionEntity d)
         {
             var state = confirmed.Contains(d.ActionId) ? d.ActionType == "warning" ? "Recorded locally" : "Confirmed" :
-                byPair[(d.ActorUserId,d.TargetUserId)].Any(other => other.ActionId != d.ActionId &&
+                byPair[(d.ActorUserId,d.TargetUserId)].Any(other => !confirmed.Contains(other.ActionId) && other.ActionId != d.ActionId &&
                     other.ActionType == d.ActionType && other.Reason == d.Reason &&
                     Math.Abs((other.ActionTime-d.ActionTime).TotalSeconds)<10)
                 ? "Possible duplicate · review audit" : "Local record";

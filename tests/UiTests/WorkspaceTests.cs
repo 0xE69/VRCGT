@@ -186,6 +186,7 @@ internal static class WorkspaceTests
         Check(!recovery.Read().Rotate, "Backup pruning must be opt-in");
         Check(recovery.Forecast(1,true).Contains("30 scheduled") && recovery.Forecast(0,false).Contains("0 scheduled"), "Schedule forecast");
         Query(clean.DatabasePath, """
+            INSERT INTO AppSettings(Key,Value,LastUpdated) VALUES('moderation.v1.demo.member.receipt','{"Id":"receipt","Group":"demo","Actor":"staff","Target":"member","Action":"ban","Outcome":0}',datetime('now'));
             INSERT INTO AppSettings(Key,Value,LastUpdated) VALUES('group_members_demo','[{"UserId":"member","RoleIds":["host","shared"]}]',datetime('now'));
             """);
         Check(recovery.UpgradeReview().Contains("No encrypted recovery"), "Missing recovery copy not reported");
@@ -197,16 +198,16 @@ internal static class WorkspaceTests
             INSERT INTO DrillOnly VALUES('test');
             """);
         var comparison = recovery.Compare(encrypted);
-        Check(comparison.Contains("Schema differences") && comparison.Contains("DrillOnly   missing → 1") &&
+        Check(comparison.Contains("demo · unreviewed moderation 1 → 1") && comparison.Contains("Schema differences") && comparison.Contains("DrillOnly   missing → 1") &&
             comparison.Contains("Role assignments · 1 backup only · 1 current only") && comparison.Contains("− host") &&
             comparison.Contains("+ staff") && (long)Query(clean.DatabasePath, "SELECT count(*) FROM DrillOnly")! == 1,
             "Rehearsal missed schema, cached role changes, or modified current data");
         Check(recovery.Run() == null && recovery.List().Length == 1, "Duplicate scheduled backup");
         Check(recovery.Compare(encrypted).Contains("Verified"), "Encrypted comparison failed");
-        Check(recovery.UpgradeReview().Contains("Pending actions   0 → 1"), "Pending work missing from upgrade check");
+        Check(recovery.UpgradeReview().Contains("Pending actions   1 → 2"), "Pending work missing from upgrade check");
         var recovered = recovery.Recover(encrypted);
-        Check(recovery.CompareWorkingCopy(recovered).Contains("Pending actions   0 → 1") &&
-            recovery.CompareWorkingCopy(recovered).Contains("Open incidents") &&
+        Check(recovery.CompareWorkingCopy(recovered).Contains("Pending actions   1 → 2") &&
+            recovery.CompareWorkingCopy(recovered).Contains("demo · unreviewed moderation 1 → 1") && recovery.CompareWorkingCopy(recovered).Contains("Open incidents") &&
             (long)Query(recovered,"SELECT COUNT(*) FROM AppSettings WHERE Key='pj.demo.row'")! == 0,
             "Working copy comparison mutated data or omitted pending work");
         WorkspaceDatabase.Verify(recovered);
