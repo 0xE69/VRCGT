@@ -98,11 +98,14 @@
                             <DataGridTemplateColumn Header="Display name" Width="1.3*" MinWidth="90" SortMemberPath="DisplayName">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource VrcAccent}" Cursor="Hand" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayName}" FontWeight="SemiBold">
                                             <TextBlock.InputBindings>
                                                 <MouseBinding MouseAction="LeftClick" Command="{Binding DataContext.SelectMemberCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
                                             </TextBlock.InputBindings>
                                         </TextBlock>
+                                        <TextBlock Text="{Binding RoleOutcome}" ToolTip="{Binding RoleOutcome}" TextTrimming="CharacterEllipsis" FontSize="10" Visibility="{Binding RoleOutcome, Converter={StaticResource EmptyStringToVisibilityConverter}}"/>
+                                        </StackPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>

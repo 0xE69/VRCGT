@@ -30,6 +30,15 @@ internal static class ReviewSafetyTests
         var api = new VRChatApiService(http);
         Task.Run(async () =>
         {
+            handler.Responses.Enqueue((HttpStatusCode.OK, """
+                [{"instanceId":"1","world":null,"owner":null,"worldName":"Fallback","ownerDisplayName":"Host"},
+                 {"instanceId":"2","world":{"name":"Nested"},"owner":{"displayName":"Owner"}},
+                 {"instanceId":"3"}]
+                """));
+            var rooms = await api.GetGroupInstancesAsync(main.GroupId);
+            Check(rooms.Count == 3 && rooms[0].WorldName == "Fallback" && rooms[0].OwnerName == "Host"
+                && rooms[1].WorldName == "Nested" && rooms[1].OwnerName == "Owner"
+                && rooms[2].WorldName == "" && rooms[2].OwnerName == "", "Optional room metadata");
             handler.Responses.Enqueue((HttpStatusCode.OK, "[" + string.Join(",", Enumerable.Repeat("{\"userId\":\""+user+"\"}",100)) + "]"));
             handler.Responses.Enqueue((HttpStatusCode.ServiceUnavailable, ""));
             try { await api.GetGroupBansAsync(main.GroupId); throw new Exception("Partial bans accepted"); }
@@ -45,6 +54,40 @@ internal static class ReviewSafetyTests
             Check((await api.GetGroupPostsAsync(main.GroupId)).Count == 0 &&
                 (await api.GetGroupBansAsync(main.GroupId)).Count == 0, "Valid empty list rejected");
         }).GetAwaiter().GetResult();
+
+        var weekly = VRCGroupTools.Views.MemberHistoryChart.Breaks(
+            [new(0, 1), new(604800, 2), new(1209600, 3), new(6048000, 4)], false);
+        Check(weekly.SetEquals([0, 3]), "Weekly history cadence");
+        var starts = VRCGroupTools.Views.MemberHistoryChart.Breaks(
+            [new(1, 0), new(2, 5), new(3, null), new(4, 9), new(160000, 12)], false);
+        Check(starts.SetEquals([0, 2, 3]), "Missing data or long gaps bridged");
+        Check(VRCGroupTools.Views.MemberHistoryChart.Breaks([new(1, 5), new(8000, 6)], true).Count == 2,
+            "Hourly gap bridged");
+        Task.Run(async () =>
+        {
+            string identity = "{\"id\":\"" + user + "\"}";
+            handler.Responses.Enqueue((HttpStatusCode.OK, identity));
+            Check((await api.RestoreSessionAsync("fixture", null)).Success, "Session fixture");
+            var row = new BulkInviteAccount(api, false);
+            Check(row.VerifiedAt.HasValue, "Missing sign-in time");
+            handler.Responses.Enqueue((HttpStatusCode.OK, identity));
+            Check(await row.CheckAsync(default) == SessionCheck.Verified, "Valid account not verified");
+            var last = row.VerifiedAt;
+            handler.Responses.Enqueue((HttpStatusCode.ServiceUnavailable, ""));
+            Check(await row.CheckAsync(default) == SessionCheck.Unavailable && row.IsSignedIn &&
+                row.VerifiedAt == last, "Outage incorrectly expired session");
+            handler.Responses.Enqueue((HttpStatusCode.OK, identity.Replace('1', '2')));
+            Check(await row.CheckAsync(default) == SessionCheck.AccountMismatch && !row.IsSignedIn &&
+                !row.IsSelected && row.VerifiedAt == last, "Wrong account remained eligible");
+            var expired = new BulkInviteAccount(api, false);
+            handler.Responses.Enqueue((HttpStatusCode.Unauthorized, ""));
+            Check(await expired.CheckAsync(default) == SessionCheck.SignInRequired && !expired.IsSelected, "Expired login eligible");
+            var limited = new BulkInviteAccount(api, false);
+            handler.Responses.Enqueue((HttpStatusCode.TooManyRequests, ""));
+            Check(await limited.CheckAsync(default) == SessionCheck.RateLimited &&
+                await limited.CheckAsync(default) == SessionCheck.RateLimited, "Cooldown not honored");
+        }).GetAwaiter().GetResult();
+        Console.WriteLine("PASS session identity, expiry, outage, throttling and chart gaps");
 
         var group = main.GroupId;
         var actorSession = 1L;
@@ -133,6 +176,79 @@ internal static class ReviewSafetyTests
             log.SetLength(0);
             Check(CompanionLocal.ReadRoomMedia(log,next.Offset,false).Clear,"Truncated log");
         }
+        TestRoadmap(services, user);
         Console.WriteLine("PASS scoped ban and post actions, refresh failures and room boundaries");
+    }
+    private static void TestRoadmap(PreviewServices services, string user)
+    {
+        var library = new CompanionLibrary();
+        var entry = library.Put(user, "Member");
+        entry.Note = "Keep"; entry.Together = 10; entry.Activity = new int[168]; entry.Names.Add("Previous");
+        library.ClearObservations(user);
+        Check(entry.Activity == null && entry.Names.Count == 0 && entry.Together == 0 && entry.Note == "Keep", "Observation deletion");
+        var valid = new CompanionExport(user, "Someone", "Memo", "", true, false);
+        var preview = CompanionLibrary.ReviewImport([valid, valid, valid with { Id = "invalid" }]);
+        Check(preview.Valid.Count == 1 && preview.Rejected.SequenceEqual([2,3]), "Rejected import rows");
+        var now = DateTimeOffset.UtcNow;
+        library.LastRecovery = now;
+        Check(!library.CanRecover(now.AddMinutes(29)) && library.CanRecover(now.AddMinutes(30)), "Restart limiter");
+        var room = new GroupInstanceInfo { Region = "us" };
+        var rules = new AppSettings { AutoCloserRequireAgeGate = true, AutoCloserAllowedRegions = "", AutoCloserAllowedAccessTypes = "" };
+        Check(AutoCloserService.Explain(room,rules).Contains("age-gated"), "Close explanation");
+        room.AgeGated = true;
+        Check(AutoCloserService.Explain(room,rules).Contains("Passes"), "Allowed room explanation");
+        void Wait(Task task)
+        {
+            var end = DateTime.UtcNow.AddSeconds(10);
+            while (!task.IsCompleted && DateTime.UtcNow < end) { Program.Pump(); Thread.Sleep(5); }
+            Check(task.IsCompleted, "Timed out");
+            task.GetAwaiter().GetResult();
+        }
+        var api = (IVRChatApiService)services.GetService(typeof(IVRChatApiService))!;
+        var settings = (ISettingsService)services.GetService(typeof(ISettingsService))!;
+        var joins = new GroupJoinRequestsViewModel(api, settings) { Review = (_,_,_,_) => true };
+        int writes = 0;
+        string created = "first";
+        var result = JoinDecision.Rejected;
+        services.OverrideCall = (method,args) =>
+        {
+            if (method == "GetGroupJoinRequestsAsync") return Task.FromResult(new List<GroupJoinRequest> {
+                new() { UserId = user, CreatedAt = created, DisplayName = "Test" } });
+            if (method == "DecideJoinAsync")
+            {
+                if (((Func<bool>)args![3]!)()) writes++;
+                return Task.FromResult(result);
+            }
+            return null;
+        };
+        try
+        {
+            void Approve()
+            {
+                joins.JoinRequests.Single().IsSelected = true;
+                Wait(joins.ApproveSelectedCommand.ExecuteAsync(null));
+            }
+            Wait(joins.RefreshCommand.ExecuteAsync(null));
+            Approve();
+            Check(writes == 1 && joins.JoinRequests.Single().Outcome.Contains("refused"), "Missing refusal");
+            created = "replacement"; Approve();
+            Check(writes == 1, "Retried a different request");
+            created = "first"; result = JoinDecision.Unknown; Approve(); Approve();
+            Check(writes == 2, "Retried uncertain decision");
+            Wait(joins.RefreshCommand.ExecuteAsync(null)); Approve();
+            Check(writes == 2, "Refresh lost previous outcome");
+            created = "second"; result = JoinDecision.Confirmed;
+            Wait(joins.RefreshCommand.ExecuteAsync(null)); Approve(); Approve();
+            Check(writes == 3, "Replayed confirmed action");
+            joins.ResetGroup();
+            var bulk = (BulkInviterViewModel)services.GetService(typeof(BulkInviterViewModel))!;
+            bulk.UserIdsText = "bad " + user;
+            Wait(bulk.PreviewListAsync());
+            Check(bulk.Results.Count == 2 && bulk.Results.All(r => r.Outcome == "Hold") && !bulk.IsRunning,
+                "Local invite preview");
+            bulk.Results.Clear(); bulk.UserIdsText = "";
+        }
+        finally { services.OverrideCall = null; }
+        Console.WriteLine("PASS join decisions, safe retry, local invite preview, closer rules, observation deletion, imports and recovery limits");
     }
 }

@@ -19,9 +19,10 @@
      <WrapPanel DockPanel.Dock="Top">
       <Button Content="Load saved accounts" Command="{Binding LoadAccountsCommand}" Margin="0,0,8,0"/>
       <Button Content="Add account" Command="{Binding AddAccountCommand}" Margin="0,0,8,0"/>
+      <Button Content="Check session" Click="Session_Click" IsEnabled="{Binding CanEditSource}" Margin="0,0,8,0"/>
       <Button Content="Check group permission" Click="Check_Click" IsEnabled="{Binding CanEditSource}" Style="{StaticResource VrcPrimaryButton}"/>
      </WrapPanel>
-     <TextBlock DockPanel.Dock="Top" Text="Select a row to check invite permission. Stop active invitations before changing accounts." Style="{StaticResource VrcDescription}" Margin="0,12,0,8"/>
+     <TextBlock DockPanel.Dock="Top" Text="Select an account to verify its sign-in or check its group permissions. Times are local." Style="{StaticResource VrcDescription}" Margin="0,12,0,8"/>
      <Border DockPanel.Dock="Bottom" Margin="0,12,0,0" Style="{StaticResource VrcCompactCard}">
       <StackPanel>
        <TextBlock Text="{Binding AccountStatus}" TextWrapping="Wrap"/>
@@ -33,9 +34,16 @@
        RowHeight="52" HeadersVisibility="Column" Background="{DynamicResource VrcSurface}" Foreground="{DynamicResource VrcText}" RowBackground="{DynamicResource VrcSurface}">
       <DataGrid.Columns>
        <DataGridTextColumn Header="Account" Binding="{Binding Label}" Width="2*"/>
-       <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="2*"/>
-       <DataGridTextColumn Header="Login loaded" Binding="{Binding LastLogin}" Width="145"/>
-       <DataGridTextColumn Header="Sent" Binding="{Binding Sent}" Width="70"/>
+       <DataGridTemplateColumn Header="Session / activity" Width="2*">
+        <DataGridTemplateColumn.CellTemplate><DataTemplate>
+         <StackPanel VerticalAlignment="Center" Margin="8,0">
+          <TextBlock Text="{Binding SessionHealth}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding Status}" ToolTip="{Binding Status}" FontSize="11" Foreground="{DynamicResource VrcMuted}" TextTrimming="CharacterEllipsis"/>
+         </StackPanel>
+        </DataTemplate></DataGridTemplateColumn.CellTemplate>
+       </DataGridTemplateColumn>
+       <DataGridTextColumn Header="Last verified" Binding="{Binding LastLogin}" Width="156"/>
+       <DataGridTextColumn Header="Sent" Binding="{Binding Sent}" Width="70" MinWidth="64"/>
        <DataGridTemplateColumn Header="Manage" Width="240">
         <DataGridTemplateColumn.CellTemplate><DataTemplate>
          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding IsMain, Converter={StaticResource InverseBoolToVisConverter}}">
@@ -70,7 +78,7 @@
      <StackPanel DockPanel.Dock="Bottom">
       <TextBlock x:Name="Result" TextWrapping="Wrap" Margin="0,12" Foreground="{DynamicResource VrcText}"/>
       <WrapPanel>
-       <Button Content="Verify and compare" Click="Compare_Click" Margin="0,0,8,0"/>
+       <Button Content="Rehearse recovery" Click="Compare_Click" Margin="0,0,8,0"/>
        <Button Content="Recover a copy" Click="Recover_Click" Margin="0,0,8,0"/>
        <Button Content="Verify current database" Click="Verify_Click" Margin="0,0,8,0"/>
        <Button Content="Restore roles" Click="Roles_Click"/>

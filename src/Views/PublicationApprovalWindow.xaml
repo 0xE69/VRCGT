@@ -19,6 +19,17 @@
                     <TextBlock Text="Check the details below before approving." Style="{StaticResource VrcDescription}"/>
                 </StackPanel>
             </DockPanel>
+    <Grid x:Name="Comparison" Visibility="Collapsed" Margin="0,0,0,12">
+     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+     <StackPanel Margin="0,0,6,0">
+      <TextBlock Text="Before · loaded copy" FontWeight="SemiBold" Margin="0,0,0,6"/>
+      <TextBox x:Name="BeforeEdit" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" Style="{StaticResource VrcTextBox}" Height="160" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
+     </StackPanel>
+     <StackPanel Grid.Column="1" Margin="6,0,0,0">
+      <TextBlock Text="After · proposed edit" FontWeight="SemiBold" Margin="0,0,0,6"/>
+      <TextBox x:Name="AfterEdit" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" Style="{StaticResource VrcTextBox}" Height="160" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
+     </StackPanel>
+    </Grid>
     <Image x:Name="Artwork" MaxHeight="350" Stretch="Uniform" Margin="0,0,0,12"/>
     <TextBox x:Name="ExactPreview" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" Background="{DynamicResource VrcSurface}" Foreground="{DynamicResource VrcText}" BorderBrush="{DynamicResource VrcBorder}" Padding="12"/>
    </StackPanel>

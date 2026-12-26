@@ -16,7 +16,20 @@ public sealed record PublicationEffect(string State, string? TargetId = null);
 public sealed record PublicationHistoryItem(string EffectKey, string Digest, string State, string? TargetId);
 public sealed record PublicationReport(PublicationEffect Upload, PublicationEffect Publication)
 {
-    public override string ToString() => $"Artwork: {Upload.State} {Upload.TargetId}; publication: {Publication.State} {Publication.TargetId}. Unknown/unverified/in-flight effects are blocked from retry; check exact targets in VRChat. No automatic retry.";
+    public string GroupId { get; init; } = "";
+    public string Action { get; init; } = "";
+    public string? RequestedId { get; init; }
+
+    public override string ToString()
+    {
+        var name = Action switch { "news-update" => "Post edit", "event" => "Event", _ => "Post" };
+        var target = Publication.TargetId ?? RequestedId ?? "No ID returned";
+        var receipt = $"{name} · {Publication.State} · {target} · Group {GroupId}";
+        if (Upload.State is not ("NotRequired" or "NotSent"))
+            receipt += $" · Artwork {Upload.State} {Upload.TargetId}";
+        return Publication.State == "Confirmed" ? receipt :
+            receipt + " · Check VRChat before retrying. No automatic retry.";
+    }
 }
 public sealed class PublicationPreview
 {
@@ -104,18 +117,20 @@ public sealed class ApprovalPublisher
             catch { return false; }
         }
         async Task<bool> Guard() => Same() && await _transport.CanPublishAsync(preview) && Same() && (preview.Draft.Action != "event" || JObject.Parse(preview.Payload)["startsAt"]!.Value<DateTime>() > _now());
+        PublicationReport Receipt(PublicationEffect upload, PublicationEffect effect) =>
+            new(upload, effect) { GroupId = preview.Draft.GroupId, Action = preview.Draft.Action, RequestedId = preview.Draft.ExistingPostId };
         var notSent = new PublicationEffect("NotSent");
-        if (!await Guard() || !await confirm(preview) || !await Guard()) return new(notSent, notSent);
+        if (!await Guard() || !await confirm(preview) || !await Guard()) return Receipt(notSent, notSent);
         var upload = new PublicationEffect("NotRequired");
         var scope = preview.Draft.GroupId + ":" + preview.Draft.Key + ":" + preview.Draft.Action;
         if (preview.ImageBytes.Length > 0)
         {
             upload = await Effect(scope + ":upload", preview.Digest, () => _transport.UploadApprovedAsync(preview, Guard));
-            if (upload.State != "Confirmed") return new(upload, notSent);
+            if (upload.State != "Confirmed") return Receipt(upload, notSent);
         }
-        if (!await Guard()) return new(upload, notSent);
+        if (!await Guard()) return Receipt(upload, notSent);
         var publication = await Effect(scope + ":create", preview.Digest, () => _transport.CreateApprovedAsync(preview, upload.TargetId, Guard), preview.Draft.Action == "news-update");
-        return new(upload, publication);
+        return Receipt(upload, publication);
     }
     public async Task<IReadOnlyList<PublicationHistoryItem>> ReadHistoryAsync(string group)
     {

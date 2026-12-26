@@ -209,7 +209,7 @@ internal static class Program
             WorkspaceTables.Apply(testTable, [160, 220, 115, 48, 244]);
             if (testTable.Columns[0].Width.Value != 160) throw new Exception("Saved width not applied");
             WorkspaceTables.Apply(testTable, [double.NaN, -1, 0, 350000, 0]);
-            if (testTable.Columns[0].Width.Value != 160 || testTable.Columns[3].Width.Value != 48)
+            if (testTable.Columns[0].Width.Value != 160 || testTable.Columns[3].Width.Value != 64)
                 throw new Exception("Invalid column width accepted");
             Render(operationsRoot, 970, 650, Path.Combine(output,"AccountCentre.png"));
             operations.OpenPage(4);
@@ -407,7 +407,9 @@ internal static class Program
                 WorkspaceTheme.Apply(theme); main.CurrentModule = "GroupInfo";
                 Render(panel, 1480, 920, Path.Combine(output, "MainWindow-" + theme + ".png"));
             }
-            WorkspaceTheme.Apply("Dark"); main.AppSettingsVM.UiZoom = 1.25;
+            WorkspaceTheme.Apply("Dark");
+            var settings = main.AppSettingsVM ?? throw new InvalidOperationException("Settings are missing from the shell.");
+            settings.UiZoom = 1.25;
             Render(panel, 1100, 740, Path.Combine(output, "MainWindow-compact-125.png"));
             var history = Descendants(panel).OfType<MemberHistoryChart>().Single();
             var chartBounds = history.TransformToAncestor(panel).TransformBounds(new Rect(history.RenderSize));
@@ -475,6 +477,15 @@ internal static class Program
             ("UpdatePromptWindow", () => new UpdatePromptWindow { CurrentVersion = "1.2.0", LatestVersion = App.Version }),
             ("UpdateProgressWindow", () => { var window = new UpdateProgressWindow(new CancellationTokenSource()); window.Report(new UpdateProgress("Downloading update", 40 * 1048576L, 70 * 1048576L)); return window; }),
             ("UserProfileWindow", () => new UserProfileWindow(new UserProfileViewModel(new UserDetails { UserId = "usr_22222222-2222-2222-2222-000000000001", DisplayName = "Morgan", Bio = "World explorer. Community host. Always up for an adventure.", IsAgeVerified = true }))),
+            ("PublicationComparison", () =>
+            {
+                var window = new PublicationApprovalWindow("Aurora Collective · Review the proposed changes");
+                var proposed = new PublicationDraft("sample", "author", "group", "news-update", "Saturday meetup", "Meet at 7 pm.", "public", false);
+                window.Compare("Friday meetup\nAudience · group\n\nMeet at 6 pm.", proposed);
+                if (!window.AfterEdit.Text.Contains("Saturday") || !window.BeforeEdit.Text.Contains("Friday"))
+                    throw new Exception("Publication comparison missing");
+                return window;
+            }),
             ("PublicationApprovalWindow", () => new PublicationApprovalWindow("Account: Alex\nGroup: Aurora Collective\nAction: Publish one group post\nAudience: Group members\nNotification: Off\n\nFriday world discovery\nJoin us for a community meetup and discover a new favorite world together.")),
             ("HistoryInviteConfirmation", () => { var window = new HistoryInviteConfirmation(); ((TextBox)window.FindName("ReviewText")).Text = "Send 4 group invitations?\n\nGroup: Aurora Collective\nActing account: Alex\n\nMorgan\nSkyler\nNova\nRowan\n\nPreviously invited users will be skipped."; ((Button)window.FindName("ConfirmButton")).Content = "Send 4 invitations"; return window; }),
             ("ModerationDialogView", () => new ModerationDialogView { DataContext = new ModerationDialogViewModel((IModerationService)services.GetService(typeof(IModerationService))!, services.Groups[0].GroupId, "warning", "usr_22222222-2222-2222-2222-000000000001", "Morgan", "preview-actor", "Alex") })
@@ -646,6 +657,11 @@ internal static class Program
             var row = centre.Services.Single(r => r.Key == "bulk");
             if (!row.Active || !row.CanControl || !services.Polling || !joins.IsLoading)
                 throw new Exception("Live automation did not appear in Activity centre.");
+            centre.CompanionOpen = true;
+            centre.Refresh();
+            var companion = centre.Services.Single(r => r.Key == "companion");
+            if (!companion.Active || !companion.CanControl || centre.Services.Select(r => r.Key).Distinct().Count() != centre.Services.Count)
+                throw new Exception("Incomplete activity registry.");
             int companionStops = 0;
             void ClosedCompanion() => companionStops++;
             centre.StopCompanion += ClosedCompanion;
@@ -653,6 +669,9 @@ internal static class Program
             if (companionStops != 0) throw new Exception("Cancelled stop closed Companion.");
             if (!bulk.IsRunning || !joins.IsMonitoring || !services.Polling) throw new Exception("Declining stop changed a job.");
             centre.ConfirmStop(() => true);
+            centre.CompanionOpen = false;
+            centre.Refresh();
+            if (companion.Active) throw new Exception("Closed Companion still active.");
             centre.StopCompanion -= ClosedCompanion;
             if (companionStops != 1) throw new Exception("Stop all skipped Companion.");
             services.PendingRequests.SetResult([new GroupJoinRequest { UserId = "sample", DisplayName = "Sample" }]);

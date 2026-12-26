@@ -55,6 +55,7 @@
         <DockPanel Grid.Row="3" Margin="0,14,0,0">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="Close" IsCancel="True" Style="{StaticResource VrcQuietButton}"/>
+                <Button Content="Local health" Click="Health_Click" Visibility="{Binding Visibility, ElementName=ReviewButton}" IsEnabled="{Binding IsEnabled, ElementName=ReviewButton}" ToolTip="Review local diagnostics without sending anything"/>
                 <Button x:Name="ReviewButton" Margin="8,0,0,0" Content="Review report" Style="{StaticResource VrcPrimaryButton}" Click="Review_Click"/>
                 <Button x:Name="SaveButton" Margin="8,0,0,0" Content="Save encrypted file" Style="{StaticResource VrcPrimaryButton}"
                     Visibility="Collapsed" IsEnabled="{Binding ElementName=Consent, Path=IsChecked}" Click="Save_Click"/>

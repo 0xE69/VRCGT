@@ -79,8 +79,10 @@
                     </WrapPanel>
                     <views:MemberHistoryChart xmlns:views="clr-namespace:VRCGroupTools.Views" Height="138" Margin="0,8" History="{Binding Statistics.History}" AutomationProperties.Name="Total group members over time"/>
                     <WrapPanel>
-                        <TextBlock Margin="0,0,18,0" Foreground="{DynamicResource VrcMuted}" Text="{Binding Statistics.LastScan, StringFormat='Last scan {0:dd MMM yyyy}', TargetNullValue='Scan date unavailable', FallbackValue='Scan date unavailable'}"/>
-                        <TextBlock Text="{Binding StatisticsStatus}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap"/>
+                        <TextBlock Margin="0,0,18,0" Foreground="{DynamicResource VrcMuted}" Text="{Binding Statistics.LastScan, StringFormat='Last scan {0:dd MMM yyyy HH:mm zzz}', TargetNullValue='Scan date unavailable', FallbackValue='Scan date unavailable'}"/>
+                        <Border Background="{DynamicResource VrcAccentFill}" CornerRadius="6" Padding="8,3">
+                            <TextBlock Text="{Binding StatisticsStatus}" Foreground="{DynamicResource VrcText}" FontSize="12" TextWrapping="Wrap"/>
+                        </Border>
                     </WrapPanel>
                 </StackPanel>
             </Border>

@@ -47,6 +47,8 @@ public class AuditLogService : IAuditLogService, IDisposable
     public bool CheckFailed { get; private set; }
     public string? LastFailure { get; private set; }
     public DateTime? LastDeliveryUtc { get; private set; }
+    public int DeliveryPending { get; private set; }
+    public int DeliveryConfirmed { get; private set; }
     public int DeliveryFailures { get; private set; }
     private int _totalLogCount;
     private readonly SemaphoreSlim _pollGate = new(1, 1);
@@ -82,7 +84,7 @@ public class AuditLogService : IAuditLogService, IDisposable
             if (groupId != _currentGroupId)
             {
                 LastCheckUtc = LastDeliveryUtc = null;
-                DeliveryFailures = 0;
+                DeliveryPending = DeliveryConfirmed = DeliveryFailures = 0;
                 CheckFailed = false;
                 LastFailure = null;
             }
@@ -677,8 +679,10 @@ public class AuditLogService : IAuditLogService, IDisposable
         await _deliveryGate.WaitAsync(token);
         try
         {
+            var remaining = pending.Count;
             foreach (var (log, url) in pending)
             {
+                if (generation == _generation) DeliveryPending = remaining--;
                 if (attempted > 0)
                 {
                     try { await Task.Delay(500, token); }
@@ -705,11 +709,12 @@ public class AuditLogService : IAuditLogService, IDisposable
                 }
             }
         }
-        finally { _deliveryGate.Release(); }
+        finally { if (generation == _generation) DeliveryPending = 0; _deliveryGate.Release(); }
 
         if (attempted > 0 && generation == _generation)
         {
             LastDeliveryUtc = DateTime.UtcNow;
+            DeliveryConfirmed = sentIds.Count;
             DeliveryFailures = attempted - sentIds.Count;
         }
         if (sentIds.Count > 0)

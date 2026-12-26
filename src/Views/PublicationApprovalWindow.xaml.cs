@@ -27,5 +27,19 @@ public partial class PublicationApprovalWindow : Window
         window.Approve.Content = "Approve this ONE Discord message now";
         return window.ShowDialog() == true;
     }
-    public static bool Confirm(PublicationPreview preview) => new PublicationApprovalWindow(preview).ShowDialog() == true;
+    internal void Compare(string before, PublicationDraft proposed)
+    {
+        BeforeEdit.Text = before;
+        AfterEdit.Text = $"{proposed.Title}\nAudience · {proposed.Audience}\n\n{proposed.Body}";
+        Comparison.Visibility = Visibility.Visible;
+    }
+
+    public static bool Confirm(PublicationPreview preview) => Confirm(preview, null);
+
+    public static bool Confirm(PublicationPreview preview, string? before)
+    {
+        var window = new PublicationApprovalWindow(preview);
+        if (before != null && preview.Draft.Action == "news-update") window.Compare(before, preview.Draft);
+        return window.ShowDialog() == true;
+    }
 }

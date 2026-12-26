@@ -10,6 +10,6 @@ internal readonly record struct ReviewScope(string Group, string? Actor, long Se
         !string.IsNullOrWhiteSpace(Group) && Group == main.GroupId && Group == api.CurrentGroupId;
 
     internal static bool Confirm(string message) =>
-        System.Windows.MessageBox.Show(message, "Review group action", System.Windows.MessageBoxButton.YesNo,
-            System.Windows.MessageBoxImage.Warning, System.Windows.MessageBoxResult.No) == System.Windows.MessageBoxResult.Yes;
+        Views.ActionReview.Confirm("Confirm action", message.Split('\n').Last(), [message.Split('\n').First()],
+            "Check the group and target before continuing.");
 }

@@ -298,6 +298,13 @@ public sealed partial class CompanionWindow : Window
                     CornerRadius=new(2),Margin=new(1),ToolTip=$"{days[i/24]} {i%24:00}:00 · {cells[i]} online samples"});
             }
             Add(map);
+            Add(Label($"{cells.Sum(n => (long)n):N0} online samples · {cells.Count(n=>n>0)} of 168 weekly hours observed"));
+            Add(Local("Clear observations", () => {
+                if (!Confirm($"Clear {x.Name}’s activity samples, previous names, presence and time together? Notes, shared feed and local logs stay. New observations may accumulate.")) return;
+                data.ClearObservations(x.Id);
+                Save();
+                Profile();
+            }));
             var ix=Array.IndexOf(cells,peak);
             Add(Label(peak==0?"No online samples. Enable monitoring in Settings.":$"Peak · {days[ix/24]} {ix%24:00}:00 · {peak} observations"));
         }
@@ -376,9 +383,14 @@ public sealed partial class CompanionWindow : Window
     public record NoticeRow(string Id,string Type,string Sender,string Message,string Location);
     readonly DataGrid inbox=Table(("Type","Type",2),("From","Sender",2),("Message","Message",4),("Instance","Location",4));
     readonly ComboBox presets=new(){MinWidth=220,Margin=new(3)};
+    readonly TextBlock inboxHealth = Label("Inbox has not been checked this session.");
+    readonly TextBlock sharing = Label("No public room shared.");
+    readonly TextBlock lastAction = Label("No device or creator actions this session.");
+    void RecordAction(string action) => lastAction.Text = $"Last success · {action} · {DateTime.Now:G}";
     void InboxPage()
     {
         var p=Page("Inbox");
+        DockTop(p, inboxHealth);
         DockTop(p,Row(Btn("Refresh",Notifications,true),Btn("Accept friend",async()=>{
             if(inbox.SelectedItem is not NoticeRow n || n.Type!="friendRequest" || !Regex.IsMatch(n.Id,@"^(?:not|frq)_[a-f0-9-]{36}$"))
                 throw new InvalidOperationException("Select a friend request.");
@@ -415,6 +427,15 @@ public sealed partial class CompanionWindow : Window
     }
     readonly HashSet<string> seenNotifications=[];
     async Task Notifications()
+    {
+        try
+        {
+            await ReadInbox();
+            inboxHealth.Text = $"Last successful inbox check · {DateTime.Now:G}";
+        }
+        catch { inboxHealth.Text = $"Inbox unavailable · {DateTime.Now:T} · Previous results may be stale"; throw; }
+    }
+    async Task ReadInbox()
     {
         if(await Social.SocialAsync("auth/user/notifications?n=100",Valid) is not JArray items)return;
         var selected=(inbox.SelectedItem as NoticeRow)?.Id;
@@ -460,6 +481,7 @@ public sealed partial class CompanionWindow : Window
             headset=new();
             headset.Start();
             headset.Update(data.Events.Where(e=>Match(e,data.OverlayFilter)));
+            RecordAction("Headset feed started");
             status.Text="Headset feed active. Use the same button to turn it off.";
         }
         catch {StopVr();status.Text="Could not open the overlay. Connect a headset and start SteamVR.";}
@@ -500,6 +522,9 @@ public sealed partial class CompanionWindow : Window
         stack.Children.Add(Label("Room observations and local notes stay in this account’s SQLite workspace. Online samples are observations, not continuous play time."));
         Option("Refresh inbox every minute and online friends every two minutes",data.Monitor,v=>data.Monitor=v);
         Option("Show public rooms in Discord when Rich Presence is enabled",data.Presence,v=>{data.Presence=v;if(!v)ClearRoomPresence();});
+        stack.Children.Add(sharing);
+        stack.Children.Add(lastAction);
+        stack.Children.Add(Label("Device checks · Start SteamVR and verify the feed in your headset. Open a public room to check player count and media. Take a PNG and check the VRCGT subfolder for a tagged copy."));
         stack.Children.Add(Row(Local("Pop out live feed",ShowOverlay),Local("Toggle SteamVR feed",ToggleVr),Local("OpenVR licences",Notices),Label("Set event filters in the pop-out.")));
         stack.Children.Add(Label("Photo library",18));
         var folder=Label(data.PhotoFolder==""?"No folder selected":data.PhotoFolder);
@@ -539,14 +564,19 @@ public sealed partial class CompanionWindow : Window
             var pick=new OpenFileDialog{Filter="Library JSON|*.json"};
             if(pick.ShowDialog(this)!=true || new FileInfo(pick.FileName).Length>16000000)return;
             var list=JsonSerializer.Deserialize<List<CompanionExport>>(File.ReadAllText(pick.FileName))??[];
-            if(!Confirm($"Merge up to {list.Count} local entries?"))return;
-            var count=data.Import(list);Save();FilterLibrary();status.Text=$"Merged {count} valid records.";
+            var preview = CompanionLibrary.ReviewImport(list);
+            var invalid = string.Join(", ", preview.Rejected.Take(12));
+            status.Text = $"{preview.Valid.Count} valid · {preview.Rejected.Count} rejected or duplicate rows" +
+                (invalid == "" ? "" : $" · First rejected rows {invalid}");
+            if(preview.Valid.Count == 0 || !Confirm(status.Text + "\nMerge valid entries? Existing notes are preserved.")) return;
+            var count=data.Import(preview.Valid);Save();FilterLibrary();status.Text=$"Merged {count} valid records.";
         })));
         DockTop(p,Row(Local("Import favourite groups",()=>{
             var pick=new OpenFileDialog{Filter="Group IDs or URLs|*.txt;*.csv"};
             if(pick.ShowDialog(this)!=true || new FileInfo(pick.FileName).Length>4000000)return;
-            var groups=File.ReadLines(pick.FileName).Select(Id).OfType<string>().Where(id=>id.StartsWith("grp_")).Distinct().ToList();
-            if(!Confirm($"Star {groups.Count} groups locally? This does not join any group."))return;
+            var lines=File.ReadAllLines(pick.FileName);
+            var groups=lines.Select(Id).OfType<string>().Where(id=>id.StartsWith("grp_")).Distinct().ToList();
+            if(!Confirm($"Star {groups.Count} groups locally? {lines.Length-groups.Count} invalid or duplicate lines skipped. No group will be joined."))return;
             foreach(var id in groups)data.Put(id,id).Star=true;
             Save();FilterLibrary();status.Text=$"Starred {groups.Count} groups.";
         }),Label("One group ID or profile link per line")));
@@ -557,9 +587,10 @@ public sealed partial class CompanionWindow : Window
             if(pick.ShowDialog(this)!=true || new FileInfo(pick.FileName).Length>4000000)return;
             reviewGroup=main.GroupId;
             review.Clear();
-            foreach(var id in File.ReadLines(pick.FileName).Select(Id).Where(id=>id?.StartsWith("usr_")==true && id!=ownerId).Distinct())
+            var lines=File.ReadAllLines(pick.FileName);
+            foreach(var id in lines.Select(Id).Where(id=>id?.StartsWith("usr_")==true && id!=ownerId).Distinct())
                 review.Add(new(){Id=id!,Name="Unresolved",Status="Pending"});
-            bans.ItemsSource=review.ToArray();status.Text=$"{review.Count} ready to review for {reviewGroup}. No bans sent.";
+            bans.ItemsSource=review.ToArray();status.Text=$"{review.Count} ready to review for {reviewGroup}. Skipped {lines.Length-review.Count} invalid, duplicate or own entries. No bans sent.";
         }),Btn("Review selected ban",ReviewBan)));
         p.Children.Add(bans);
     }
@@ -571,8 +602,8 @@ public sealed partial class CompanionWindow : Window
         x.Name=user.DisplayName;bans.Items.Refresh();
         var target=new GroupBanTarget(reviewGroup,x.Id,x.Name,ownerId);
         x.Status=await GroupBanWorkflow.RunAsync(target,()=>Valid()&&main.GroupId==reviewGroup&&bans.SelectedItem==x?target:null,
-            t=>GroupBanWorkflow.CanBanAsync(api,t),async t=>Confirm($"Ban {t.DisplayName} ({t.UserId}) from {t.GroupId}?")?
-                await ModerationDialogHelper.ShowModerationDialogAsync("ban",t.GroupId,t.UserId,t.DisplayName):null,
+            t=>GroupBanWorkflow.CanBanAsync(api,t),async t=>
+                await ModerationDialogHelper.ShowModerationDialogAsync("ban",t.GroupId,t.UserId,t.DisplayName),
             (t,r)=>ModerationDialogHelper.ExecuteModerationActionAsync(t.GroupId,r,api,App.Services.GetRequiredService<IModerationService>()));
         status.Text=x.Status;bans.Items.Refresh();
     }
@@ -617,7 +648,7 @@ public sealed partial class CompanionWindow : Window
         var updated=await Social.SocialAsync(path,Valid,HttpMethod.Put,patch);
         if((string?)updated["id"]!=x.Id || (string?)updated["name"]!=name.Text.Trim())
             throw new InvalidOperationException("Change not confirmed. Refresh the creation before retrying.");
-        x.Name=name.Text.Trim();Save();FilterLibrary();
+        x.Name=name.Text.Trim();Save();FilterLibrary();RecordAction("Creation details confirmed");
         status.Text=cover!=null && (string?)updated["imageUrl"]!=(string?)patch["imageUrl"]?
             "Details saved. Cover change unconfirmed. Check the creation and your gallery.":"Updated creation.";
     }
@@ -652,6 +683,7 @@ public sealed partial class CompanionWindow : Window
         {
             var directory=Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(file)!,"VRCGT"));
             CompanionLocal.Photo(file,Path.Combine(directory.FullName,Path.GetFileName(file)),snapshot.Id,snapshot.Name);
+            RecordAction("Photo copy tagged");
             status.Text="Tagged a copy with "+snapshot.Name;
         }
         catch {status.Text="Could not tag photo. Check the PNG or an existing copy.";}
@@ -669,7 +701,14 @@ public sealed partial class CompanionWindow : Window
             var crashed=game.ExitCode!=0;game.Dispose();game=null;
             if(crashed && data.Restart && !restarted && lastPublic!=null && PublicAddress(lastPublic))
             {
-                restarted=true;Open("vrchat://launch?id="+lastPublic);
+                if(data.CanRecover(DateTimeOffset.UtcNow) && Valid())
+                {
+                    restarted=true;
+                    data.LastRecovery=DateTimeOffset.UtcNow;
+                    Save();
+                    Open("vrchat://launch?id="+lastPublic);
+                }
+                else status.Text="Automatic restart paused after a recent recovery.";
             }
             lastPublic=null;
         }
@@ -708,6 +747,7 @@ public sealed partial class CompanionWindow : Window
     {
         if(published)App.Services.GetService<IDiscordPresenceService>()?.ClearPresence();
         published=false;
+        sharing.Text="No public room shared.";
     }
     async void Poll(object? sender,EventArgs args)
     {
@@ -758,6 +798,9 @@ public sealed partial class CompanionWindow : Window
             {
                 if(lastPublic!=null&&data.Presence&&world!=null&&App.Services.GetService<IDiscordPresenceService>() is DiscordPresenceService rpc)
                     published=rpc.ShowPublicRoom(lastPublic,world,current.Count);
+                sharing.Text = published && world != null && lastPublic != null && data.Presence
+                    ? $"Discord presence requested · {world.Name} · {current.Count} players · public join link and thumbnail"
+                    : "No public room shared. Public presence includes the world name, image, player count and join link.";
                 ReadVideos(changed);
             }
             RefreshFeed();

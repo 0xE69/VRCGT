@@ -290,6 +290,10 @@ public partial class AutoCloserViewModel : ObservableObject
             }
             else if (WhitelistedMembers.Count > 0) label = "Waiting for opener  ·  Kept open";
 
+            if (WhitelistedMembers.Count == 0 || (instance.OpenedById is { } openerId &&
+                _group?.AutoCloserWhitelist?.ContainsKey(openerId) != true))
+                label += " · " + AutoCloserService.Explain(instance, _settingsService.Settings);
+
             var displayItem = new GroupInstanceDisplayItem
             {
                 InstanceId = instance.InstanceId,

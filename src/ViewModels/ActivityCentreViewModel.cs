@@ -9,6 +9,9 @@ namespace VRCGroupTools.ViewModels;
 
 public sealed partial class ServiceActivity(string key, string name, string module) : ObservableObject
 {
+    internal Action? StopJob { get; init; }
+    internal Action? ResumeJob { get; init; }
+    internal Action? OpenJob { get; init; }
     public string Key { get; } = key;
     public string Name { get; } = name;
     public string Module { get; } = module;
@@ -54,6 +57,8 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
 {
     [ObservableProperty] private bool _localChecksPaused;
     public event Action? OpenOperations;
+    public event Action? OpenCompanion;
+    internal bool CompanionOpen { get; set; }
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private string? _group;
     [ObservableProperty] private List<ServiceActivity> _services = [];
@@ -80,18 +85,19 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
         if (!HasGroup) return;
         Services =
         [
-            new("audit", "Audit monitor", "AuditLogs"),
+            new("audit", "Audit monitor", "AuditLogs") { StopJob = () => main.AuditLogVM!.Pause() },
             new("security", "Security monitor", "Security"),
             new("discord", "Audit webhooks", "Discord"),
-            new("closer", "Auto closer", "AutoCloser"),
-            new("bulk", "Bulk inviter", "InviterHub"),
-            new("auto", "Instance auto invite", "InviterHub"),
-            new("requests", "Join requests", "GroupJoinRequests"),
-            new("staff", "Staff attendance", "StaffActivity"),
-            new("previews", "Instance previews", "Discord"),
-            new("drafts", "Calendar drafts", "CalendarEvents"),
-            new("dashboard", "Dashboard refresh", "Dashboard"),
-            new("operations", "Local checks", "Operations"),
+            new("closer", "Auto closer", "AutoCloser") { StopJob = () => closer.StopMonitoring() },
+            new("bulk", "Bulk inviter", "InviterHub") { StopJob = () => main.InviterHubVM!.BulkInviterVM!.StopCommand.Execute(null) },
+            new("auto", "Instance auto invite", "InviterHub") { StopJob = () => main.InviterHubVM!.InstanceInviterVM!.StopAutoInvite() },
+            new("requests", "Join requests", "GroupJoinRequests") { StopJob = () => main.GroupJoinRequestsVM!.IsMonitoring = false },
+            new("staff", "Staff attendance", "StaffActivity") { StopJob = () => main.StaffActivityVM!.SetPaused(true), ResumeJob = () => main.StaffActivityVM!.SetPaused(false) },
+            new("previews", "Instance previews", "Discord") { StopJob = () => main.DiscordSettingsVM!.OpenInstances.PauseCommand.Execute(null) },
+            new("drafts", "Calendar drafts", "CalendarEvents") { StopJob = () => main.CalendarEventVM!.PauseDraftChecksCommand.Execute(null) },
+            new("dashboard", "Dashboard refresh", "Dashboard") { StopJob = () => main.DashboardVM!.Automatic = false, ResumeJob = () => main.DashboardVM!.Automatic = true },
+            new("operations", "Local checks", "Operations") { StopJob = () => LocalChecksPaused = true, ResumeJob = () => LocalChecksPaused = false, OpenJob = () => OpenOperations?.Invoke() },
+            new("companion", "Companion", "Companion") { StopJob = () => StopCompanion?.Invoke(), OpenJob = () => OpenCompanion?.Invoke() },
             new("backup", "Member backup", "MemberBackup")
         ];
         Refresh();
@@ -129,8 +135,10 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
         var failed = auditInfo?.DeliveryFailures > 0;
         Row("discord").Update(missing > 0 ? "Error" : !webhook ? "Off" : !polling ? "Paused" : failed ? "Error" : auditFailed ? "Blocked" : "Listening",
             missing > 0 ? $"{missing} enabled categories need a webhook in Discord settings." :
-            !webhook ? "No group audit webhook enabled." : failed ? $"{auditInfo!.DeliveryFailures} deliveries failed in the last batch. Check Discord settings." :
-            "Uses enabled event types and configured destinations. Pauses with the audit monitor.",
+            !webhook ? "No group audit webhook enabled." : failed ? $"{auditInfo!.DeliveryPending} pending · {auditInfo.DeliveryConfirmed} delivered · {auditInfo.DeliveryFailures} failed last batch. Check Discord settings." :
+            auditInfo?.LastDeliveryUtc != null || auditInfo?.DeliveryPending > 0
+                ? $"{auditInfo.DeliveryPending} pending · {auditInfo.DeliveryConfirmed} delivered last batch · {auditInfo.LastDeliveryUtc?.ToLocalTime():g}"
+                : "Uses enabled event types and configured destinations. Pauses with the audit monitor.",
             webhook && polling ? "On event" : "—", check: auditInfo?.LastDeliveryUtc);
 
         var active = closer.IsMonitoring;
@@ -198,6 +206,9 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
         Row("operations").Update(LocalChecksPaused ? "Paused" : "Standby",
             "Checks enabled local rules each minute and the workspace backup schedule every five minutes.",
             LocalChecksPaused ? "—" : "Scheduled", false, LocalChecksPaused ? "Resume" : "Pause");
+        Row("companion").Update(CompanionOpen ? "Running" : "Closed",
+            "Closing Companion stops its feed, photo monitoring, app launches and crash recovery.",
+            CompanionOpen ? "While open" : "—", CompanionOpen, CompanionOpen ? "Close" : "");
         var backup = main.MemberBackupVM!;
         var manual = backup.IsRestoringBackup || backup.IsCreatingBackup;
         Row("backup").Update(manual ? "In progress" : "Manual", "Manual backups and restores are independent of automation.", "Manual");
@@ -214,7 +225,7 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
     private void Open(ServiceActivity? row)
     {
         if (row == null || !Services.Contains(row)) return;
-        if (row.Key == "operations") { OpenOperations?.Invoke(); return; }
+        if (row.OpenJob != null) { row.OpenJob(); return; }
         if (row.Key is "bulk" or "auto")
             main.InviterHubVM!.SelectModeCommand.Execute(row.Key == "bulk" ? "BulkInviter" : "InstanceInviter");
         main.SelectModuleCommand.Execute(row.Module);
@@ -224,33 +235,11 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
     private void Control(ServiceActivity? row)
     {
         if (row == null || !Services.Contains(row) || !row.CanControl) return;
-        if (row.Action == "Resume")
-        {
-            if (row.Key == "operations") LocalChecksPaused = false;
-            if (row.Key == "staff") main.StaffActivityVM!.SetPaused(false);
-            if (row.Key == "dashboard") main.DashboardVM!.Automatic = true;
-        }
-        else Stop(row.Key);
+        if (row.Action == "Resume") row.ResumeJob?.Invoke();
+        else row.StopJob?.Invoke();
         Selected = row;
         Refresh();
         Message = $"{row.Name}  ·  {row.State}";
-    }
-
-    private void Stop(string key)
-    {
-        switch (key)
-        {
-            case "operations": LocalChecksPaused = true; break;
-            case "audit": main.AuditLogVM!.Pause(); break;
-            case "closer": closer.StopMonitoring(); break;
-            case "bulk": main.InviterHubVM!.BulkInviterVM!.StopCommand.Execute(null); break;
-            case "auto": main.InviterHubVM!.InstanceInviterVM!.StopAutoInvite(); break;
-            case "requests": main.GroupJoinRequestsVM!.IsMonitoring = false; break;
-            case "staff": main.StaffActivityVM!.SetPaused(true); break;
-            case "previews": main.DiscordSettingsVM!.OpenInstances.PauseCommand.Execute(null); break;
-            case "drafts": main.CalendarEventVM!.PauseDraftChecksCommand.Execute(null); break;
-            case "dashboard": main.DashboardVM!.Automatic = false; break;
-        }
     }
 
     public event Action? StopCompanion;
@@ -264,11 +253,9 @@ public sealed partial class ActivityCentreViewModel(MainViewModel main, ISetting
     {
         if (!HasGroup || !confirm()) return;
         var failures = 0;
-        try { StopCompanion?.Invoke(); }
-        catch (Exception e) { failures++; LoggingService.Warn("ACTIVITY", $"Closing Companion failed ({e.GetType().Name})."); }
         foreach (var row in Services)
         {
-            try { Stop(row.Key); }
+            try { row.StopJob?.Invoke(); }
             catch (Exception e) { failures++; LoggingService.Warn("ACTIVITY", $"Stop {row.Key} failed ({e.GetType().Name})."); }
         }
         Refresh();

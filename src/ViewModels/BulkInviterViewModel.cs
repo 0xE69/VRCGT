@@ -127,6 +127,42 @@ public partial class BulkInviterViewModel : ObservableObject
         SkippedCount++;
     }
 
+    internal async Task PreviewListAsync()
+    {
+        if (!CanEditSource || ReadContext() is not { } context) return;
+        var input = UserIdsText;
+        var ids = ParseUserIds();
+        if (ids.Count == 0) { StatusText = "Enter IDs to preview."; return; }
+        try
+        {
+            var history = (await _ledger.ReadAsync(context.GroupId)).ToDictionary(x => x.UserId, x => x.State);
+            var roster = await _ledger.ReadMembershipAsync(context.GroupId);
+            if (!CanEditSource || input != UserIdsText || ReadContext() != context) return;
+            var senders = Accounts.Where(a => a.IsSelected).ToArray();
+            DateTimeOffset until;
+            lock (_pauseLock) until = _resumeAt;
+            foreach (var sender in senders)
+                if (sender.Api.GroupInviteRetryAfterUtc > until) until = sender.Api.GroupInviteRetryAfterUtc;
+            var delay = until - DateTimeOffset.UtcNow;
+            int held = 0;
+            Results.Clear();
+            foreach (var id in ids)
+            {
+                var reason = !ApprovalPublisher.Id(id, "usr") ? "Invalid user ID" :
+                    id == context.AccountId || senders.Any(a => a.AccountId == id) ? "Sender account" :
+                    history.TryGetValue(id, out var state) && state is GroupInviteState.Sent or GroupInviteState.Unknown or GroupInviteState.InFlight
+                        ? $"Invite history · {state}" :
+                    roster?.MemberIds.Contains(id) == true ? "Member in local cache" : "";
+                if (reason.Length > 0) held++;
+                if (Results.Count < 500) Results.Add(new BulkInviteResult { UserId = id, Outcome = reason.Length > 0 ? "Hold" : "Review",
+                    Detail = reason.Length > 0 ? reason : "Needs live membership and profile checks" });
+            }
+            StatusText = $"Local preview · {held} flagged of {ids.Count} unique IDs · first 500 shown · nothing sent · " +
+                (delay > TimeSpan.Zero ? $"Cooldown {Math.Ceiling(delay.TotalMinutes)} min" : "No known cooldown");
+        }
+        catch { StatusText = "Local history unavailable. Nothing sent."; }
+    }
+
     private List<string> ParseUserIds()
     {
         if (string.IsNullOrWhiteSpace(UserIdsText))
@@ -189,6 +225,7 @@ public class BulkInviteResult
     public bool InviteSuccessful { get; set; }
 
     /// <summary>Colored badge text for the grid.</summary>
+    public string AgeDisplay => Outcome is "Review" or "Hold" ? "—" : IsAgeVerified.ToString();
     public string OutcomeDisplay => Outcome switch
     {
         "Invited" => "✓ Invited",

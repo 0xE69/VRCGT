@@ -218,6 +218,8 @@ public sealed partial class DashboardViewModel(MainViewModel main, IVRChatApiSer
                 .Select(s => new MemberHistoryPoint(s.At.ToUnixTimeSeconds(), s.Online)) : members.AsEnumerable();
             History = new(points.Where(p => p.Timestamp >= new DateTimeOffset(start).ToUnixTimeSeconds()).ToList());
             Source = online ? "Online members  ·  Hourly readings on this PC" : "Membership  ·  Public history and local readings";
+            if (History.Points is { Count: > 0 } readings)
+                Source += $"  ·  Latest {DateTimeOffset.FromUnixTimeSeconds(readings.Max(p => p.Timestamp)).LocalDateTime:g}";
             Empty = "No saved readings for this period";
         }
     }

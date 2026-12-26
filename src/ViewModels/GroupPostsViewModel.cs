@@ -30,6 +30,7 @@ public partial class GroupPostsViewModel : ObservableObject
     
     private string _publicationDraftKey = Guid.NewGuid().ToString();
     private int _offset;
+    private string? _beforeEdit;
     private const int PageSize = 20;
 
     public ObservableCollection<string> VisibilityOptions { get; } = new(new[] { "group", "public" });
@@ -154,8 +155,9 @@ public partial class GroupPostsViewModel : ObservableObject
             PublicationDraft Current() => new(IsEditMode ? EditingPostId ?? "" : _publicationDraftKey,
                 _apiService.CurrentUserId ?? "", _mainViewModel.GroupId, IsEditMode ? "news-update" : "news",
                 PostTitle, PostText, PostVisibility, SendNotification, ExistingPostId: IsEditMode ? EditingPostId : null);
+            var original = IsEditMode ? _beforeEdit : null;
             var report = await new ApprovalPublisher(transport).PublishAsync(Current,
-                preview => Task.FromResult(VRCGroupTools.Views.PublicationApprovalWindow.Confirm(preview)));
+                preview => Task.FromResult(VRCGroupTools.Views.PublicationApprovalWindow.Confirm(preview, original)));
             if (!Valid(scope)) return;
             Status = report.ToString();
             if (report.Publication.State != "Confirmed") return;
@@ -169,6 +171,7 @@ public partial class GroupPostsViewModel : ObservableObject
 
             IsBusy = false;
             await LoadPostsAsync();
+            if (Valid(scope)) Status = $"{report} · {Status}";
         }
         catch (Exception ex)
         {
@@ -184,6 +187,7 @@ public partial class GroupPostsViewModel : ObservableObject
     private void EditPost(GroupPostItem post)
     {
         if (IsBusy || IsLoading || _source != Current || !Valid(Current) || !Posts.Contains(post)) return;
+        _beforeEdit = $"{post.Title}\nAudience · {post.Visibility}\n\n{post.Text}";
         PostTitle = post.Title;
         PostText = post.Text;
         PostVisibility = post.Visibility;
@@ -195,6 +199,7 @@ public partial class GroupPostsViewModel : ObservableObject
     [RelayCommand]
     private void CancelEdit()
     {
+        _beforeEdit = null;
         ShowCreatePanel = false;
         IsEditMode = false;
         EditingPostId = null;

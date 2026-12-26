@@ -20,8 +20,15 @@ public partial class MainWindow
             try
             {
                 _companion = new CompanionWindow(_viewModel) {Owner=this};
-                _companion.Closed += (_,_)=>_companion=null;
+                _companion.Closed += (_,_) =>
+                {
+                    _companion = null;
+                    _viewModel.ActivityCentreVM!.CompanionOpen = false;
+                    _viewModel.ActivityCentreVM.Refresh();
+                };
                 _companion.Show();
+                _viewModel.ActivityCentreVM!.CompanionOpen = true;
+                _viewModel.ActivityCentreVM.Refresh();
             }
             catch { _companion=null; MessageBox.Show("Cannot open Companion. Check your login and workspace storage."); }
         }
@@ -39,6 +46,8 @@ public partial class MainWindow
             if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control)
             { e.Handled = true; QuickSearch(); }
         };
+        void OpenCompanion() => Companion_Click(this, new RoutedEventArgs());
+        _viewModel.ActivityCentreVM!.OpenCompanion += OpenCompanion;
         void CloseCompanion() => _companion?.Close();
         _viewModel.ActivityCentreVM!.StopCompanion += CloseCompanion;
         void OpenLocalChecks() => ShowOperations(2);
@@ -59,6 +68,7 @@ public partial class MainWindow
             _backups.Stop();
             LocalRuleMonitor.Stop(_viewModel);
             LocalRuleMonitor.Notified -= OnNotice;
+            _viewModel.ActivityCentreVM!.OpenCompanion -= OpenCompanion;
             _viewModel.ActivityCentreVM!.StopCompanion -= CloseCompanion;
             _viewModel.ActivityCentreVM!.OpenOperations -= OpenLocalChecks;
             _viewModel.PropertyChanged -= GroupChanged;

@@ -369,6 +369,7 @@ public class FakeApi : DispatchProxy
     {
         "get_IsLoggedIn" => LoggedIn,
         "get_CurrentUserId" => Actor,
+        "get_AuthenticatedAt" => null,
         "get_CurrentUserDisplayName" => DisplayName ?? Actor,
         "get_InvitationSession" => Session,
         "get_GroupInviteRetryAfterUtc" => Cooldown,

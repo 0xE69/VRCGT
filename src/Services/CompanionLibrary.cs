@@ -113,13 +113,41 @@ public sealed class CompanionLibrary
             .ThenByDescending(x=>x.e.Star).ThenBy(x=>x.e.Name).Select(x=>x.e);
     }
     public List<CompanionExport> Export()=>Entries.Values.Select(x=>new CompanionExport(x.Id,x.Name,x.Note,x.Discord,x.Star,x.Friend)).ToList();
+    public static (List<CompanionExport> Valid, List<int> Rejected) ReviewImport(IEnumerable<CompanionExport> rows)
+    {
+        List<CompanionExport> valid = [];
+        List<int> rejected = [];
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int index = 0;
+        foreach (var x in rows)
+        {
+            index++;
+            if (x == null || x.Id == null || Id(x.Id) != x.Id || x.Name == null || x.Note == null || x.Discord == null ||
+                x.Name.Length > 200 || x.Note.Length > 4000 || x.Discord.Length > 128 || !seen.Add(x.Id))
+                rejected.Add(index);
+            else valid.Add(x);
+        }
+        return (valid, rejected);
+    }
+
+    public void ClearObservations(string id)
+    {
+        if (!Entries.TryGetValue(id, out var entry)) return;
+        entry.Activity = null;
+        entry.Seen = null;
+        entry.Together = 0;
+        entry.Names.Clear();
+        entry.Location = entry.Avatar = entry.Status = "";
+    }
+
+    public DateTimeOffset? LastRecovery { get; set; }
+    public bool CanRecover(DateTimeOffset now) => LastRecovery == null || now - LastRecovery >= TimeSpan.FromMinutes(30);
+
     public int Import(IEnumerable<CompanionExport> rows)
     {
         var count=0;
-        foreach(var x in rows)
+        foreach(var x in ReviewImport(rows).Valid)
         {
-            if(x==null || x.Id==null || Id(x.Id)!=x.Id || x.Name==null || x.Note==null || x.Discord==null ||
-               x.Name.Length>200 || x.Note.Length>4000 || x.Discord.Length>128) continue;
             if(!Entries.TryGetValue(x.Id,out var item)) item=Put(x.Id,x.Name);
             if(item.Note=="") item.Note=x.Note;
             if(item.Discord=="") item.Discord=x.Discord;

@@ -19,6 +19,10 @@ public static class ModerationDialogHelper
     {
         try
         {
+            if (actionType is "ban" or "kick" && !ActionReview.Confirm(
+                actionType == "ban" ? "Review ban" : "Review kick", groupId,
+                [$"{targetDisplayName}  ·  {targetUserId}"], "Continue to review the reason before submitting."))
+                return Task.FromResult<ModerationActionRequest?>(null);
             var moderationService = App.Services.GetRequiredService<IModerationService>();
             var apiService = App.Services.GetRequiredService<IVRChatApiService>();
             

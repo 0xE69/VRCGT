@@ -27,6 +27,24 @@ public partial class BugReportWindow : Window
         window.ShowDialog();
     }
 
+    private async void Health_Click(object sender, RoutedEventArgs e)
+    {
+        var token = _lifetime.Token;
+        Editor.IsEnabled = ReviewButton.IsEnabled = OpenButton.IsEnabled = false;
+        try
+        {
+            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VRCGroupTools");
+            var report = await Task.Run(() => BugReportDiagnostics.Collect("Local health check", null, true, folder, token), token);
+            if (token.IsCancellationRequested) return;
+            ShowDocument(report, true);
+            Heading.Text = "Local health report";
+            Intro.Text = "Review diagnostic summaries. Account settings and raw log messages are excluded.";
+            Status.Text = "Local preview only. Nothing sent or saved.";
+        }
+        catch { if (!token.IsCancellationRequested) Status.Text = "Local health check unavailable."; }
+        finally { Editor.IsEnabled = ReviewButton.IsEnabled = OpenButton.IsEnabled = true; }
+    }
+
     private async void Review_Click(object sender, RoutedEventArgs e)
     {
         var description = Description.Text;

@@ -13,6 +13,9 @@ namespace VRCGroupTools.Services;
 public interface IVRChatApiService
 {
     bool IsLoggedIn { get; }
+    DateTimeOffset? AuthenticatedAt => null;
+    Task<SessionCheck> CheckSessionAsync(string expectedId, CancellationToken token) =>
+        Task.FromResult(SessionCheck.Unavailable);
     string? CurrentUserId { get; }
     string? CurrentUserDisplayName { get; }
     string? CurrentUserProfilePicUrl { get; }
@@ -92,6 +95,7 @@ public interface IVRChatApiService
     Task<bool> InviteUserToInstanceAsync(string userId, string worldId, string instanceId);
     Task<bool> InviteUserToInstanceGuardedAsync(string userId, string worldId, string instanceId, Func<bool> canSend);
     Task<List<GroupJoinRequest>> GetGroupJoinRequestsAsync(string groupId);
+    Task<JoinDecision> DecideJoinAsync(string groupId, string userId, string action, Func<bool> canSend);
     Task<bool> RespondToGroupJoinRequestAsync(string groupId, string userId, string action, Func<bool>? canSend = null);
     Task<List<GroupInstanceDetails>> GetGroupInstancesAsync(string groupId);
     Task<CloseInstanceResult> CloseGroupInstanceAsync(string worldId, string instanceId);
@@ -203,7 +207,17 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
     private DateTime _lastRequestTime = DateTime.MinValue;
 
     private bool _isLoggedIn;
-    public bool IsLoggedIn { get => _isLoggedIn; private set { _isLoggedIn = value; Interlocked.Increment(ref _publicationSession); } }
+    public DateTimeOffset? AuthenticatedAt { get; private set; }
+    public bool IsLoggedIn
+    {
+        get => _isLoggedIn;
+        private set
+        {
+            _isLoggedIn = value;
+            AuthenticatedAt = value ? DateTimeOffset.UtcNow : null;
+            Interlocked.Increment(ref _publicationSession);
+        }
+    }
     public string? CurrentUserId { get; private set; }
     public string? CurrentUserDisplayName { get; private set; }
     public string? CurrentUserProfilePicUrl { get; private set; }
@@ -2419,7 +2433,8 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                     UserId = userObj["id"]?.ToString() ?? "",
                     DisplayName = userObj["displayName"]?.ToString() ?? "",
                     ProfilePicUrl = userObj["currentAvatarImageUrl"]?.ToString() ?? userObj["profilePicOverride"]?.ToString(),
-                    CreatedAt = item["createdAt"]?.ToString(),
+                    CreatedAt = item["createdAt"]?.Type == JTokenType.Date
+                        ? item["createdAt"]!.Value<DateTime>().ToString("O") : item["createdAt"]?.ToString(),
                     IsAgeVerified = isAgeVerified,
                     Tags = tags
                 });
@@ -2435,6 +2450,9 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
     }
 
     public async Task<bool> RespondToGroupJoinRequestAsync(string groupId, string userId, string action, Func<bool>? canSend = null)
+        => await DecideJoinAsync(groupId, userId, action, canSend ?? (() => true)) == JoinDecision.Confirmed;
+
+    public async Task<JoinDecision> DecideJoinAsync(string groupId, string userId, string action, Func<bool> canSend)
     {
         try
         {
@@ -2451,7 +2469,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                 Content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json")
             };
 
-            if (canSend?.Invoke() == false) return false;
+            if (!canSend() || action is not ("accept" or "reject")) return JoinDecision.Stopped;
             using var response = await _httpClient.SendAsync(request);
             var content = await response.Content.ReadAsStringAsync();
             LogHttp("GROUP-REQUEST-RESPOND", url, response, content);
@@ -2459,16 +2477,17 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
             if (!response.IsSuccessStatusCode)
             {
                 Console.WriteLine($"[GROUP-REQUEST-RESPOND] Failed to {action} user {userId}: {response.StatusCode}");
-                return false;
+                return (int)response.StatusCode is 400 or 401 or 403 or 422
+                    ? JoinDecision.Rejected : JoinDecision.Unknown;
             }
 
             Console.WriteLine($"[GROUP-REQUEST-RESPOND] Successfully {action}ed user {userId}");
-            return true;
+            return JoinDecision.Confirmed;
         }
         catch (Exception ex)
         {
             Console.WriteLine($"[GROUP-REQUEST-RESPOND] Exception: {ex.Message}");
-            return false;
+            return JoinDecision.Unknown;
         }
     }
 
@@ -2505,7 +2524,7 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                     {
                         FullLocation = location?.Length == 2 ? string.Join(":", location) : null,
                         InstanceId = instanceId,
-                        WorldId = item["worldId"]?.ToString() ?? (location?.Length == 2 ? location[0] : item["world"]?["id"]?.ToString() ?? ""),
+                        WorldId = item["worldId"]?.ToString() ?? (location?.Length == 2 ? location[0] : (item["world"] as JObject)?["id"]?.ToString() ?? ""),
                         Region = ExtractRegion(item),
                         HasUserCount = (item["userCount"]?.Value<int?>() ?? item["n_users"]?.Value<int?>() ?? item["memberCount"]?.Value<int?>()) >= 0,
                         UserCount = item["userCount"]?.Value<int>() ?? item["n_users"]?.Value<int>() ?? item["memberCount"]?.Value<int>() ?? 0,
@@ -2517,26 +2536,11 @@ public partial class VRChatApiService : IVRChatApiService, IDisposable
                     instance.AgeGated = item["ageGate"]?.Value<bool?>() ?? item["ageVerified"]?.Value<bool?>()
                         ?? instanceId.Split('~').Contains("ageGate");
                     
-                    // Try to get world name from nested world object or separate field
-                    if (item["world"] != null)
-                    {
-                        instance.WorldName = item["world"]["name"]?.ToString() ?? "";
-                    }
-                    else if (item["worldName"] != null)
-                    {
-                        instance.WorldName = item["worldName"].ToString();
-                    }
-                    
-                    // Try to get owner name
-                    if (item["owner"] != null)
-                    {
-                        instance.OwnerName = item["owner"]["displayName"]?.ToString() ?? "";
-                    }
-                    else if (item["ownerDisplayName"] != null)
-                    {
-                        instance.OwnerName = item["ownerDisplayName"].ToString();
-                    }
-                    
+                    instance.WorldName = (item["world"] as JObject)?["name"]?.Value<string>()
+                        ?? item["worldName"]?.Value<string>() ?? "";
+                    instance.OwnerName = (item["owner"] as JObject)?["displayName"]?.Value<string>()
+                        ?? item["ownerDisplayName"]?.Value<string>() ?? "";
+
                     // Try to get creation time
                     if (item["createdAt"] != null || item["created_at"] != null)
                     {
@@ -2700,6 +2704,8 @@ public class GroupMember
 
     [System.Text.Json.Serialization.JsonIgnore, Newtonsoft.Json.JsonIgnore]
     public string RoleSummary { get; internal set; } = "";
+    [System.Text.Json.Serialization.JsonIgnore, Newtonsoft.Json.JsonIgnore]
+    public string RoleOutcome { get; internal set; } = "";
 }
 
 public class GroupBanEntry
@@ -2726,6 +2732,8 @@ public class GroupBanEntry
         }
     }
 }
+
+public enum JoinDecision { Confirmed, Rejected, Unknown, Stopped }
 
 public class GroupJoinRequest
 {

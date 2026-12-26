@@ -184,6 +184,7 @@ internal static class WorkspaceTests
         Check(recovery.Run() == null && recovery.Run(beforeRemoval:true) == null, "New schedules must be off");
         recovery.Configure(1,true);
         Check(!recovery.Read().Rotate, "Backup pruning must be opt-in");
+        Check(recovery.Forecast(1,true).Contains("30 scheduled") && recovery.Forecast(0,false).Contains("0 scheduled"), "Schedule forecast");
         var encrypted = recovery.Run()!;
         Check(recovery.Run() == null && recovery.List().Length == 1, "Duplicate scheduled backup");
         Check(recovery.Compare(encrypted).Contains("Verified"), "Encrypted comparison failed");

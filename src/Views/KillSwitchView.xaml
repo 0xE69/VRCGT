@@ -195,6 +195,7 @@
                             <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                                 <StackPanel Visibility="{Binding ReviewingRestore, Converter={StaticResource InverseBoolToVisConverter}}">
                                     <TextBlock Text="Choose users" FontWeight="SemiBold" FontSize="17" Foreground="{DynamicResource VrcText}"/>
+                                    <TextBox Text="{Binding RestoreReceipt, Mode=OneWay}" Visibility="{Binding RestoreReceipt, Converter={StaticResource EmptyStringToVisibilityConverter}}" MaxHeight="76" IsReadOnly="True" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Style="{StaticResource VrcTextBox}"/>
                                     <TextBlock Text="{Binding RestoreStatus}" Foreground="{DynamicResource VrcMuted}" TextWrapping="Wrap" FontSize="12"/>
                                 </StackPanel>
                                 <StackPanel Visibility="{Binding ReviewingRestore, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -216,6 +217,7 @@
                                     Command="{Binding ReviewRestoreCommand}" Visibility="{Binding ReviewingRestore, Converter={StaticResource InverseBoolToVisConverter}}"/>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding ReviewingRestore, Converter={StaticResource BooleanToVisibilityConverter}}"
                                         IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}">
+                                <Button Content="Compare live roles" Command="{Binding CompareRolesCommand}" Margin="0,0,8,0"/>
                                 <Button Content="Edit selection" Command="{Binding EditRestoreCommand}" Margin="0,0,10,0"/>
                                 <Button Content="Restore selected roles" Command="{Binding RestoreRolesCommand}" Style="{StaticResource VrcPrimaryButton}"/>
                             </StackPanel>

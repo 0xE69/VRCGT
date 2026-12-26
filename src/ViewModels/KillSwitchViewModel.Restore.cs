@@ -72,7 +72,8 @@ public class SnapshotUserRoles : ObservableObject
 
 public record RestoreChoice(string UserId, string DisplayName, SnapshotRoleItem[] Roles)
 {
-    public string RoleSummary => string.Join(", ", Roles.Select(r => r.RoleName));
+    public string? Comparison { get; init; }
+    public string RoleSummary => Comparison ?? string.Join(", ", Roles.Select(r => r.RoleName));
 }
 
 public partial class KillSwitchViewModel
@@ -103,8 +104,40 @@ public partial class KillSwitchViewModel
         if (!value && !IsBusy && ReviewingRestore) EditRestore();
     }
 
+    [ObservableProperty] private string _restoreReceipt = "";
+
+    [RelayCommand]
+    private async Task CompareRolesAsync()
+    {
+        var snapshot = SelectedSnapshot;
+        if (snapshot == null || IsBusy || !ReviewingRestore) return;
+        var plan = RestorePlan;
+        var generation = _restoreGeneration;
+        bool Current() => generation == _restoreGeneration && ReviewingRestore && RestorePlan == plan &&
+            _mainViewModel.GroupId == snapshot.GroupId && _apiService.IsLoggedIn &&
+            _apiService.CurrentGroupId == snapshot.GroupId && _snapshotSession == _apiService.InvitationSession;
+        IsBusy = true;
+        try
+        {
+            var compared = new List<RestoreChoice>();
+            foreach (var user in plan)
+            {
+                if (!Current()) return;
+                var member = await _apiService.GetGroupMemberAsync(snapshot.GroupId, user.UserId);
+                if (!Current()) return;
+                bool known = member is { IsVerifiedMember: true, HasVerifiedRoles: true } && member.UserId == user.UserId;
+                compared.Add(user with { Comparison = string.Join("\n", user.Roles.Select(r =>
+                    $"{r.RoleName} · {(!known ? "Unknown" : member!.RoleIds.Contains(r.RoleId) ? "Already assigned" : "Missing")}")) });
+            }
+            if (Current()) RestorePlan = compared.ToArray();
+        }
+        catch { if (Current()) RestoreStatus = "Comparison unavailable. No roles changed."; }
+        finally { IsBusy = false; }
+    }
+
     public void ResetRestore(bool reload = false)
     {
+        RestoreReceipt = "";
         CloseSnapshot();
         Snapshots.Clear();
         RestoreStatus = "";
@@ -211,6 +244,7 @@ public partial class KillSwitchViewModel
 
     private void CloseSnapshot()
     {
+        RestoreReceipt = "";
         ++_restoreGeneration;
         ShowRestorePanel = false;
         SelectedSnapshot = null;
@@ -289,6 +323,8 @@ public partial class KillSwitchViewModel
         ProgressTotal = RestoreRoleCount;
         var restored = 0;
         var failed = 0;
+        var receipts = new List<string>();
+        RestoreReceipt = "";
         try
         {
             using var db = _openDatabase();
@@ -329,6 +365,7 @@ public partial class KillSwitchViewModel
                         else failed++;
                     }
 
+                    receipts.Add($"{user.DisplayName} ({user.UserId}) · {role.RoleName} ({role.RoleId}) · {(row.IsRestored ? "Restored" : "Unconfirmed")}");
                     if (row.IsRestored)
                     {
                         role.IsRestored = true;
@@ -341,6 +378,7 @@ public partial class KillSwitchViewModel
             if (Current())
             {
                 RestoreSearch = "";
+                RestoreReceipt = string.Join("\n", receipts);
                 RestoreStatus = $"Restored {SnapshotDisplay.Roles(restored)}."
                     + (failed > 0 ? $" Failed to restore {SnapshotDisplay.Roles(failed)}. Review the remaining selection." : "")
                     + (restored + failed < ProgressTotal ? " Skipped previously restored roles." : "");

@@ -124,12 +124,15 @@ internal static class SnapshotRestoreTests
         vm.ReviewRestoreCommand.Execute(null);
         Check(vm.ReviewingRestore && vm.RestorePlan.Select(u => u.UserId).SequenceEqual([Id(1), Id(2)]) &&
             vm.RestorePlan.All(u => u.RoleSummary == "Event host"), "Review must include precisely the checked user and role pairs");
+        Wait(vm.CompareRolesCommand.ExecuteAsync(null));
+        Check(vm.RestorePlan.All(u => u.RoleSummary.Contains("Missing")) && calls.Writes.Count == 0, "Live comparison wrote roles or missed differences");
         Render("SnapshotReview", 850, 635);
         vm.EditRestoreCommand.Execute(null);
         Check(vm.RestoreUserCount == 2 && !vm.ReviewingRestore && calls.Writes.Count == 0, "Review must not write to VRChat");
         vm.ReviewRestoreCommand.Execute(null);
         calls.FailUser = Id(2);
         Wait(vm.RestoreRolesCommand.ExecuteAsync(null));
+        Check(vm.RestoreReceipt.Contains("Restored") && vm.RestoreReceipt.Contains("Unconfirmed"), "Partial role receipts missing");
         Check(calls.Writes.SequenceEqual([(Id(1), "role-Event host"), (Id(2), "role-Event host")]) &&
               vm.RestoreUserCount == 1 && vm.RestoreRoleCount == 1 && recent.RestoredCount == 3,
             "A failed role should remain selected and a successful role should be disabled");
@@ -190,6 +193,9 @@ internal static class SnapshotRestoreTests
                 case "get_CurrentGroupId": return Group;
                 case "get_IsLoggedIn": return true;
                 case "get_InvitationSession": return Session;
+                case "GetGroupMemberAsync":
+                    return Task.FromResult(new GroupMemberApiResult { UserId = (string)args![1]!,
+                        IsVerifiedMember = true, HasVerifiedRoles = true, RoleIds = [] });
                 case "ChangeIncidentRoleAsync":
                     Check((string)args![0]! == Group && (bool)args[3]!, "Restore must only assign roles in the active group");
                     if (ChangeSession) Session++;

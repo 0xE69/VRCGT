@@ -50,8 +50,11 @@ public partial class MembersListViewModel : ObservableObject
     private string? _loadedGroup;
     private int _loadVersion;
 
+    internal Func<string,string,string[],string,bool> ReviewRemoval { get; set; } = Views.ActionReview.Confirm;
+    private readonly HashSet<(string User, string Role)> _uncertain = [];
     public void ResetGroup()
     {
+        _uncertain.Clear();
         _loadVersion++;
         _loadedGroup = null;
         _directory = new([]);
@@ -94,6 +97,7 @@ public partial class MembersListViewModel : ObservableObject
                 if (version != _loadVersion) return;
                 await _cacheService.SaveAsync(key, rows);
                 if (version != _loadVersion) return;
+                _uncertain.Clear();
                 Status = $"Refreshed {rows.Count:N0} members and saved them locally.";
             }
             else Status = rows == null ? "No saved roster. Choose Refresh." : $"Loaded {rows.Count:N0} members from SQLite.";
@@ -237,7 +241,16 @@ public partial class MembersListViewModel : ObservableObject
         Status = $"Assigning role {role.Name}...";
         try
         {
-            var success = await _apiService.AssignGroupRoleAsync(groupId, target.UserId, role.RoleId);
+            if (_uncertain.Contains((target.UserId, role.RoleId)))
+            {
+                Status = "Refresh the roster to verify the previous change first.";
+                return;
+            }
+            var session = _apiService.InvitationSession;
+            bool Valid() => _mainViewModel.GroupId == groupId && SelectedMember == target &&
+                _apiService.InvitationSession == session && Members.Contains(target);
+            var success = await _apiService.ChangeIncidentRoleAsync(groupId, target.UserId, role.RoleId, true, Valid);
+            if (!Valid()) return;
             if (success)
             {
                 var cacheStatus = await SaveMemberChangeAsync(groupId, target.UserId, role.RoleId, true);
@@ -245,12 +258,16 @@ public partial class MembersListViewModel : ObservableObject
                 target.RoleIds ??= new();
                 if (!target.RoleIds.Contains(role.RoleId)) target.RoleIds.Add(role.RoleId);
                 if (SelectedMember == target && !MemberRoles.Any(r => r.RoleId == role.RoleId)) MemberRoles.Add(role);
+                target.RoleOutcome = $"{role.Name} · assigned";
                 ReplaceMembers(Members.ToList());
                 Status = $"Role {role.Name} assigned.{cacheStatus}";
             }
             else
             {
-                Status = "Failed to assign role.";
+                _uncertain.Add((target.UserId, role.RoleId));
+                target.RoleOutcome = $"{role.Name} · unconfirmed";
+                ReplaceMembers(Members.ToList());
+                Status = $"{target.DisplayName} · {role.Name} · Change unconfirmed. Refresh membership before retrying.";
             }
         }
         catch (Exception ex)
@@ -277,19 +294,34 @@ public partial class MembersListViewModel : ObservableObject
         
         try
         {
-            var success = await _apiService.RemoveGroupRoleAsync(groupId, SelectedMember.UserId, role.RoleId);
+            if (_uncertain.Contains((target.UserId, role.RoleId)))
+            {
+                Status = "Refresh the roster to verify the previous change first.";
+                return;
+            }
+            var session = _apiService.InvitationSession;
+            bool Valid() => _mainViewModel.GroupId == groupId && SelectedMember == target &&
+                _apiService.InvitationSession == session && Members.Contains(target);
+            if (!Valid() || !ReviewRemoval("Remove role", groupId, [$"{target.DisplayName} · {target.UserId}"],
+                $"Remove {role.Name} ({role.RoleId}) from this member?") || !Valid()) return;
+            var success = await _apiService.ChangeIncidentRoleAsync(groupId, target.UserId, role.RoleId, false, Valid);
+            if (!Valid()) return;
             if (success)
             {
                 var cacheStatus = await SaveMemberChangeAsync(groupId, target.UserId, role.RoleId);
                 if (groupId != _mainViewModel.GroupId) return;
                 if (SelectedMember == target) MemberRoles.Remove(role);
                 target.RoleIds?.Remove(role.RoleId);
+                target.RoleOutcome = $"{role.Name} · removed";
                 ReplaceMembers(Members.ToList());
                 Status = $"Role {role.Name} removed.{cacheStatus}";
             }
             else
             {
-                Status = "Failed to remove role.";
+                _uncertain.Add((target.UserId, role.RoleId));
+                target.RoleOutcome = $"{role.Name} · unconfirmed";
+                ReplaceMembers(Members.ToList());
+                Status = $"{target.DisplayName} · {role.Name} · Change unconfirmed. Refresh membership before retrying.";
             }
         }
         catch (Exception ex)
@@ -374,7 +406,6 @@ public partial class MembersListViewModel : ObservableObject
         
         var pinned = new GroupBanTarget(groupId, target.UserId, target.DisplayName, _apiService.CurrentUserId ?? "");
         if (!await GroupBanWorkflow.CanBanAsync(_apiService, pinned)) { Status = "Ban permission unavailable."; return; }
-        if (System.Windows.MessageBox.Show($"Ban {target.DisplayName} ({target.UserId}) from {groupId}?", "Confirm group ban", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning) != System.Windows.MessageBoxResult.Yes) return;
         // Show moderation dialog
         var request = await Helpers.ModerationDialogHelper.ShowModerationDialogAsync(
             "ban",

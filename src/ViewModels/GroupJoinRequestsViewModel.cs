@@ -18,6 +18,14 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
     private readonly ISettingsService _settingsService;
     private Timer? _autoAcceptTimer;
     private int _session;
+    private long _rosterSession;
+    private string? _rosterActor;
+    private string? _rosterGroup;
+    private readonly Dictionary<(string User, string? Created), (string Action, JoinDecision Decision)> _results = new();
+    internal Func<string,string,string[],string,bool> Review { get; set; } = Views.ActionReview.Confirm;
+    private bool Current(string group) => _apiService.CurrentGroupId == group && !string.IsNullOrEmpty(_rosterActor) && _rosterGroup == group && ActiveGroup == group && _apiService.IsLoggedIn &&
+        _apiService.CurrentUserId == _rosterActor && _apiService.InvitationSession == _rosterSession;
+
     private string ActiveGroup => string.IsNullOrEmpty(_settingsService.CurrentGroupId)
         ? _settingsService.Settings.GroupId ?? "" : _settingsService.CurrentGroupId;
     public DateTime? LastCheckUtc { get; private set; }
@@ -26,6 +34,8 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
 
     public void ResetGroup()
     {
+        _results.Clear();
+        _rosterGroup = null;
         IsMonitoring = false;
         AutoAcceptEnabled = false;
         _session++;
@@ -160,17 +170,29 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
                 return;
             }
 
+            var login = _apiService.InvitationSession;
+            var actor = _apiService.CurrentUserId;
             var requests = await _apiService.GetGroupJoinRequestsAsync(groupId);
+            if (requests.Select(r => r.UserId).Distinct(StringComparer.OrdinalIgnoreCase).Count() != requests.Count)
+                throw new InvalidOperationException("Duplicate pending request");
+            if (login != _apiService.InvitationSession || actor != _apiService.CurrentUserId) return;
             if (session != _session || groupId != ActiveGroup) return;
             LastCheckUtc = DateTime.UtcNow;
             LastCheckFailed = false;
 
             Application.Current.Dispatcher.Invoke(() =>
             {
+                if (_rosterGroup != groupId || _rosterActor != actor) _results.Clear();
+                _rosterGroup = groupId;
+                _rosterSession = login;
+                _rosterActor = actor;
                 JoinRequests.Clear();
                 foreach (var request in requests)
                 {
-                    JoinRequests.Add(new JoinRequestItemViewModel(request, this));
+                    var row = new JoinRequestItemViewModel(request, this);
+                    if (_results.TryGetValue((request.UserId, request.CreatedAt), out var last))
+                        row.Outcome = Describe(last.Action, last.Decision);
+                    JoinRequests.Add(row);
                 }
 
                 TotalRequests = JoinRequests.Count;
@@ -254,22 +276,22 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
 
     private async Task AutoAcceptPendingAsync(int session, string groupId)
     {
-        var requestsToAccept = FilteredJoinRequests.Where(r => !r.IsProcessing).ToList();
+        var requestsToAccept = FilteredJoinRequests.Where(r => !r.IsProcessing && r.Outcome == "").ToList();
         
         if (requestsToAccept.Count == 0)
             return;
 
         StatusMessage = $"Auto-accepting {requestsToAccept.Count} requests...";
-        bool CanSend() => session == _session && IsMonitoring && AutoAcceptEnabled && groupId == ActiveGroup;
+        bool CanSend() => session == _session && IsMonitoring && AutoAcceptEnabled && Current(groupId);
 
         foreach (var request in requestsToAccept)
         {
             if (!CanSend()) return;
-            await AcceptRequestAsync(request, groupId, CanSend);
+            if (await Decide(request, groupId, "accept", CanSend) != JoinDecision.Confirmed) break;
             await Task.Delay(500); // Rate limiting
         }
 
-        await LoadJoinRequestsAsync();
+        if (CanSend()) StatusMessage = "Automatic review complete. See each request for its result.";
     }
 
     [RelayCommand]
@@ -298,143 +320,81 @@ public partial class GroupJoinRequestsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task ApproveSelectedAsync()
-    {
-        var groupId = ActiveGroup;
-        var session = _session;
-        bool CanSend() => session == _session && groupId == ActiveGroup;
-        var selectedRequests = JoinRequests.Where(r => r.IsSelected).ToList();
-        if (selectedRequests.Count == 0)
-        {
-            MessageBox.Show("Please select at least one request to approve.", "No Selection", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        try
-        {
-            IsLoading = true;
-            var successCount = 0;
-            var failCount = 0;
-
-            foreach (var requestVM in selectedRequests)
-            {
-                if (!CanSend()) return;
-                var success = await AcceptRequestAsync(requestVM, groupId, CanSend);
-                if (success)
-                {
-                    successCount++;
-                }
-                else
-                {
-                    failCount++;
-                }
-
-                // Small delay to avoid rate limiting
-                await Task.Delay(500);
-            }
-
-            StatusMessage = $"Approved: {successCount} succeeded, {failCount} failed";
-            MessageBox.Show($"Approved {successCount} requests successfully.\n{failCount} failed.", "Approval Complete", MessageBoxButton.OK, MessageBoxImage.Information);
-
-            // Refresh the list
-            await LoadJoinRequestsAsync();
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Error approving requests: {ex.Message}";
-            MessageBox.Show($"Failed to approve requests: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-        finally
-        {
-            IsLoading = false;
-            UpdateSelectedCount();
-        }
-    }
+    private Task ApproveSelectedAsync() => ApplyAsync("accept");
 
     [RelayCommand]
-    private async Task RejectSelectedAsync()
+    private Task RejectSelectedAsync() => ApplyAsync("reject");
+
+    private static string Describe(string action, JoinDecision result) => result switch
     {
-        var groupId = ActiveGroup;
+        JoinDecision.Confirmed => action == "accept" ? "Approved" : "Rejected",
+        JoinDecision.Rejected => $"Server refused {action} · Select to retry",
+        JoinDecision.Unknown => "Unconfirmed · Check in VRChat",
+        _ => ""
+    };
+
+    private async Task ApplyAsync(string action)
+    {
+        var group = ActiveGroup;
         var session = _session;
-        bool CanSend() => session == _session && groupId == ActiveGroup;
-        var selectedRequests = JoinRequests.Where(r => r.IsSelected).ToList();
-        if (selectedRequests.Count == 0)
-        {
-            MessageBox.Show("Please select at least one request to reject.", "No Selection", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        var result = MessageBox.Show($"Are you sure you want to reject {selectedRequests.Count} join request(s)?", 
-            "Confirm Rejection", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-        
-        if (result != MessageBoxResult.Yes)
-            return;
-
+        bool Valid() => session == _session && Current(group);
+        if (IsLoading || !Valid()) return;
+        var rows = FilteredJoinRequests.Where(r => r.IsSelected && !r.IsProcessing).ToArray();
+        if (rows.Length == 0) return;
+        IsLoading = true;
         try
         {
-            IsLoading = true;
-            var successCount = 0;
-            var failCount = 0;
-
-            if (string.IsNullOrEmpty(groupId))
+            var targets = new List<JoinRequestItemViewModel>();
+            List<GroupJoinRequest>? fresh = null;
+            foreach (var row in rows)
             {
-                MessageBox.Show("No group configured.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
+                var key = (row.Request.UserId, row.Request.CreatedAt);
+                if (_results.TryGetValue(key, out var previous))
+                {
+                    if (previous.Decision != JoinDecision.Rejected || action != previous.Action ||
+                        string.IsNullOrWhiteSpace(key.CreatedAt)) continue;
+                    fresh ??= await _apiService.GetGroupJoinRequestsAsync(group);
+                    if (!Valid()) return;
+                    if (fresh.Count(r => r.UserId == key.UserId) != 1 ||
+                        !fresh.Any(r => r.UserId == key.UserId && r.CreatedAt == key.CreatedAt)) continue;
+                }
+                targets.Add(row);
             }
-
-            foreach (var requestVM in selectedRequests)
+            if (targets.Count == 0) { StatusMessage = "No eligible requests. Check unconfirmed decisions in VRChat."; return; }
+            if (!Review(action == "accept" ? "Approve requests" : "Reject requests", group,
+                targets.Select(r => $"{r.Request.DisplayName}  ·  {r.Request.UserId}").ToArray(),
+                "Only the listed requests will be processed. Unconfirmed decisions are excluded.")) return;
+            int confirmed = 0;
+            foreach (var row in targets)
             {
-                if (!CanSend()) return;
-                StatusMessage = $"Rejecting {requestVM.Request.DisplayName}...";
-                requestVM.IsProcessing = true;
-
-                var success = await _apiService.RespondToGroupJoinRequestAsync(groupId, requestVM.Request.UserId, "reject", CanSend);
-
-                if (success)
-                {
-                    successCount++;
-                }
-                else
-                {
-                    failCount++;
-                }
-
-                requestVM.IsProcessing = false;
-
-                // Small delay to avoid rate limiting
-                await Task.Delay(500);
+                if (!Valid()) return;
+                if (!row.IsSelected || !FilteredJoinRequests.Contains(row)) break;
+                if (await Decide(row, group, action, Valid) == JoinDecision.Confirmed) confirmed++;
+                else break;
+                if (row != targets[^1]) await Task.Delay(500);
             }
-
-            StatusMessage = $"Rejected: {successCount} succeeded, {failCount} failed";
-            MessageBox.Show($"Rejected {successCount} requests successfully.\n{failCount} failed.", "Rejection Complete", MessageBoxButton.OK, MessageBoxImage.Information);
-
-            // Refresh the list
-            await LoadJoinRequestsAsync();
+            if (Valid()) StatusMessage = $"{confirmed} of {targets.Count} confirmed. Review individual results before retrying.";
         }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Error rejecting requests: {ex.Message}";
-            MessageBox.Show($"Failed to reject requests: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-        finally
-        {
-            IsLoading = false;
-            UpdateSelectedCount();
-        }
+        catch { if (Valid()) StatusMessage = "Could not verify pending requests. Refresh before retrying."; }
+        finally { IsLoading = false; UpdateSelectedCount(); }
     }
 
-    private async Task<bool> AcceptRequestAsync(JoinRequestItemViewModel requestVM, string groupId, Func<bool> canSend)
+    private async Task<JoinDecision> Decide(JoinRequestItemViewModel row, string group, string action, Func<bool> valid)
     {
-        if (string.IsNullOrEmpty(groupId))
-            return false;
-
-        StatusMessage = $"Accepting {requestVM.Request.DisplayName}...";
-        requestVM.IsProcessing = true;
-
-        var success = await _apiService.RespondToGroupJoinRequestAsync(groupId, requestVM.Request.UserId, "accept", canSend);
-        
-        requestVM.IsProcessing = false;
-        return success;
+        var key = (row.Request.UserId, row.Request.CreatedAt);
+        bool Ready() => valid() && JoinRequests.Contains(row) && key == (row.Request.UserId, row.Request.CreatedAt);
+        if (!Ready() || (_results.TryGetValue(key, out var prior) && prior.Decision != JoinDecision.Rejected))
+            return JoinDecision.Stopped;
+        row.IsProcessing = true;
+        JoinDecision result;
+        try { result = await _apiService.DecideJoinAsync(group, key.UserId, action, Ready); }
+        catch { result = JoinDecision.Unknown; }
+        finally { row.IsProcessing = false; }
+        if (!Ready()) return JoinDecision.Stopped;
+        if (result != JoinDecision.Stopped) _results[key] = (action, result);
+        row.Outcome = Describe(action, result);
+        row.IsSelected = false;
+        return result;
     }
 
     [RelayCommand]
@@ -465,6 +425,7 @@ public partial class JoinRequestItemViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isProcessing;
+    [ObservableProperty] private string _outcome = "";
 
     [ObservableProperty]
     private bool _isEnriched;

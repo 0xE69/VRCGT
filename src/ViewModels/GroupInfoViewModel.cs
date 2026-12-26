@@ -51,6 +51,7 @@ public partial class GroupInfoViewModel : ObservableObject
         }
         StatisticsUrl = $"https://search.vrcwwt.com/groups/{Uri.EscapeDataString(groupId)}/";
         var key = $"vrc_search_stats_{groupId}";
+        var previous = Statistics == null ? "" : StatisticsStatus;
         StatisticsStatus = "Loading member history…";
         try
         {
@@ -59,19 +60,23 @@ public partial class GroupInfoViewModel : ObservableObject
             if (cached?.Stats?.GroupId == groupId)
             {
                 Statistics = cached.Stats;
-                StatisticsStatus = $"Saved locally {cached.SavedAt.LocalDateTime:g}";
+                var label = DateTimeOffset.UtcNow - cached.SavedAt >= TimeSpan.FromHours(12) ? "Older cache" : "Cached";
+                previous = StatisticsStatus = $"{label} · {cached.SavedAt.LocalDateTime:g}";
                 if (!refresh && DateTimeOffset.UtcNow - cached.SavedAt < TimeSpan.FromHours(12)) return;
             }
             var fresh = await _search.GetAsync(groupId);
             if (request != _statsRequest) return;
             Statistics = fresh;
-            await _cacheService.SaveAsync(key, new CachedStatistics(DateTimeOffset.UtcNow, fresh));
-            if (request == _statsRequest) StatisticsStatus = "Public statistics updated.";
+            var fetched = DateTimeOffset.UtcNow;
+            previous = StatisticsStatus = $"Fetched · {fetched.LocalDateTime:g}";
+            try { await _cacheService.SaveAsync(key, new CachedStatistics(fetched, fresh)); }
+            catch { if (request == _statsRequest) StatisticsStatus += " · Save failed"; }
         }
-        catch (Exception ex)
+        catch
         {
             if (request == _statsRequest)
-                StatisticsStatus = (Statistics == null ? "" : "Showing last available figures. ") + ex.Message;
+                StatisticsStatus = Statistics == null ? "Public history unavailable" :
+                    previous.Replace(" · Refresh failed", "") + " · Refresh failed";
         }
     }
 

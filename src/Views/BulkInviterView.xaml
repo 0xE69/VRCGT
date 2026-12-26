@@ -47,6 +47,7 @@
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
                                     <DockPanel Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right" Content="Preview IDs" Click="Preview_Click" IsEnabled="{Binding CanEditSource}" ToolTip="Check local history without sending" Margin="6,0,0,0"/>
                                         <Button DockPanel.Dock="Right" Content="Load text file" Command="{Binding LoadFromFileCommand}"/>
                                         <TextBlock Text="One VRChat user ID per line" VerticalAlignment="Center" Foreground="{DynamicResource VrcMuted}"/>
                                     </DockPanel>
@@ -196,7 +197,7 @@
                                 <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="Name" Binding="{Binding DisplayName}" Width="1.1*" MinWidth="84"/>
                                 <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="User ID" Binding="{Binding UserId}" Width="2*" MinWidth="104"/>
                                 <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="Trust" Binding="{Binding TrustLevel}" Width="96"/>
-                                <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="18+" Binding="{Binding IsAgeVerified}" Width="61"/>
+                                <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="18+" Binding="{Binding AgeDisplay}" Width="61"/>
                                 <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="Result" Binding="{Binding OutcomeDisplay}" Width="96"/>
                                 <DataGridTextColumn ElementStyle="{StaticResource ResultCell}" Header="Detail" Binding="{Binding Detail}" Width="1.4*" MinWidth="76"/>
                             </DataGrid.Columns>

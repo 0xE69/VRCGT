@@ -235,7 +235,7 @@
                                             <!-- World Name -->
                                             <StackPanel Grid.Column="0">
                                                 <TextBlock Text="{Binding WorldName}" ToolTip="{Binding WorldName}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource VrcText}" FontWeight="SemiBold" FontSize="14"/>
-                                                <TextBlock Text="{Binding OpenerLabel}" ToolTip="{Binding OpenedById}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource VrcAccent}" FontSize="12"/>
+                                                <TextBlock Text="{Binding OpenerLabel}" ToolTip="{Binding OpenerLabel}" TextWrapping="Wrap" Foreground="{DynamicResource VrcAccent}" FontSize="12"/>
                                                 <TextBlock Text="{Binding InstanceId}" ToolTip="{Binding InstanceId}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource VrcSubtle}" FontSize="12"/>
                                             </StackPanel>
 

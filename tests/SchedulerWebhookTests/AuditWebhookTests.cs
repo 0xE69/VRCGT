@@ -53,6 +53,7 @@ public static class AuditWebhookTests
         await audit.RefreshLogsAsync();
         audit.StopPolling();
         Check(handler.Paths.SequenceEqual(["/member", "/invite", "/member"]), "audit poll misrouted or repeated events");
+        Check(audit.DeliveryPending == 0 && audit.DeliveryConfirmed == 2 && audit.DeliveryFailures == 1, "Incorrect delivery receipt");
         Check(db.Sent.SequenceEqual(["join", "accepted"]), "wrong success markers for failed or skipped events");
 
         await CheckLivePagingAsync(settings, discord);

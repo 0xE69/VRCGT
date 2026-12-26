@@ -43,6 +43,17 @@ static class AuditFetchTests
             status = HttpStatusCode.OK;
             Check(await api.GetGroupAsync(id, requireSuccess: true) == null, "Missing response ID accepted");
         });
+        yield return ("Join decision transport distinguishes refusal from uncertainty", async () =>
+        {
+            var status = HttpStatusCode.Forbidden;
+            using var http = new HttpClient(new Handler(() => Response(status), Enumerable.Repeat("/groups/group/requests/member",3).ToArray(), HttpMethod.Put)) { BaseAddress = new("https://offline.invalid/") };
+            using var api = new VRChatApiService(http);
+            Check(await api.DecideJoinAsync("group","member","reject",()=>true) == JoinDecision.Rejected, "403 not recognized");
+            status = HttpStatusCode.ServiceUnavailable;
+            Check(await api.DecideJoinAsync("group","member","accept",()=>true) == JoinDecision.Unknown, "503 allowed retry");
+            status = HttpStatusCode.OK;
+            Check(await api.DecideJoinAsync("group","member","accept",()=>true) == JoinDecision.Confirmed, "200 unconfirmed");
+        });
         yield return ("Stopped join decisions do not dispatch after the network wait", async () =>
         {
             var handler = new Handler(() => throw new Exception("Unexpected dispatch"));
@@ -150,14 +161,14 @@ static class AuditFetchTests
             Check(!statuses.Any(s => s.Contains("Old group connection")) && statuses[^1].Contains("No new logs"), "Stale request overwrote current status");
         });
     }
-    private sealed class Handler(Func<HttpResponseMessage> next, string[]? expectedPaths = null) : HttpMessageHandler
+    private sealed class Handler(Func<HttpResponseMessage> next, string[]? expectedPaths = null, HttpMethod? expectedMethod = null) : HttpMessageHandler
     {
         public Func<HttpResponseMessage> Next = next;
         public int Calls;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             var uri = request.RequestUri!;
-            if (uri.Host != "offline.invalid" || request.Method != HttpMethod.Get ||
+            if (uri.Host != "offline.invalid" || request.Method != (expectedMethod ?? HttpMethod.Get) ||
                 (expectedPaths == null ? !uri.AbsolutePath.EndsWith("/auditLogs") : uri.AbsolutePath != expectedPaths.ElementAtOrDefault(Calls)))
                 throw new Exception("Unexpected endpoint");
             Calls++; return Task.FromResult(Next());

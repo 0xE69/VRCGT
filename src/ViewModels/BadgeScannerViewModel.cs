@@ -415,42 +415,9 @@ public partial class BadgeScannerViewModel : ObservableObject
     [RelayCommand]
     private Task KickAllUnverifiedAsync() => KickAsync(selectedOnly: false);
 
-    private static bool ConfirmKicks(string group, string[] targets)
-    {
-        var dialog = new Window
-        {
-            Owner = Application.Current.MainWindow, Title = "Review member removals",
-            Width = 630, Height = 480, MinWidth = 440, MinHeight = 300,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner
-        };
-        dialog.SetResourceReference(Window.BackgroundProperty, "VrcSurface");
-        dialog.SetResourceReference(Window.ForegroundProperty, "VrcText");
-        var panel = new DockPanel { Margin = new Thickness(20) };
-        dialog.Content = panel;
-        var heading = new TextBlock
-        {
-            Text = $"Kick up to {targets.Length:N0} members from {group}?\n" +
-                "This includes members hidden by filters. Each profile will be checked again. Removed members must rejoin.",
-            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14)
-        };
-        DockPanel.SetDock(heading, Dock.Top);
-        panel.Children.Add(heading);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(0, 14, 0, 0) };
-        DockPanel.SetDock(actions, Dock.Bottom);
-        panel.Children.Add(actions);
-        var cancel = new Button { Content = "Cancel", IsCancel = true, IsDefault = true, MinWidth = 92 };
-        var confirm = new Button { Content = $"Kick {targets.Length:N0} members", Margin = new Thickness(10, 0, 0, 0) };
-        confirm.SetResourceReference(Button.StyleProperty, "VrcDangerButton");
-        confirm.Click += (_, _) => dialog.DialogResult = true;
-        actions.Children.Add(cancel);
-        actions.Children.Add(confirm);
-        var list = new ListBox { ItemsSource = targets };
-        list.SetResourceReference(ListBox.BackgroundProperty, "VrcInput");
-        list.SetResourceReference(ListBox.ForegroundProperty, "VrcText");
-        panel.Children.Add(list);
-        return dialog.ShowDialog() == true;
-    }
+    private static bool ConfirmKicks(string group, string[] targets) =>
+        Views.ActionReview.Confirm("Kick members", group, targets,
+            "Includes selected members hidden by filters. Profiles will be checked again. Removed members must rejoin.");
 
     private async Task KickAsync(bool selectedOnly)
     {

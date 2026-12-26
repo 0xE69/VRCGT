@@ -61,7 +61,7 @@ internal static class MemberReviewTests
         }).ToList();
         calls.Members = rows.Take(12).ToList();
         Wait(cache.SaveAsync($"group_members_{group}", calls.Members));
-        var roster = new MembersListViewModel(api, main, cache);
+        var roster = new MembersListViewModel(api, main, cache) { ReviewRemoval = (_,_,_,_) => true };
         Wait(roster.EnsureRosterAsync(group));
         Check(calls.Lists == 0 && calls.RoleRequests == 1 && roster.Members[0].RoleSummary == "Event host, Moderator",
             "Existing member cache should use one role lookup without fetching members");
@@ -195,6 +195,11 @@ internal static class MemberReviewTests
             {
                 case "GetGroupRolesAsync": RoleRequests++; return Task.FromResult(Roles);
                 case "GetGroupMembersAsync": Lists++; RequireComplete = args![2] is true; return Task.FromResult(Members);
+                case "get_InvitationSession": return 1L;
+                case "ChangeIncidentRoleAsync":
+                    if (!((Func<bool>)args![4]!)()) return Task.FromResult(false);
+                    LastRole = (string)args[2]!;
+                    return Task.FromResult(true);
                 case "RemoveGroupRoleAsync":
                 case "AssignGroupRoleAsync": LastRole = (string)args![2]!; return Task.FromResult(true);
                 default: throw new InvalidOperationException("Unexpected API call " + method.Name);

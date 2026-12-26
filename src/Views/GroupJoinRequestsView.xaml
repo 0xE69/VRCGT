@@ -109,6 +109,7 @@
                                                         <Run Text="{Binding Request.DisplayName}" Foreground="{DynamicResource VrcText}" />
                                                     </Hyperlink>
                                                 </TextBlock>
+                                                <TextBlock Text="{Binding Outcome}" Foreground="{DynamicResource VrcAccent}" TextWrapping="Wrap" FontSize="12" Visibility="{Binding Outcome, Converter={StaticResource EmptyStringToVisibilityConverter}}"/>
                                                 <TextBlock Text="{Binding Request.UserId}" FontFamily="Consolas" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Request.UserId}" Margin="0,3,0,0" Foreground="{DynamicResource VrcMuted}" />
                                             </StackPanel>
                                             <DockPanel Grid.Column="3" VerticalAlignment="Center">

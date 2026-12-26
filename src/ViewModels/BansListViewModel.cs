@@ -233,7 +233,6 @@ public partial class BansListViewModel : ObservableObject
                 t => GroupBanWorkflow.CanBanAsync(_apiService, t),
                 async t =>
                 {
-                    if (System.Windows.MessageBox.Show($"Ban {t.DisplayName} ({t.UserId}) from {t.GroupId}?", "Confirm group ban", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning) != System.Windows.MessageBoxResult.Yes) return null;
                     return await ModerationDialogHelper.ShowModerationDialogAsync("ban", t.GroupId, t.UserId, t.DisplayName);
                 },
                 (t, request) => ModerationDialogHelper.ExecuteModerationActionAsync(t.GroupId, request, _apiService, _moderationService));

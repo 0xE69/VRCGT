@@ -52,6 +52,25 @@ public partial class OperationsWindow : Window
         }
     }
 
+    private async void Session_Click(object sender, RoutedEventArgs e)
+    {
+        if (_checking || !Bulk.CanEditSource) return;
+        if (Accounts.SelectedItem is not BulkInviteAccount row) { CheckStatus.Text = "Choose an account first."; return; }
+        if (!row.IsSignedIn) { CheckStatus.Text = "Sign in again before checking this account."; return; }
+        if (row.Api.GroupInviteRetryAfterUtc > DateTimeOffset.UtcNow) { CheckStatus.Text = "Wait for the account cooldown."; return; }
+        try
+        {
+            _checking = true;
+            CheckStatus.Text = "Checking sign-in…";
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var result = await row.CheckAsync(timeout.Token);
+            CheckStatus.Text = result == SessionCheck.Changed || !Bulk.Accounts.Contains(row)
+                ? "Account changed. Check again."
+                : $"{row.DisplayName}   ·   {row.SessionHealth}   ·   Last verified {row.LastLogin}";
+        }
+        finally { _checking = false; }
+    }
+
     private async void Check_Click(object sender, RoutedEventArgs e)
     {
         if (_checking || !Bulk.CanEditSource) return;
@@ -101,6 +120,7 @@ public partial class OperationsWindow : Window
                 Rotate.IsChecked = policy.Rotate;
             }
             Last.Text = $"Database {size / 1048576d:N1} MB   ·   Last regular backup {policy.LastUtc?.ToLocalTime().ToString("g") ?? "never"}   ·   {copies.Length} saved copies ({copies.Sum(c => c.Bytes) / 1048576d:N1} MB)";
+            Last.Text += "\n" + _recovery.Forecast(policy.Days, policy.Rotate);
             Last.ToolTip = _db.Backups;
             Copies.ItemsSource = copies;
             Copies.SelectedItem = copies.FirstOrDefault(c => c.File == selected) ?? copies.FirstOrDefault();

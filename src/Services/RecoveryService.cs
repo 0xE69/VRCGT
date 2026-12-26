@@ -153,6 +153,14 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
         return [row.GetInt64(0), row.GetInt64(1), row.GetInt64(2)];
     }
 
+    public string Forecast(int frequency, bool rotate)
+    {
+        var size = new FileInfo(workspace.DatabasePath).Length;
+        var scheduled = frequency == 0 ? 0 : (int)Math.Ceiling(30d / frequency);
+        var estimate = size * (rotate ? Math.Min(10, scheduled) : scheduled);
+        return $"Next 30 days · {scheduled} scheduled · about {estimate / 1048576d:N1} MB at current size, excluding manual copies";
+    }
+
     public string Compare(string file)
     {
         var temp = Unpack(file);
@@ -161,7 +169,8 @@ public sealed class RecoveryService(WorkspaceDatabase workspace)
             var saved = Counts(temp);
             var live = Counts(workspace.DatabasePath);
             string[] labels = ["Audit records", "Cached memberships", "Security incidents"];
-            return "Verified   •   Backup → current workspace\n" + string.Join("     ", labels.Select((s,i) => $"{s}   {saved[i]:N0} → {live[i]:N0}"));
+            var bytes = new FileInfo(temp).Length;
+            return $"Verified rehearsal · {bytes / 1048576d:N1} MB · Active workspace unchanged\nBackup → current workspace\n" + string.Join("     ", labels.Select((s,i) => $"{s}   {saved[i]:N0} → {live[i]:N0}"));
         }
         finally { File.Delete(temp); }
     }

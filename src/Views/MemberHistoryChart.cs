@@ -14,6 +14,7 @@ public sealed class MemberHistoryChart : FrameworkElement
         if (_targets.Length == 0) return;
         var x = e.GetPosition(this).X;
         var target = _targets.MinBy(p => Math.Abs(p.Point.X - x));
+        if (Math.Abs(target.Point.X - x) > 18) { _hover.IsOpen = false; return; }
         _hover.Content = $"{DateTimeOffset.FromUnixTimeSeconds(target.Value.Timestamp).LocalDateTime:dd MMM HH:mm}   ·   {target.Value.Members:N0}";
         _hover.PlacementTarget = this;
         _hover.Placement = System.Windows.Controls.Primitives.PlacementMode.Relative;
@@ -38,19 +39,44 @@ public sealed class MemberHistoryChart : FrameworkElement
         set => SetValue(HistoryProperty, value);
     }
 
+    internal static HashSet<int> Breaks(IReadOnlyList<MemberHistoryPoint> ordered, bool hourly)
+    {
+        var starts = new HashSet<int>();
+        // Public scans may be weekly. Infer cadence only from a series, never one isolated gap.
+        var intervals = ordered.Zip(ordered.Skip(1), (a, b) => b.Timestamp - a.Timestamp)
+            .Where(seconds => seconds > 0).Order().ToArray();
+        long gap = hourly ? 7200 : 36 * 3600;
+        if (!hourly && intervals.Length >= 3)
+            gap = Math.Max(gap, 2 * intervals[(intervals.Length - 1) / 2]);
+        long? previous = null;
+        var index = 0;
+        foreach (var sample in ordered)
+        {
+            if (sample.Members is null or < 0) { previous = null; continue; }
+            if (previous == null || sample.Timestamp - previous > gap)
+                starts.Add(index);
+            previous = sample.Timestamp;
+            index++;
+        }
+        return starts;
+    }
+
     protected override void OnRender(DrawingContext drawing)
     {
         base.OnRender(drawing);
         _hover.IsOpen = false;
         _targets = [];
         drawing.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
-        var samples = History?.Points?.Where(p => p.Members >= 0 && p.Timestamp is >= 0 and <= 253402300799)
-            .OrderBy(p => p.Timestamp).ToList();
+        _hover.IsOpen = false;
+        var ordered = History?.Points?.Where(p => p.Timestamp is >= 0 and <= 253402300799)
+            .OrderBy(p => p.Timestamp).ToList() ?? [];
+        var starts = Breaks(ordered, DataContext is ViewModels.DashboardViewModel { Metric: 3 });
+        var samples = ordered.Where(p => p.Members >= 0).ToList();
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var muted = (Brush)FindResource("VrcMuted");
         FormattedText Label(string text) => new(text, System.Globalization.CultureInfo.CurrentCulture,
             System.Windows.FlowDirection.LeftToRight, new Typeface("Segoe UI"), 12, muted, dpi);
-        if (samples == null || samples.Count == 0)
+        if (samples.Count == 0)
         {
             drawing.DrawText(Label(DataContext is ViewModels.DashboardViewModel dashboard ? dashboard.Empty : "No member history available."), new Point(0, 10));
             return;
@@ -81,10 +107,17 @@ public sealed class MemberHistoryChart : FrameworkElement
             var area = new StreamGeometry();
             using (var path = area.Open())
             {
-                path.BeginFigure(new Point(points[0].X, bottom), true, false);
-                path.LineTo(points[0], false, false);
-                path.PolyLineTo(points[1..], true, false);
-                path.LineTo(new Point(points[^1].X, bottom), false, false);
+                for (int i = 0; i < points.Length; i++)
+                {
+                    if (starts.Contains(i))
+                    {
+                        path.BeginFigure(new Point(points[i].X, bottom), true, false);
+                        path.LineTo(points[i], false, false);
+                    }
+                    else path.LineTo(points[i], true, false);
+                    if (i == points.Length - 1 || starts.Contains(i + 1))
+                        path.LineTo(new Point(points[i].X, bottom), false, false);
+                }
             }
             var accent = (color as SolidColorBrush)?.Color ?? Colors.Transparent;
             var fill = new LinearGradientBrush(Color.FromArgb(54, accent.R, accent.G, accent.B),

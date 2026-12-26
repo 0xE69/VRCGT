@@ -820,14 +820,19 @@ public partial class InstanceUserViewModel : ObservableObject
     internal void NotifyEligibilityChanged()
     {
         OnPropertyChanged(nameof(CanInvite));
-        if (_isSelected && !CanInvite)
-        {
-            SetProperty(ref _isSelected, false, nameof(IsSelected));
-            _parent.UpdateInstanceUserSelectedCount();
-        }
+        if (!IsSelected || CanInvite) return;
+        // Eligibility changes are automatic, not edits to the user's invite plan.
+        _clearingIneligible = true;
+        try { IsSelected = false; }
+        finally { _clearingIneligible = false; }
     }
 
-    partial void OnIsSelectedChanged(bool value) => _parent.OnEncounterSelectionEdited();
+    private bool _clearingIneligible;
+    partial void OnIsSelectedChanged(bool value)
+    {
+        if (_clearingIneligible) _parent.UpdateInstanceUserSelectedCount();
+        else _parent.OnEncounterSelectionEdited();
+    }
 
     public string TimeInInstance
     {

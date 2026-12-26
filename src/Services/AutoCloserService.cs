@@ -240,14 +240,7 @@ public class AutoCloserService : IAutoCloserService, IDisposable
             var instances = await LoadInstancesAsync(session.Group.GroupId, preview: false);
             if (!IsCurrent(session)) return;
             int protectedCount = 0, unknown = 0;
-            var allowedRegions = string.IsNullOrWhiteSpace(settings.AutoCloserAllowedRegions)
-                ? null
-                : settings.AutoCloserAllowedRegions.Split(',').Select(r => r.Trim().ToLower()).ToList();
-            
-            var allowedAccess = string.IsNullOrWhiteSpace(settings.AutoCloserAllowedAccessTypes)
-                ? null
-                : settings.AutoCloserAllowedAccessTypes.Split(',').Select(a => a.Trim().ToLower()).Where(a => a.Length > 0).ToList();
-            
+            var (allowedRegions, allowedAccess) = Rules(settings);
             foreach (var instance in instances)
             {
                 // Skip instances we recently closed — VRChat keeps soft-closed instances
@@ -265,37 +258,8 @@ public class AutoCloserService : IAutoCloserService, IDisposable
                     if (whitelist.ContainsKey(instance.OpenedById)) { protectedCount++; continue; }
                 }
 
-                var shouldClose = false;
-                var reason = "";
-                
-                // Check age gate requirement
-                if (settings.AutoCloserRequireAgeGate && !instance.AgeGated)
-                {
-                    shouldClose = true;
-                    reason = "Instance is not age-gated (18+)";
-                }
-                
-                // Check region restriction
-                if (!shouldClose && allowedRegions != null && allowedRegions.Count > 0)
-                {
-                    if (!IsRegionAllowed(instance.Region, allowedRegions))
-                    {
-                        shouldClose = true;
-                        reason = $"Instance region '{instance.Region}' is not in allowed regions";
-                    }
-                }
-                
-                // Check access type restriction (e.g., only allow Group / Group+, close Public)
-                if (!shouldClose && allowedAccess != null && allowedAccess.Count > 0)
-                {
-                    if (!IsAccessAllowed(instance.AccessType, allowedAccess))
-                    {
-                        shouldClose = true;
-                        reason = $"Instance access '{instance.AccessType ?? "unknown"}' is not in allowed access types";
-                    }
-                }
-                
-                if (shouldClose)
+                var reason = RuleReason(instance, settings, allowedRegions, allowedAccess);
+                if (reason.Length != 0)
                 {
                     LoggingService.Warn("AUTO-CLOSER", $"Closing instance: {instance.WorldName} ({instance.InstanceId}) - {reason}");
                     
@@ -401,6 +365,61 @@ public class AutoCloserService : IAutoCloserService, IDisposable
         };
     }
     
+    private static (List<string>?, List<string>?) Rules(AppSettings settings)
+    {
+        var allowedRegions = string.IsNullOrWhiteSpace(settings.AutoCloserAllowedRegions)
+            ? null
+            : settings.AutoCloserAllowedRegions.Split(',').Select(r => r.Trim().ToLower()).ToList();
+
+        var allowedAccess = string.IsNullOrWhiteSpace(settings.AutoCloserAllowedAccessTypes)
+            ? null
+            : settings.AutoCloserAllowedAccessTypes.Split(',').Select(a => a.Trim().ToLower()).Where(a => a.Length > 0).ToList();
+
+        return (allowedRegions, allowedAccess);
+    }
+
+    internal static string Explain(GroupInstanceInfo instance, AppSettings settings)
+    {
+        var (regions, access) = Rules(settings);
+        var reason = RuleReason(instance, settings, regions, access);
+        return reason == "" ? "Passes saved rules" : "Matches close rule · " + reason;
+    }
+
+    private static string RuleReason(GroupInstanceInfo instance, AppSettings settings, List<string>? allowedRegions, List<string>? allowedAccess)
+    {
+        var shouldClose = false;
+        var reason = "";
+
+        // Check age gate requirement
+        if (settings.AutoCloserRequireAgeGate && !instance.AgeGated)
+        {
+            shouldClose = true;
+            reason = "Instance is not age-gated (18+)";
+        }
+
+        // Check region restriction
+        if (!shouldClose && allowedRegions != null && allowedRegions.Count > 0)
+        {
+            if (!IsRegionAllowed(instance.Region, allowedRegions))
+            {
+                shouldClose = true;
+                reason = $"Instance region '{instance.Region}' is not in allowed regions";
+            }
+        }
+
+        // Check access type restriction (e.g., only allow Group / Group+, close Public)
+        if (!shouldClose && allowedAccess != null && allowedAccess.Count > 0)
+        {
+            if (!IsAccessAllowed(instance.AccessType, allowedAccess))
+            {
+                shouldClose = true;
+                reason = $"Instance access '{instance.AccessType ?? "unknown"}' is not in allowed access types";
+            }
+        }
+
+        return reason;
+    }
+
     private static bool IsAccessAllowed(string? access, List<string> allowed)
     {
         var normalized = NormalizeAccess(access);

@@ -10,6 +10,10 @@
      <TextBlock Text="VRCGT" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource VrcText}" VerticalAlignment="Center"/>
      <TextBlock x:Name="NetworkHealth" Text="VRChat" ToolTip="VRChat service status" FontSize="10" Foreground="{DynamicResource VrcSubtle}" Margin="16,0,0,0" VerticalAlignment="Center"/>
     </StackPanel>
+    <TextBlock Grid.Column="1" Margin="16,0,10,0" VerticalAlignment="Center" FontWeight="SemiBold"
+               Text="{Binding SelectedGroup.GroupName, TargetNullValue='Select a group', FallbackValue='Select a group'}"
+               TextTrimming="CharacterEllipsis" Foreground="{DynamicResource VrcText}" ToolTip="{Binding GroupId}"
+               AutomationProperties.Name="Active group"/>
     <WrapPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
      <Button Content="Search   Ctrl+K" Click="Search_Click" Style="{StaticResource VrcQuietButton}" Margin="0,0,6,0"/>
      <Button Content="Companion" Click="Companion_Click" Margin="0,0,8,0"/>

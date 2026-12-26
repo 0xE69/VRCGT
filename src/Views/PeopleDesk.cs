@@ -101,7 +101,7 @@ public sealed class PeopleDesk : UserControl
             Line(Label("Leave"), _start, Label("to"), _end, ActionButton("Save leave", () => SetLeave(false)),
                 ActionButton("Clear", () => SetLeave(true)), ActionButton("Profile", () => Go((_team.SelectedItem as TeamResult)?.Id))));
         Page("Safety reports",
-            Line(_filter, ActionButton("Reload", Load), ActionButton("Profile", () => Go((_reports.SelectedItem as PeopleRecord)?.Subject))),
+            Line(_filter, ActionButton("Reload", Load), ActionButton("Case timeline", () => Go((_reports.SelectedItem as PeopleRecord)?.Subject))),
             _reports, _case, Line(ActionButton("Mark reviewed", () => Review("Reviewed")),
                 ActionButton("Dismiss", () => Review("Dismissed")), ActionButton("Reopen", () => Review("Open"))),
             Label("Avatar IDs are supplied by reporters. A repeat report does not confirm misconduct."));
@@ -194,7 +194,10 @@ public sealed class PeopleDesk : UserControl
         var ledger = App.Services.GetService<GroupInviteLedger>() ?? new GroupInviteLedger();
         var invite = await ledger.GetStateAsync(_group, id);
         timeline.AddRange(_entries.Where(e => e.Subject == id).Select(e =>
-            new PeopleEvent(e.Created, e.Kind, e.Text + "   " + e.Author + "\n" + e.Evidence)));
+            new PeopleEvent(e.Created, e.Kind + " · " + e.State, e.Text + "   " + e.Author + "\n" + e.Evidence)));
+        timeline.AddRange(_entries.Where(e => e.Subject == id && e.Reviewed.HasValue).Select(e =>
+            new PeopleEvent(e.Reviewed!.Value, "Case · " + e.State, $"{e.Summary} · {e.Reviewer}")));
+        if (!Current) return;
         if (_user != id) ClearDraft();
         _user = id;
         _profile.Text = $"{person?.DisplayName ?? "Outside cached roster"}   ·   {id}\nJoined  {person?.JoinedAt ?? "Unknown"}   ·   Saved roles  {_roles.Summary(person?.RoleIds)}   ·   Invitation  {invite}";
