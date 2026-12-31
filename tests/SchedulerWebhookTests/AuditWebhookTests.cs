@@ -65,11 +65,14 @@ public static class AuditWebhookTests
         a.DiscordWebhookGalleryEvents = "https://offline.invalid/gallery";
         a.DiscordWebhookPostEvents = "https://offline.invalid/post";
         a.DiscordNotifyRoleCreate = a.DiscordNotifyGroupUpdate = a.DiscordNotifyAnnouncementCreate = true;
+        a.DiscordNotifyUserKicked = a.DiscordNotifyInstanceKick = true;
         a.DiscordNotifyGalleryCreate = a.DiscordNotifyPostCreate = true;
         foreach (var (eventType, path) in new[] {
             ("group.role.create", "/role"), ("group.instance.create", "/instance"),
             ("group.update", "/group"), ("group.announcement.create", "/announcement"),
             ("group.gallery.create", "/gallery"), ("group.post.create", "/post"),
+            ("group.user.kick", "/member"), ("group.instance.kick", "/instance"),
+            ("group.member.kick", "/member"), ("group.invite.create", "/invite"),
             ("group.user.invite", "/invite"), ("group.joinRequest", "/invite"),
             ("group.request.unblock", "/invite"), ("group.member.role.assign", "/member"),
             ("group.member.role.unassign", "/member") })

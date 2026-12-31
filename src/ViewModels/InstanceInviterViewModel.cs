@@ -242,7 +242,7 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
             UpdateCurrentInstance();
             StatusMessage = !CurrentInstanceOnly ? (BrowseInstances ? _instanceInviterService.EncounterHistoryDiagnostic
                     : $"{InstanceUsers.Count:N0} retained encounters. {_instanceInviterService.EncounterHistoryDiagnostic}")
-                : CurrentInstance == null ? "No verified current instance. Invitations are unavailable."
+                : CurrentInstance == null ? "Current visit only requires a verified room. Finish joining, then select Refresh logs."
                 : $"{InstanceUsers.Count:N0} people seen during this visit. Leaving or rejoining stops the batch.";
         }
         catch (Exception ex)
@@ -256,7 +256,7 @@ public partial class InstanceInviterViewModel : ObservableObject, IDisposable
     {
         CurrentInstance = _instanceInviterService.GetCurrentInstance();
         CurrentInstanceDisplay = CurrentInstance == null
-            ? _instanceInviterService.DetectionDiagnostic.Display
+            ? _instanceInviterService.DetectionDiagnostic.ForGroupInvites(CurrentInstanceOnly)
             : $"Current Instance: {CurrentInstance.WorldId} (detected at {CurrentInstance.DetectedAt:HH:mm:ss})";
     }
 
