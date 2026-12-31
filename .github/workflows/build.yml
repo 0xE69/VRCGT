@@ -18,7 +18,7 @@ jobs:
       publish: ${{ steps.version.outputs.publish }}
       commit: ${{ steps.version.outputs.commit }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -48,7 +48,7 @@ jobs:
           "publish=$publish" >> $env:GITHUB_OUTPUT
           "commit=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '11.0.x'
         env:
@@ -83,14 +83,14 @@ jobs:
         run: python installer/verify-history-release.py release-tests
 
       - name: Retain the rendered interface review
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: VRCGT-interface-review-v${{ steps.version.outputs.version }}
           path: installer/Output/ui-review/
           if-no-files-found: error
           retention-days: 30
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: VRCGroupTools-v${{ steps.version.outputs.version }}-win-x64
           path: |
@@ -115,7 +115,7 @@ jobs:
       BUILD_COMMIT: ${{ needs.build.outputs.commit }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: VRCGroupTools-v${{ needs.build.outputs.version }}-win-x64
           path: assets
