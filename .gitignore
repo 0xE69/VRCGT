@@ -131,3 +131,4 @@ src/bin/Publish/
 
 # Local documentation
 *.md
+!/README.md
