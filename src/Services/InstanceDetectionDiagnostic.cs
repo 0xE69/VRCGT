@@ -30,6 +30,10 @@ public sealed record InstanceDetectionDiagnostic(InstanceDetectionCode Code)
         InstanceDetectionCode.LeftOrDisconnected => "The latest recognized session event is a leave or disconnect. Finish joining a world and refresh.",
         _ => "The current instance could not be verified. Refresh and share the app version and this diagnostic code if it persists."
     };
+    public string ForGroupInvites(bool currentVisitOnly) => currentVisitOnly
+        ? $"Current visit only · Waiting for a verified room [{Code}]. {Message}"
+        : $"Current room unverified [{Code}]. Saved encounters can still be reviewed. {Message}";
+
     public string Display => $"Instance detection unverified [{Code}]. {Message}";
 }
 

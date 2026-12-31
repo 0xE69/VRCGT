@@ -35,6 +35,32 @@ static class PackageTests
             var exit=await Run(info);Check(exit==0,"Helper failed: "+(File.Exists(log)?File.ReadAllText(log):"no log"));
             for(var i=0;i<100&&!File.Exists(marker);i++)await Task.Delay(20);
             Check(File.Exists(marker)&&UpdatePackage.Hash(target)==UpdatePackage.Hash(source),"Replacement/relaunch not real");Check(Directory.GetFiles(f.Dir,"*.update-backup-*").Length==1,"Backup missing");});
+        yield return ("Replacement retries while the installed file is temporarily locked",async () =>
+        {
+            using var f = new UpdateFixture();
+            var source = await f.Probe();
+            var target = Path.Combine(f.Dir, "locked.exe");
+            var log = Path.Combine(f.Dir, "update.log");
+            var marker = Path.Combine(f.Dir, "relaunch.marker");
+            File.WriteAllText(target, "original");
+            var info = UpdateReplacement.StartInfo(UpdateReplacement.Script(source,target,0,log,UpdatePackage.Hash(source),false));
+            info.Environment["VRCGT_UPDATE_PROBE"] = marker;
+            Task<int> process;
+            bool staged;
+            using (File.Open(target,FileMode.Open,FileAccess.Read,FileShare.None))
+            {
+                process = Run(info);
+                for (int i=0; i<400 && !process.IsCompleted && !Directory.EnumerateFiles(f.Dir,"locked.exe.update-*").Any(); ++i)
+                    await Task.Delay(25);
+                staged = Directory.EnumerateFiles(f.Dir,"locked.exe.update-*").Any();
+                await Task.Delay(750);
+            }
+            var exit = await process;
+            Check(staged && exit==0 && UpdatePackage.Hash(target)==UpdatePackage.Hash(source), "Transient lock prevented replacement");
+            Check(File.ReadAllText(Directory.GetFiles(f.Dir,"*.update-backup-*").Single())=="original", "Backup changed during lock");
+            for (int i=0; i<100 && !File.Exists(marker); ++i) await Task.Delay(20);
+            Check(File.Exists(marker), "Updated dummy did not start");
+        });
         yield return ("Replacement launch failure rolls back and logs visible error",async()=>{
             using var f=new UpdateFixture();var source=Path.Combine(f.Dir,"invalid.exe");File.WriteAllText(source,"MZ not a real PE");var target=Path.Combine(f.Dir,"dummy.exe");File.WriteAllText(target,"old bytes");var log=Path.Combine(f.Dir,"failure.log");
             var exit=await Run(UpdateReplacement.StartInfo(UpdateReplacement.Script(source,target,0,log,UpdatePackage.Hash(source),false)));Check(exit==1&&File.ReadAllText(target)=="old bytes"&&File.ReadAllText(log).Contains("restored"),"Rollback/error visibility missing: "+File.ReadAllText(log));});

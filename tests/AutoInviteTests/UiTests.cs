@@ -101,6 +101,11 @@ static class UiTests
                 typeof(InstanceInviterViewModel).GetMethod("UpdateCurrentInstance", BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(vm,null);Pump();
                 var detectionText = view.FindName("InstanceDetectionStatus") as TextBlock;
                 Assert(detectionText != null && detectionText.Text.Contains("LogMissing") && detectionText.TextWrapping == TextWrapping.Wrap,"Compiled detection diagnostic must be visible, bound and wrapped, not clipped in a horizontal StackPanel");
+                Assert(detectionText!.Text.Contains("Saved encounters"), "History must distinguish a missing room from a blocked group invite");
+                var diagnostic = new InstanceDetectionDiagnostic(InstanceDetectionCode.JoinNotObserved);
+                Assert(diagnostic.ForGroupInvites(true).Contains("Current visit only") &&
+                    diagnostic.ForGroupInvites(false).Contains("Saved encounters") &&
+                    diagnostic.ForGroupInvites(false).Contains("JoinNotObserved"), "Join diagnostic must reflect scope and retain the code");
                 Assert(handler.Calls==afterDetails,"Unverified detection caused network requests");
                 vm.Dispose(); result.SetResult();
             }
